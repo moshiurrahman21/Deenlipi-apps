@@ -13,13 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.EventNote
+import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.filled.Assessment
-import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.Assessment
-import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
@@ -71,10 +71,11 @@ class MainActivity : ComponentActivity() {
         val repository = DinlipiRepository(database.dao())
 
         setContent {
-            DinlipiTheme {
-                val viewModel: DinlipiViewModel = viewModel(
-                    factory = DinlipiViewModel.provideFactory(repository)
-                )
+            val viewModel: DinlipiViewModel = viewModel(
+                factory = DinlipiViewModel.provideFactory(repository)
+            )
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            DinlipiTheme(darkTheme = state.settings.darkThemeEnabled) {
                 DinlipiAppRoot(viewModel = viewModel)
             }
         }
@@ -118,7 +119,7 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
     val navItems = remember {
         listOf(
             BottomNavItem("হোম", Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
-            BottomNavItem("জীবন", Icons.Filled.EventNote, Icons.Outlined.EventNote, "nav_life"),
+            BottomNavItem("জীবন", Icons.AutoMirrored.Filled.EventNote, Icons.AutoMirrored.Outlined.EventNote, "nav_life"),
             BottomNavItem("আমল", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder, "nav_amal"),
             BottomNavItem("অগ্রগতি", Icons.Filled.Assessment, Icons.Outlined.Assessment, "nav_progress"),
             BottomNavItem("প্রোফাইল", Icons.Filled.Person, Icons.Outlined.Person, "nav_profile")
@@ -127,12 +128,12 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = OffWhite,
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             NavigationBar(
-                containerColor = CardWhite,
+                containerColor = MaterialTheme.colorScheme.surface,
                 tonalElevation = 6.dp
             ) {
                 navItems.forEachIndexed { index, item ->
@@ -155,11 +156,11 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                             )
                         },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = DeepEmerald,
-                            selectedTextColor = DeepEmerald,
-                            indicatorColor = LightGreen,
-                            unselectedIconColor = MutedText,
-                            unselectedTextColor = MutedText
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     )
                 }

@@ -21,7 +21,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavingsGoalEntity::class,
         SavingsDepositEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class DinlipiDatabase : RoomDatabase() {
@@ -33,11 +33,11 @@ abstract class DinlipiDatabase : RoomDatabase() {
 
         /**
          * Migration from version 1 to 2.
-         * Safe migration strategy ensuring existing user data is NEVER deleted.
+         * Safe migration strategy adding darkThemeEnabled to app_settings ensuring existing user data is NEVER deleted.
          */
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                // Prepared for schema additions in Phase 2+ without losing existing data.
+                db.execSQL("ALTER TABLE app_settings ADD COLUMN darkThemeEnabled INTEGER NOT NULL DEFAULT 0")
             }
         }
 

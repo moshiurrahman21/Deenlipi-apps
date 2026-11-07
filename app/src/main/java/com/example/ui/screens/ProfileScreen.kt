@@ -196,6 +196,45 @@ fun ProfileScreen(
             }
         }
 
+        // 1B. App Theme Settings
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "ডার্ক থিম (Dark Theme)",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (s.darkThemeEnabled) "ডার্ক মোড সক্রিয় (চোখের আরামদায়ক)" else "লাইট মোড সক্রিয় (ডিফল্ট)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = s.darkThemeEnabled,
+                        onCheckedChange = { isDark ->
+                            onUpdateSettings { it.copy(darkThemeEnabled = isDark) }
+                            onShowToast(if (isDark) "ডার্ক থিম চালু হয়েছে" else "লাইট থিম চালু হয়েছে")
+                        }
+                    )
+                }
+            }
+        }
+
         // 2. Prayer Calculation Settings
         item {
             val district = PrayerTimesService.getDistrictById(s.districtId)

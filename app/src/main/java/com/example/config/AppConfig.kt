@@ -44,6 +44,7 @@ object FeatureFlags {
     const val TASBIH_FREE = true
     const val BASIC_HABITS_FREE = true
     const val CLOUD_SYNC_ENABLED = false
+    const val DARK_THEME_ENABLED = true
 }
 
 /**

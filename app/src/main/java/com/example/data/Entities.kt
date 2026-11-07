@@ -39,6 +39,7 @@ data class AppSettingsEntity(
     val tasbihTarget: Int = 33,
     val tasbihPhrase: String = "সুবহানাল্লাহ",
     val tasbihVibration: Boolean = true,
+    val darkThemeEnabled: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )

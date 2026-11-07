@@ -236,6 +236,13 @@ class ExampleUnitTest {
     }
 
     @Test
+    fun appSettings_darkThemeDefaultsToFalseAndFeatureFlagIsEnabled() {
+        val settings = AppSettingsEntity()
+        assertFalse(settings.darkThemeEnabled)
+        assertTrue(com.example.config.FeatureFlags.DARK_THEME_ENABLED)
+    }
+
+    @Test
     fun backupRestore_all11EntitiesFromPreviousVersionArePreserved() {
         // Complete realistic backup payload from version 1 containing all 11 tables
         val fullBackupJson = """
