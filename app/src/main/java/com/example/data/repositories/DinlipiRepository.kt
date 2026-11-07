@@ -1,0 +1,579 @@
+package com.example.data.repositories
+
+import com.example.config.BengaliFormat
+import com.example.data.AppSettingsEntity
+import com.example.data.DeedEntity
+import com.example.data.DinlipiDao
+import com.example.data.GoalEntity
+import com.example.data.HabitEntity
+import com.example.data.HabitLogEntity
+import com.example.data.ReviewEntity
+import com.example.data.RoutineEntity
+import com.example.data.RoutineLogEntity
+import com.example.data.SavingsDepositEntity
+import com.example.data.SavingsGoalEntity
+import com.example.data.TaskEntity
+import kotlinx.coroutines.flow.Flow
+import java.util.UUID
+
+/**
+ * Repository layer isolating UI and ViewModels from direct Room/SQLite calls.
+ * Can be swapped for Firebase/Supabase/REST later by replacing this implementation.
+ */
+class DinlipiRepository(private val dao: DinlipiDao) {
+
+    val settingsFlow: Flow<AppSettingsEntity?> = dao.observeSettings()
+    val deedsFlow: Flow<List<DeedEntity>> = dao.observeAllDeeds()
+    val habitsFlow: Flow<List<HabitEntity>> = dao.observeActiveHabits()
+    val habitLogsFlow: Flow<List<HabitLogEntity>> = dao.observeAllHabitLogs()
+    val goalsFlow: Flow<List<GoalEntity>> = dao.observeAllGoals()
+    val tasksFlow: Flow<List<TaskEntity>> = dao.observeAllTasks()
+    val routinesFlow: Flow<List<RoutineEntity>> = dao.observeAllRoutines()
+    val routineLogsFlow: Flow<List<RoutineLogEntity>> = dao.observeAllRoutineLogs()
+    val reviewsFlow: Flow<List<ReviewEntity>> = dao.observeAllReviews()
+    val savingsGoalsFlow: Flow<List<SavingsGoalEntity>> = dao.observeAllSavingsGoals()
+    val savingsDepositsFlow: Flow<List<SavingsDepositEntity>> = dao.observeAllSavingsDeposits()
+
+    /**
+     * Ensures initial settings and exactly ONE default habit ("ফজরের নামাজ") exist on a brand-new database.
+     * Never duplicates or re-seeds on subsequent launches.
+     */
+    suspend fun ensureInitialized() {
+        val currentSettings = dao.getSettingsOnce()
+        if (currentSettings == null) {
+            val today = BengaliFormat.todayDateKey()
+            val initialSettings = AppSettingsEntity(
+                id = "default_settings",
+                challengeStartDate = today
+            )
+            dao.upsertSettings(initialSettings)
+            val existingHabits = dao.getAllHabitsOnce()
+            if (existingHabits.isEmpty()) {
+                dao.upsertHabit(
+                    HabitEntity(
+                        id = "default_fajr_habit",
+                        title = "ফজরের নামাজ",
+                        dailyTarget = 1,
+                        sortOrder = 0
+                    )
+                )
+            }
+        }
+    }
+
+    suspend fun getSettings(): AppSettingsEntity {
+        return dao.getSettingsOnce() ?: AppSettingsEntity(
+            id = "default_settings",
+            challengeStartDate = BengaliFormat.todayDateKey()
+        ).also { dao.upsertSettings(it) }
+    }
+
+    suspend fun updateSettings(transform: (AppSettingsEntity) -> AppSettingsEntity) {
+        val current = getSettings()
+        val updated = transform(current).copy(updatedAt = System.currentTimeMillis())
+        dao.upsertSettings(updated)
+    }
+
+    // --- Deeds ---
+    suspend fun saveDeed(id: String?, date: String, type: String, title: String) {
+        val cleanTitle = title.trim()
+        require(cleanTitle.isNotEmpty()) { "শিরোনাম খালি রাখা যাবে না" }
+        val now = System.currentTimeMillis()
+        val entity = DeedEntity(
+            id = id ?: UUID.randomUUID().toString(),
+            date = date,
+            type = type,
+            title = cleanTitle,
+            createdAt = now,
+            updatedAt = now
+        )
+        dao.upsertDeed(entity)
+    }
+
+    suspend fun deleteDeed(id: String) = dao.deleteDeed(id)
+
+    // --- Habits ---
+    suspend fun saveHabit(id: String?, title: String, dailyTarget: Int, firstHabitReplace: Boolean = false) {
+        val cleanTitle = title.trim()
+        require(cleanTitle.isNotEmpty()) { "অভ্যাসের নাম লিখুন" }
+        val validTarget = dailyTarget.coerceIn(1, 100)
+        val now = System.currentTimeMillis()
+        if (firstHabitReplace) {
+            val defaultHabit = dao.getAllHabitsOnce().firstOrNull { it.id == "default_fajr_habit" }
+            if (defaultHabit != null) {
+                dao.upsertHabit(
+                    defaultHabit.copy(
+                        title = cleanTitle,
+                        dailyTarget = validTarget,
+                        updatedAt = now
+                    )
+                )
+                return
+            }
+        }
+        val existing = dao.getAllHabitsOnce().find { it.id == id }
+        val entity = HabitEntity(
+            id = id ?: UUID.randomUUID().toString(),
+            title = cleanTitle,
+            dailyTarget = validTarget,
+            sortOrder = existing?.sortOrder ?: dao.getAllHabitsOnce().size,
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now
+        )
+        dao.upsertHabit(entity)
+    }
+
+    suspend fun deleteHabit(id: String) {
+        dao.deleteHabitLogsForHabit(id)
+        dao.deleteHabit(id)
+    }
+
+    suspend fun adjustHabitCount(habitId: String, date: String, delta: Int, maxTarget: Int) {
+        val existing = dao.getHabitLog(habitId, date)
+        val currentCount = existing?.count ?: 0
+        val newCount = (currentCount + delta).coerceIn(0, maxTarget.coerceAtLeast(1))
+        val now = System.currentTimeMillis()
+        val log = HabitLogEntity(
+            id = existing?.id ?: UUID.randomUUID().toString(),
+            habitId = habitId,
+            date = date,
+            count = newCount,
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now
+        )
+        dao.upsertHabitLog(log)
+    }
+
+    // --- Routines ---
+    suspend fun saveRoutine(
+        id: String?,
+        title: String,
+        startTime: String,
+        endTime: String,
+        daysOfWeek: List<Int>,
+        reminderEnabled: Boolean
+    ) {
+        val cleanTitle = title.trim()
+        require(cleanTitle.isNotEmpty()) { "রুটিনের শিরোনাম লিখুন" }
+        require(endTime > startTime) { "শেষের সময় শুরুর সময়ের পরে হতে হবে" }
+        val now = System.currentTimeMillis()
+        val entity = RoutineEntity(
+            id = id ?: UUID.randomUUID().toString(),
+            title = cleanTitle,
+            startTime = startTime,
+            endTime = endTime,
+            daysOfWeek = if (daysOfWeek.isEmpty()) "1,2,3,4,5,6,7" else daysOfWeek.sorted().joinToString(","),
+            reminderEnabled = reminderEnabled,
+            createdAt = now,
+            updatedAt = now
+        )
+        dao.upsertRoutine(entity)
+    }
+
+    suspend fun deleteRoutine(id: String) {
+        dao.deleteRoutineLogsForRoutine(id)
+        dao.deleteRoutine(id)
+    }
+
+    suspend fun toggleRoutineCompletion(routineId: String, date: String) {
+        val existing = dao.getRoutineLog(routineId, date)
+        if (existing != null && existing.completed) {
+            dao.deleteRoutineLog(routineId, date)
+        } else {
+            val now = System.currentTimeMillis()
+            dao.upsertRoutineLog(
+                RoutineLogEntity(
+                    id = existing?.id ?: UUID.randomUUID().toString(),
+                    routineId = routineId,
+                    date = date,
+                    completed = true,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+        }
+    }
+
+    // --- Tasks ---
+    suspend fun saveTask(
+        id: String?,
+        title: String,
+        deadline: String,
+        priority: String,
+        category: String,
+        goalId: String?
+    ) {
+        val cleanTitle = title.trim()
+        require(cleanTitle.isNotEmpty()) { "কাজের শিরোনাম লিখুন" }
+        val existing = dao.getAllTasksOnce().find { it.id == id }
+        val now = System.currentTimeMillis()
+        val entity = TaskEntity(
+            id = id ?: UUID.randomUUID().toString(),
+            title = cleanTitle,
+            deadline = deadline.ifBlank { BengaliFormat.todayDateKey() },
+            priority = priority,
+            category = category.ifBlank { "সাধারণ" },
+            goalId = goalId?.takeIf { it.isNotBlank() },
+            done = existing?.done ?: false,
+            doneAt = existing?.doneAt,
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now
+        )
+        dao.upsertTask(entity)
+    }
+
+    suspend fun toggleTaskDone(task: TaskEntity) {
+        val newDone = !task.done
+        val now = System.currentTimeMillis()
+        dao.upsertTask(
+            task.copy(
+                done = newDone,
+                doneAt = if (newDone) now else null,
+                updatedAt = now
+            )
+        )
+    }
+
+    suspend fun deleteTask(id: String) = dao.deleteTask(id)
+
+    // --- Goals ---
+    suspend fun saveGoal(
+        id: String?,
+        title: String,
+        category: String,
+        deadline: String,
+        manualProgress: Int,
+        done: Boolean = false
+    ) {
+        val cleanTitle = title.trim()
+        require(cleanTitle.isNotEmpty()) { "লক্ষ্যের শিরোনাম লিখুন" }
+        val existing = dao.getAllGoalsOnce().find { it.id == id }
+        val now = System.currentTimeMillis()
+        val entity = GoalEntity(
+            id = id ?: UUID.randomUUID().toString(),
+            title = cleanTitle,
+            category = category,
+            deadline = deadline,
+            manualProgress = manualProgress.coerceIn(0, 100),
+            done = done,
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now
+        )
+        dao.upsertGoal(entity)
+    }
+
+    suspend fun toggleGoalDone(goal: GoalEntity) {
+        val newDone = !goal.done
+        dao.upsertGoal(
+            goal.copy(
+                done = newDone,
+                manualProgress = if (newDone) 100 else goal.manualProgress,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun deleteGoal(id: String) {
+        dao.unlinkTasksFromGoal(id)
+        dao.deleteGoal(id)
+    }
+
+    // --- Reviews ---
+    suspend fun saveReview(
+        id: String?,
+        date: String,
+        goodDone: String,
+        toCorrect: String,
+        timeUsedProperly: String,
+        importantTasksFinished: String,
+        improveTomorrow: String,
+        privateNote: String
+    ) {
+        val existingForDate = dao.getReviewForDate(date)
+        val now = System.currentTimeMillis()
+        val entity = ReviewEntity(
+            id = id ?: existingForDate?.id ?: UUID.randomUUID().toString(),
+            date = date,
+            goodDone = goodDone.trim(),
+            toCorrect = toCorrect.trim(),
+            timeUsedProperly = timeUsedProperly,
+            importantTasksFinished = importantTasksFinished,
+            improveTomorrow = improveTomorrow.trim(),
+            privateNote = privateNote.trim(),
+            createdAt = existingForDate?.createdAt ?: now,
+            updatedAt = now
+        )
+        dao.upsertReview(entity)
+    }
+
+    suspend fun deleteReview(id: String) = dao.deleteReview(id)
+
+    // --- Sadaqah Savings ---
+    suspend fun saveSavingsGoal(
+        id: String?,
+        title: String,
+        targetAmount: Double,
+        deadline: String
+    ) {
+        val cleanTitle = title.trim()
+        require(cleanTitle.isNotEmpty()) { "সদকা লক্ষ্যের নাম লিখুন" }
+        require(targetAmount > 0) { "লক্ষ্যমাত্রা ০-এর বেশি হতে হবে" }
+        val existing = dao.getAllSavingsGoalsOnce().find { it.id == id }
+        val now = System.currentTimeMillis()
+        val entity = SavingsGoalEntity(
+            id = id ?: UUID.randomUUID().toString(),
+            title = cleanTitle,
+            targetAmount = targetAmount,
+            deadline = deadline,
+            donated = existing?.donated ?: false,
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now
+        )
+        dao.upsertSavingsGoal(entity)
+    }
+
+    suspend fun addSavingsDeposit(goalId: String, amount: Double, date: String, note: String) {
+        require(amount > 0) { "জমার পরিমাণ ০-এর বেশি হতে হবে" }
+        val now = System.currentTimeMillis()
+        dao.upsertSavingsDeposit(
+            SavingsDepositEntity(
+                id = UUID.randomUUID().toString(),
+                savingsGoalId = goalId,
+                date = date,
+                amount = amount,
+                note = note.trim(),
+                createdAt = now,
+                updatedAt = now
+            )
+        )
+    }
+
+    suspend fun markSavingsGoalDonated(goal: SavingsGoalEntity) {
+        dao.upsertSavingsGoal(
+            goal.copy(
+                donated = true,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun deleteSavingsGoal(id: String) {
+        dao.deleteDepositsForGoal(id)
+        dao.deleteSavingsGoal(id)
+    }
+
+    suspend fun deleteSavingsDeposit(id: String) = dao.deleteSavingsDeposit(id)
+
+    // --- Demo Data, Reset & Backup Access ---
+    suspend fun loadDemoData() {
+        val today = BengaliFormat.todayDateKey()
+        val yesterday = BengaliFormat.dateKeyForOffsetDays(-1)
+        val twoDaysAgo = BengaliFormat.dateKeyForOffsetDays(-2)
+        val tomorrow = BengaliFormat.dateKeyForOffsetDays(1)
+        val nextMonth = BengaliFormat.dateKeyForOffsetDays(30)
+        val now = System.currentTimeMillis()
+
+        val demoHabit1 = HabitEntity(
+            id = "demo_habit_fajr",
+            title = "[ডেমো] ফজরের নামাজ জামাতে আদায়",
+            dailyTarget = 1,
+            sortOrder = 1,
+            createdAt = now,
+            updatedAt = now
+        )
+        val demoHabit2 = HabitEntity(
+            id = "demo_habit_salat",
+            title = "[ডেমো] ৫ ওয়াক্ত ফরজ নামাজ",
+            dailyTarget = 5,
+            sortOrder = 2,
+            createdAt = now,
+            updatedAt = now
+        )
+        val demoHabit3 = HabitEntity(
+            id = "demo_habit_quran",
+            title = "[ডেমো] প্রতিদিন ১০ আয়াত তিলাওয়াত",
+            dailyTarget = 1,
+            sortOrder = 3,
+            createdAt = now,
+            updatedAt = now
+        )
+
+        dao.insertHabits(listOf(demoHabit1, demoHabit2, demoHabit3))
+        dao.insertHabitLogs(
+            listOf(
+                HabitLogEntity(habitId = demoHabit1.id, date = twoDaysAgo, count = 1),
+                HabitLogEntity(habitId = demoHabit1.id, date = yesterday, count = 1),
+                HabitLogEntity(habitId = demoHabit1.id, date = today, count = 1),
+                HabitLogEntity(habitId = demoHabit2.id, date = yesterday, count = 5),
+                HabitLogEntity(habitId = demoHabit2.id, date = today, count = 3),
+                HabitLogEntity(habitId = demoHabit3.id, date = today, count = 1)
+            )
+        )
+
+        dao.insertDeeds(
+            listOf(
+                DeedEntity(
+                    id = "demo_deed_good_1",
+                    date = today,
+                    type = "good",
+                    title = "[ডেমো] মা-বাবার খোঁজখবর নেওয়া ও সালাম দেওয়া"
+                ),
+                DeedEntity(
+                    id = "demo_deed_good_2",
+                    date = today,
+                    type = "good",
+                    title = "[ডেমো] সহপাঠীকে পড়াশোনায় সাহায্য করা"
+                ),
+                DeedEntity(
+                    id = "demo_deed_corr_1",
+                    date = today,
+                    type = "correction",
+                    title = "[ডেমো] অহেতুক সোশ্যাল মিডিয়ায় সময় নষ্ট কমানো"
+                )
+            )
+        )
+
+        val demoGoalDeen = GoalEntity(
+            id = "demo_goal_deen",
+            title = "[ডেমো] নামাজে খুশু ও ধারাবাহিকতা অর্জন",
+            category = "দ্বীন",
+            deadline = nextMonth,
+            manualProgress = 50
+        )
+        val demoGoalStudy = GoalEntity(
+            id = "demo_goal_study",
+            title = "[ডেমো] সেমিস্টার পরীক্ষার প্রস্তুতি সম্পন্ন করা",
+            category = "শিক্ষা",
+            deadline = nextMonth,
+            manualProgress = 40
+        )
+        dao.insertGoals(listOf(demoGoalDeen, demoGoalStudy))
+
+        dao.insertTasks(
+            listOf(
+                TaskEntity(
+                    id = "demo_task_1",
+                    title = "[ডেমো] সূরা মূলক অর্থসহ পাঠ",
+                    deadline = today,
+                    priority = "MUST_DO",
+                    category = "দ্বীন",
+                    goalId = demoGoalDeen.id,
+                    done = true,
+                    doneAt = now
+                ),
+                TaskEntity(
+                    id = "demo_task_2",
+                    title = "[ডেমো] অধ্যায় ৩-এর নোট রিভিশন করা",
+                    deadline = today,
+                    priority = "MUST_DO",
+                    category = "শিক্ষা",
+                    goalId = demoGoalStudy.id,
+                    done = false
+                ),
+                TaskEntity(
+                    id = "demo_task_3",
+                    title = "[ডেমো] পরিবারের জন্য বাজার সম্পন্ন করা",
+                    deadline = tomorrow,
+                    priority = "SHOULD_DO",
+                    category = "পরিবার",
+                    goalId = null,
+                    done = false
+                )
+            )
+        )
+
+        val routine1 = RoutineEntity(
+            id = "demo_routine_1",
+            title = "[ডেমো] ফজর ও সকালের কুরআন তিলাওয়াত",
+            startTime = "05:15",
+            endTime = "06:00",
+            daysOfWeek = "1,2,3,4,5,6,7",
+            reminderEnabled = false
+        )
+        val routine2 = RoutineEntity(
+            id = "demo_routine_2",
+            title = "[ডেমো] মনোযোগী পড়াশোনা / কাজ (Deep Work)",
+            startTime = "09:00",
+            endTime = "12:00",
+            daysOfWeek = "1,2,3,4,5,6,7",
+            reminderEnabled = false
+        )
+        val routine3 = RoutineEntity(
+            id = "demo_routine_3",
+            title = "[ডেমো] মাগরিব পরবর্তী পরিবার ও আত্মসমালোচনা",
+            startTime = "18:30",
+            endTime = "19:30",
+            daysOfWeek = "1,2,3,4,5,6,7",
+            reminderEnabled = false
+        )
+        dao.insertRoutines(listOf(routine1, routine2, routine3))
+        dao.insertRoutineLogs(
+            listOf(
+                RoutineLogEntity(routineId = routine1.id, date = today, completed = true)
+            )
+        )
+
+        val savingsGoal = SavingsGoalEntity(
+            id = "demo_savings_1",
+            title = "[ডেমো] মাসিক গোপন সদকা তহবিল",
+            targetAmount = 1000.0,
+            deadline = nextMonth,
+            donated = false
+        )
+        dao.insertSavingsGoals(listOf(savingsGoal))
+        dao.insertSavingsDeposits(
+            listOf(
+                SavingsDepositEntity(
+                    id = "demo_deposit_1",
+                    savingsGoalId = savingsGoal.id,
+                    date = yesterday,
+                    amount = 200.0,
+                    note = "[ডেমো] প্রথম সঞ্চয়"
+                ),
+                SavingsDepositEntity(
+                    id = "demo_deposit_2",
+                    savingsGoalId = savingsGoal.id,
+                    date = today,
+                    amount = 150.0,
+                    note = "[ডেমো] জুমার সদকা সঞ্চয়"
+                )
+            )
+        )
+
+        dao.upsertReview(
+            ReviewEntity(
+                id = "demo_review_yesterday",
+                date = yesterday,
+                goodDone = "[ডেমো] জামাতে ফজর ও মা-বাবার খেদমত",
+                toCorrect = "[ডেমো] ঘুমানোর আগে ফোন ব্যবহার কমানো",
+                timeUsedProperly = "আংশিক",
+                importantTasksFinished = "হ্যাঁ",
+                improveTomorrow = "[ডেমো] সকাল ৯টার মধ্যে প্রধান কাজ শুরু করা",
+                privateNote = "[ডেমো] আলহামদুলিল্লাহ, ছোট পদক্ষেপে এগিয়ে যাচ্ছি।"
+            )
+        )
+    }
+
+    suspend fun resetToFreshStart() {
+        val currentSettings = getSettings()
+        val today = BengaliFormat.todayDateKey()
+        val resetSettings = AppSettingsEntity(
+            id = "default_settings",
+            userName = currentSettings.userName,
+            onboardingCompleted = true,
+            districtId = currentSettings.districtId,
+            calculationMethod = currentSettings.calculationMethod,
+            asrMethod = currentSettings.asrMethod,
+            challengeStartDate = today
+        )
+        val defaultHabit = HabitEntity(
+            id = "default_fajr_habit",
+            title = "ফজরের নামাজ",
+            dailyTarget = 1,
+            sortOrder = 0
+        )
+        dao.clearAllUserDataAndSeedDefaultHabit(defaultHabit, resetSettings)
+    }
+
+    suspend fun getDaoForBackup(): DinlipiDao = dao
+}

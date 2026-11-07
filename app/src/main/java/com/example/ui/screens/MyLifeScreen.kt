@@ -1,0 +1,1084 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import com.example.config.BengaliFormat
+import com.example.data.GoalEntity
+import com.example.data.RoutineEntity
+import com.example.data.TaskEntity
+import com.example.services.GoalWithComputedProgress
+import com.example.state.DinlipiUiState
+import com.example.ui.theme.CardWhite
+import com.example.ui.theme.DarkText
+import com.example.ui.theme.DeepEmerald
+import com.example.ui.theme.LightGreen
+import com.example.ui.theme.MutedText
+import com.example.ui.theme.OffWhite
+import com.example.ui.theme.PrimaryGreen
+import com.example.ui.theme.SoftGold
+import com.example.ui.theme.SupportAmber
+import com.example.ui.theme.SupportAmberLight
+
+val GOAL_CATEGORIES_BN = listOf(
+    "দ্বীন", "ক্যারিয়ার", "শিক্ষা", "আর্থিক", "স্বাস্থ্য", "পরিবার", "ব্যক্তিগত উন্নয়ন"
+)
+
+@Composable
+fun MyLifeScreen(
+    state: DinlipiUiState,
+    selectedSubTab: Int,
+    onSelectSubTab: (Int) -> Unit,
+    onSaveRoutine: (id: String?, title: String, start: String, end: String, days: List<Int>, reminder: Boolean) -> Unit,
+    onToggleRoutineToday: (String) -> Unit,
+    onDeleteRoutine: (String) -> Unit,
+    onSaveTask: (id: String?, title: String, deadline: String, priority: String, category: String, goalId: String?) -> Unit,
+    onToggleTaskDone: (TaskEntity) -> Unit,
+    onDeleteTask: (String) -> Unit,
+    onSaveGoal: (id: String?, title: String, category: String, deadline: String, manualProgress: Int, done: Boolean) -> Unit,
+    onToggleGoalDone: (GoalEntity) -> Unit,
+    onDeleteGoal: (String) -> Unit
+) {
+    val subTabs = listOf("রুটিন", "কাজ", "লক্ষ্য")
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        TabRow(
+            selectedTabIndex = selectedSubTab,
+            containerColor = CardWhite,
+            contentColor = DeepEmerald
+        ) {
+            subTabs.forEachIndexed { index, label ->
+                Tab(
+                    selected = selectedSubTab == index,
+                    onClick = { onSelectSubTab(index) },
+                    modifier = Modifier.testTag("life_subtab_$index"),
+                    text = {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = if (selectedSubTab == index) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                )
+            }
+        }
+
+        when (selectedSubTab) {
+            0 -> RoutineSubScreen(
+                state = state,
+                onSaveRoutine = onSaveRoutine,
+                onToggleRoutineToday = onToggleRoutineToday,
+                onDeleteRoutine = onDeleteRoutine
+            )
+            1 -> TasksSubScreen(
+                state = state,
+                onSaveTask = onSaveTask,
+                onToggleTaskDone = onToggleTaskDone,
+                onDeleteTask = onDeleteTask
+            )
+            else -> GoalsSubScreen(
+                state = state,
+                onSaveGoal = onSaveGoal,
+                onToggleGoalDone = onToggleGoalDone,
+                onDeleteGoal = onDeleteGoal
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RoutineSubScreen(
+    state: DinlipiUiState,
+    onSaveRoutine: (id: String?, title: String, start: String, end: String, days: List<Int>, reminder: Boolean) -> Unit,
+    onToggleRoutineToday: (String) -> Unit,
+    onDeleteRoutine: (String) -> Unit
+) {
+    var showForm by remember { mutableStateOf(false) }
+    var editingRoutine by remember { mutableStateOf<RoutineEntity?>(null) }
+
+    val completedIdsToday = state.routineLogs
+        .filter { it.date == state.todayDate && it.completed }
+        .map { it.routineId }
+        .toSet()
+
+    val sortedRoutines = state.routines.sortedBy { it.startTime }
+    val currentRoutineId = sortedRoutines.firstOrNull {
+        it.isCurrentlyActive(state.currentTime24)
+    }?.id
+    val nextRoutineId = sortedRoutines.firstOrNull {
+        it.startTime > state.currentTime24
+    }?.id
+
+    val completedCount = sortedRoutines.count { it.id in completedIdsToday }
+    val totalCount = sortedRoutines.size
+    val progressRatio = if (totalCount == 0) 0f else (completedCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "দৈনিক রুটিন টাইমলাইন",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = DeepEmerald,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "আজ সম্পন্ন: ${BengaliFormat.number(completedCount)} / ${BengaliFormat.number(totalCount)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedText
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                editingRoutine = null
+                                showForm = true
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("add_routine_button")
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("নতুন রুটিন")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    LinearProgressIndicator(
+                        progress = { progressRatio },
+                        color = PrimaryGreen,
+                        trackColor = LightGreen,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                    )
+                }
+            }
+        }
+
+        if (sortedRoutines.isEmpty()) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardWhite),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            Icons.Default.Schedule,
+                            contentDescription = null,
+                            tint = PrimaryGreen,
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "আপনার নিজস্ব দৈনিক রুটিন তৈরি করুন",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DeepEmerald
+                        )
+                        Text(
+                            text = "সকাল, পড়াশোনা, কাজ বা ইবাদতের সময়সূচি যোগ করে দিনটি সুন্দরভাবে সাজান।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedText
+                        )
+                    }
+                }
+            }
+        } else {
+            items(sortedRoutines, key = { it.id }) { routine ->
+                val isCurrent = routine.id == currentRoutineId
+                val isNext = routine.id == nextRoutineId
+                val isDone = routine.id in completedIdsToday
+
+                val dashedModifier = if (isNext && !isCurrent) {
+                    Modifier.drawBehind {
+                        drawRoundRect(
+                            color = PrimaryGreen,
+                            style = Stroke(
+                                width = 3f,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)
+                            ),
+                            cornerRadius = CornerRadius(18.dp.toPx())
+                        )
+                    }
+                } else Modifier
+
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isCurrent) LightGreen else CardWhite
+                    ),
+                    border = if (isCurrent) BorderStroke(2.dp, PrimaryGreen) else null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(dashedModifier)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = isDone,
+                            onCheckedChange = { onToggleRoutineToday(routine.id) },
+                            colors = CheckboxDefaults.colors(checkedColor = PrimaryGreen)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = routine.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = DeepEmerald,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textDecoration = if (isDone) TextDecoration.LineThrough else null
+                                )
+                                if (isCurrent) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(color = PrimaryGreen, shape = RoundedCornerShape(6.dp)) {
+                                        Text(
+                                            text = "এখন",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = OffWhite,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                } else if (isNext) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(color = SoftGold, shape = RoundedCornerShape(6.dp)) {
+                                        Text(
+                                            text = "পরবর্তী",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = DeepEmerald,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = "${BengaliFormat.formatTime24ToBn12(routine.startTime)} – ${BengaliFormat.formatTime24ToBn12(routine.endTime)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedText
+                            )
+                            val daysLabel = routine.activeDaysList().joinToString(", ") {
+                                BengaliFormat.dayOfWeekNameBn(it)
+                            }
+                            Text(
+                                text = "দিন: $daysLabel",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedText
+                            )
+                        }
+                        IconButton(onClick = {
+                            editingRoutine = routine
+                            showForm = true
+                        }) {
+                            Icon(Icons.Default.Edit, contentDescription = "সম্পাদনা", tint = DeepEmerald)
+                        }
+                        IconButton(onClick = { onDeleteRoutine(routine.id) }) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = "মুছে ফেলুন", tint = SupportAmber)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showForm) {
+        var title by remember(editingRoutine) { mutableStateOf(editingRoutine?.title ?: "") }
+        var startTime by remember(editingRoutine) { mutableStateOf(editingRoutine?.startTime ?: "06:00") }
+        var endTime by remember(editingRoutine) { mutableStateOf(editingRoutine?.endTime ?: "07:00") }
+        var reminderOn by remember(editingRoutine) { mutableStateOf(editingRoutine?.reminderEnabled ?: false) }
+        val selectedDays = remember(editingRoutine) {
+            mutableStateListOf<Int>().apply {
+                addAll(editingRoutine?.activeDaysList() ?: listOf(1, 2, 3, 4, 5, 6, 7))
+            }
+        }
+        var errorMsg by remember { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { showForm = false },
+            title = {
+                Text(if (editingRoutine == null) "নতুন রুটিন যোগ করুন" else "রুটিন সম্পাদনা")
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it; errorMsg = null },
+                        label = { Text("রুটিনের শিরোনাম *") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("routine_title_input")
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = startTime,
+                            onValueChange = { startTime = it; errorMsg = null },
+                            label = { Text("শুরু (HH:mm)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = endTime,
+                            onValueChange = { endTime = it; errorMsg = null },
+                            label = { Text("শেষ (HH:mm)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Text("সপ্তাহের দিন:", style = MaterialTheme.typography.labelMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        (1..7).forEach { dayIso ->
+                            val selected = dayIso in selectedDays
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    if (selected && selectedDays.size > 1) {
+                                        selectedDays.remove(dayIso)
+                                    } else if (!selected) {
+                                        selectedDays.add(dayIso)
+                                    }
+                                },
+                                label = { Text(BengaliFormat.dayOfWeekNameBn(dayIso)) }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("রিমাইন্ডার চালু", style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = reminderOn, onCheckedChange = { reminderOn = it })
+                    }
+                    if (errorMsg != null) {
+                        Text(errorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val timeRegex = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
+                        when {
+                            title.trim().isEmpty() -> errorMsg = "রুটিনের শিরোনাম লিখুন"
+                            !timeRegex.matches(startTime.trim()) || !timeRegex.matches(endTime.trim()) ->
+                                errorMsg = "সময় ২৪-ঘণ্টা ফরম্যাটে লিখুন (যেমন 06:00 বা 18:30)"
+                            endTime.trim() == startTime.trim() ->
+                                errorMsg = "শুরু ও শেষ সময় একই হতে পারে না"
+                            else -> {
+                                onSaveRoutine(
+                                    editingRoutine?.id,
+                                    title.trim(),
+                                    startTime.trim(),
+                                    endTime.trim(),
+                                    selectedDays.toList(),
+                                    reminderOn
+                                )
+                                showForm = false
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                ) {
+                    Text("সংরক্ষণ করুন")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showForm = false }) { Text("বাতিল") }
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun TasksSubScreen(
+    state: DinlipiUiState,
+    onSaveTask: (id: String?, title: String, deadline: String, priority: String, category: String, goalId: String?) -> Unit,
+    onToggleTaskDone: (TaskEntity) -> Unit,
+    onDeleteTask: (String) -> Unit
+) {
+    var selectedFilter by remember { mutableStateOf("TODAY") } // TODAY, UPCOMING, DONE, OVERDUE
+    var showForm by remember { mutableStateOf(false) }
+    var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
+
+    val today = state.todayDate
+    val todayTasks = state.tasks.filter { !it.done && it.deadline == today }
+    val upcomingTasks = state.tasks.filter { !it.done && it.deadline > today }
+    val doneTasks = state.tasks.filter { it.done }
+    val overdueTasks = state.tasks.filter { !it.done && it.deadline < today }
+
+    val displayedTasks = when (selectedFilter) {
+        "TODAY" -> todayTasks
+        "UPCOMING" -> upcomingTasks
+        "DONE" -> doneTasks
+        else -> overdueTasks
+    }.sortedWith(
+        compareBy<TaskEntity> {
+            when (it.priority) {
+                "MUST_DO" -> 0
+                "SHOULD_DO" -> 1
+                else -> 2
+            }
+        }.thenBy { it.deadline }
+    )
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "আমার কাজের তালিকা",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DeepEmerald,
+                    fontWeight = FontWeight.Bold
+                )
+                Button(
+                    onClick = {
+                        editingTask = null
+                        showForm = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("add_task_button")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("নতুন কাজ")
+                }
+            }
+        }
+
+        // Filter Chips with Bengali Counts
+        item {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val filters = listOf(
+                    Triple("TODAY", "আজ", todayTasks.size),
+                    Triple("UPCOMING", "আসন্ন", upcomingTasks.size),
+                    Triple("DONE", "সম্পন্ন", doneTasks.size),
+                    Triple("OVERDUE", "মেয়াদোত্তীর্ণ", overdueTasks.size)
+                )
+                filters.forEach { (key, labelBn, count) ->
+                    FilterChip(
+                        selected = selectedFilter == key,
+                        onClick = { selectedFilter = key },
+                        label = {
+                            Text("$labelBn (${BengaliFormat.number(count)})")
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = PrimaryGreen,
+                            selectedLabelColor = OffWhite
+                        )
+                    )
+                }
+            }
+        }
+
+        if (displayedTasks.isEmpty()) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardWhite),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            Icons.Default.TaskAlt,
+                            contentDescription = null,
+                            tint = PrimaryGreen,
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "এই বিভাগে কোনো কাজ নেই",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DeepEmerald
+                        )
+                        Text(
+                            text = "নতুন কাজ যোগ করুন এবং লক্ষ্যের সাথে সংযুক্ত করুন।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedText
+                        )
+                    }
+                }
+            }
+        } else {
+            items(displayedTasks, key = { it.id }) { task ->
+                val linkedGoal = state.goalsWithProgress.find { it.goal.id == task.goalId }?.goal
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardWhite),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = task.done,
+                            onCheckedChange = { onToggleTaskDone(task) },
+                            colors = CheckboxDefaults.colors(checkedColor = PrimaryGreen)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = task.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (task.done) MutedText else DarkText,
+                                textDecoration = if (task.done) TextDecoration.LineThrough else null
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    color = if (task.priority == "MUST_DO") SupportAmberLight else LightGreen,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = priorityNameBn(task.priority),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (task.priority == "MUST_DO") SupportAmber else PrimaryGreen,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text(
+                                    text = BengaliFormat.formatReadableDateBn(task.deadline),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MutedText
+                                )
+                            }
+                            if (linkedGoal != null) {
+                                Text(
+                                    text = "লক্ষ্য: ${linkedGoal.title}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PrimaryGreen
+                                )
+                            }
+                        }
+                        IconButton(onClick = {
+                            editingTask = task
+                            showForm = true
+                        }) {
+                            Icon(Icons.Default.Edit, contentDescription = "সম্পাদনা", tint = DeepEmerald)
+                        }
+                        IconButton(onClick = { onDeleteTask(task.id) }) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = "মুছে ফেলুন", tint = SupportAmber)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showForm) {
+        var title by remember(editingTask) { mutableStateOf(editingTask?.title ?: "") }
+        var deadline by remember(editingTask) { mutableStateOf(editingTask?.deadline ?: state.todayDate) }
+        var priority by remember(editingTask) { mutableStateOf(editingTask?.priority ?: "MUST_DO") }
+        var category by remember(editingTask) { mutableStateOf(editingTask?.category ?: "দ্বীন") }
+        var goalId by remember(editingTask) { mutableStateOf(editingTask?.goalId ?: "") }
+        var goalDropdownExpanded by remember { mutableStateOf(false) }
+        var errorMsg by remember { mutableStateOf<String?>(null) }
+
+        val selectedGoalTitle = state.goalsWithProgress.find { it.goal.id == goalId }?.goal?.title ?: "কোনো লক্ষ্য সংযুক্ত নয়"
+
+        AlertDialog(
+            onDismissRequest = { showForm = false },
+            title = { Text(if (editingTask == null) "নতুন কাজ যোগ করুন" else "কাজ সম্পাদনা") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it; errorMsg = null },
+                        label = { Text("কাজের শিরোনাম *") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("task_title_input")
+                    )
+                    OutlinedTextField(
+                        value = deadline,
+                        onValueChange = { deadline = it },
+                        label = { Text("শেষ তারিখ (YYYY-MM-DD)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("অগ্রাধিকার:", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            "MUST_DO" to "অবশ্যই করণীয়",
+                            "SHOULD_DO" to "করা উচিত",
+                            "OPTIONAL" to "ঐচ্ছিক"
+                        ).forEach { (key, label) ->
+                            FilterChip(
+                                selected = priority == key,
+                                onClick = { priority = key },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+
+                    ExposedDropdownMenuBox(
+                        expanded = goalDropdownExpanded,
+                        onExpandedChange = { goalDropdownExpanded = !goalDropdownExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedGoalTitle,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("লক্ষ্যের সাথে যুক্ত করুন (ঐচ্ছিক)") },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = goalDropdownExpanded)
+                            },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = goalDropdownExpanded,
+                            onDismissRequest = { goalDropdownExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("কোনো লক্ষ্য সংযুক্ত নয়") },
+                                onClick = {
+                                    goalId = ""
+                                    goalDropdownExpanded = false
+                                }
+                            )
+                            state.goalsWithProgress.forEach { gw ->
+                                DropdownMenuItem(
+                                    text = { Text("${gw.goal.title} (${gw.goal.category})") },
+                                    onClick = {
+                                        goalId = gw.goal.id
+                                        category = gw.goal.category
+                                        goalDropdownExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (errorMsg != null) {
+                        Text(errorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (title.trim().isEmpty()) {
+                            errorMsg = "কাজের শিরোনাম লিখুন"
+                        } else {
+                            onSaveTask(
+                                editingTask?.id,
+                                title.trim(),
+                                deadline.trim().ifEmpty { state.todayDate },
+                                priority,
+                                category,
+                                goalId.ifBlank { null }
+                            )
+                            showForm = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                ) {
+                    Text("সংরক্ষণ করুন")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showForm = false }) { Text("বাতিল") }
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GoalsSubScreen(
+    state: DinlipiUiState,
+    onSaveGoal: (id: String?, title: String, category: String, deadline: String, manualProgress: Int, done: Boolean) -> Unit,
+    onToggleGoalDone: (GoalEntity) -> Unit,
+    onDeleteGoal: (String) -> Unit
+) {
+    var showForm by remember { mutableStateOf(false) }
+    var editingGoal by remember { mutableStateOf<GoalWithComputedProgress?>(null) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "জীবনের লক্ষ্যসমূহ",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = DeepEmerald,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "ছোট কাজগুলো সম্পন্ন হলে যুক্ত লক্ষ্যের অগ্রগতি স্বয়ংক্রিয়ভাবে বাড়ে",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedText
+                    )
+                }
+                Button(
+                    onClick = {
+                        editingGoal = null
+                        showForm = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("add_goal_button")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("লক্ষ্য")
+                }
+            }
+        }
+
+        if (state.goalsWithProgress.isEmpty()) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardWhite),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            Icons.Default.Flag,
+                            contentDescription = null,
+                            tint = PrimaryGreen,
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "এখনও কোনো লক্ষ্য নির্ধারণ করা হয়নি",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DeepEmerald
+                        )
+                        Text(
+                            text = "দ্বীন, শিক্ষা, ক্যারিয়ার বা পরিবারের জন্য একটি লক্ষ্য তৈরি করুন।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedText
+                        )
+                    }
+                }
+            }
+        } else {
+            items(state.goalsWithProgress, key = { it.goal.id }) { item ->
+                val goal = item.goal
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardWhite),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = LightGreen,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = goal.category,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PrimaryGreen,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            if (goal.deadline.isNotBlank()) {
+                                Text(
+                                    text = "মেয়াদ: ${BengaliFormat.formatReadableDateBn(goal.deadline)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MutedText
+                                )
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            IconButton(onClick = { onToggleGoalDone(goal) }) {
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = "সম্পন্ন চিহ্নিত করুন",
+                                    tint = if (goal.done) PrimaryGreen else MutedText.copy(alpha = 0.4f)
+                                )
+                            }
+                            IconButton(onClick = {
+                                editingGoal = item
+                                showForm = true
+                            }) {
+                                Icon(Icons.Default.Edit, contentDescription = "সম্পাদনা", tint = DeepEmerald)
+                            }
+                            IconButton(onClick = { onDeleteGoal(goal.id) }) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "মুছে ফেলুন", tint = SupportAmber)
+                            }
+                        }
+
+                        Text(
+                            text = goal.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DeepEmerald,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            val sourceNote = if (item.linkedTaskCount > 0) {
+                                "যুক্ত কাজ: ${BengaliFormat.number(item.completedLinkedTaskCount)}/${BengaliFormat.number(item.linkedTaskCount)} সম্পন্ন (স্বয়ংক্রিয়)"
+                            } else {
+                                "ম্যানুয়াল অগ্রগতি"
+                            }
+                            Text(sourceNote, style = MaterialTheme.typography.labelSmall, color = MutedText)
+                            Text(
+                                "${BengaliFormat.number(item.computedProgressPercent)}%",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = PrimaryGreen,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = { (item.computedProgressPercent / 100f).coerceIn(0f, 1f) },
+                            color = PrimaryGreen,
+                            trackColor = LightGreen,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showForm) {
+        val currentGoal = editingGoal?.goal
+        var title by remember(currentGoal) { mutableStateOf(currentGoal?.title ?: "") }
+        var category by remember(currentGoal) { mutableStateOf(currentGoal?.category ?: GOAL_CATEGORIES_BN.first()) }
+        var deadline by remember(currentGoal) { mutableStateOf(currentGoal?.deadline ?: "") }
+        var manualProgress by remember(currentGoal) { mutableFloatStateOf((currentGoal?.manualProgress ?: 0).toFloat()) }
+        var errorMsg by remember { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { showForm = false },
+            title = { Text(if (currentGoal == null) "নতুন লক্ষ্য তৈরি করুন" else "লক্ষ্য সম্পাদনা") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it; errorMsg = null },
+                        label = { Text("লক্ষ্যের শিরোনাম *") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("goal_title_input")
+                    )
+                    Text("বিভাগ নির্বাচন করুন:", style = MaterialTheme.typography.labelMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        GOAL_CATEGORIES_BN.forEach { cat ->
+                            FilterChip(
+                                selected = category == cat,
+                                onClick = { category = cat },
+                                label = { Text(cat, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = deadline,
+                        onValueChange = { deadline = it },
+                        label = { Text("লক্ষ্যমাত্রার তারিখ (ঐচ্ছিক YYYY-MM-DD)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if ((editingGoal?.linkedTaskCount ?: 0) == 0) {
+                        Text(
+                            text = "ম্যানুয়াল অগ্রগতি: ${BengaliFormat.number(manualProgress.toInt())}%",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Slider(
+                            value = manualProgress,
+                            onValueChange = { manualProgress = it },
+                            valueRange = 0f..100f,
+                            colors = SliderDefaults.colors(thumbColor = PrimaryGreen, activeTrackColor = PrimaryGreen)
+                        )
+                    } else {
+                        Text(
+                            text = "এই লক্ষ্যের সাথে কাজ যুক্ত আছে, তাই কাজের অগ্রগতি থেকে স্বয়ংক্রিয়ভাবে হিসাব হচ্ছে।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PrimaryGreen
+                        )
+                    }
+                    if (errorMsg != null) {
+                        Text(errorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (title.trim().isEmpty()) {
+                            errorMsg = "লক্ষ্যের শিরোনাম লিখুন"
+                        } else {
+                            onSaveGoal(
+                                currentGoal?.id,
+                                title.trim(),
+                                category,
+                                deadline.trim(),
+                                manualProgress.toInt(),
+                                currentGoal?.done ?: false
+                            )
+                            showForm = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                ) {
+                    Text("সংরক্ষণ করুন")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showForm = false }) { Text("বাতিল") }
+            }
+        )
+    }
+}

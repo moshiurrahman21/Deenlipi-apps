@@ -1,0 +1,155 @@
+package com.example.services
+
+import com.example.config.AppConfig
+import com.example.config.BengaliFormat
+import com.example.data.AppSettingsEntity
+import com.example.data.DeedEntity
+import com.example.data.DinlipiDao
+import com.example.data.GoalEntity
+import com.example.data.HabitEntity
+import com.example.data.HabitLogEntity
+import com.example.data.ReviewEntity
+import com.example.data.RoutineEntity
+import com.example.data.RoutineLogEntity
+import com.example.data.SavingsDepositEntity
+import com.example.data.SavingsGoalEntity
+import com.example.data.TaskEntity
+import com.squareup.moshi.JsonClass
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+
+@JsonClass(generateAdapter = true)
+data class DinlipiBackupPayload(
+    val appName: String = AppConfig.APP_NAME,
+    val appVersion: String = AppConfig.APP_VERSION,
+    val schemaVersion: Int = AppConfig.BACKUP_SCHEMA_VERSION,
+    val exportedAtMillis: Long = System.currentTimeMillis(),
+    val exportedDateBn: String = BengaliFormat.formatReadableDateBn(BengaliFormat.todayDateKey()),
+    val settings: AppSettingsEntity,
+    val deeds: List<DeedEntity> = emptyList(),
+    val habits: List<HabitEntity> = emptyList(),
+    val habitLogs: List<HabitLogEntity> = emptyList(),
+    val goals: List<GoalEntity> = emptyList(),
+    val tasks: List<TaskEntity> = emptyList(),
+    val routines: List<RoutineEntity> = emptyList(),
+    val routineLogs: List<RoutineLogEntity> = emptyList(),
+    val reviews: List<ReviewEntity> = emptyList(),
+    val savingsGoals: List<SavingsGoalEntity> = emptyList(),
+    val savingsDeposits: List<SavingsDepositEntity> = emptyList()
+)
+
+data class BackupPreviewSummary(
+    val payload: DinlipiBackupPayload,
+    val exportedDateBn: String,
+    val habitsCount: Int,
+    val tasksCount: Int,
+    val goalsCount: Int,
+    val routinesCount: Int,
+    val reviewsCount: Int,
+    val savingsCount: Int
+)
+
+object BackupRestoreService {
+
+    private val moshi: Moshi = Moshi.Builder()
+        .addLast(KotlinJsonAdapterFactory())
+        .build()
+
+    private val adapter = moshi.adapter(DinlipiBackupPayload::class.java).indent("  ")
+
+    suspend fun exportBackupJson(dao: DinlipiDao): String {
+        val settings = dao.getSettingsOnce() ?: AppSettingsEntity()
+        val payload = DinlipiBackupPayload(
+            settings = settings,
+            deeds = dao.getAllDeedsOnce(),
+            habits = dao.getAllHabitsOnce(),
+            habitLogs = dao.getAllHabitLogsOnce(),
+            goals = dao.getAllGoalsOnce(),
+            tasks = dao.getAllTasksOnce(),
+            routines = dao.getAllRoutinesOnce(),
+            routineLogs = dao.getAllRoutineLogsOnce(),
+            reviews = dao.getAllReviewsOnce(),
+            savingsGoals = dao.getAllSavingsGoalsOnce(),
+            savingsDeposits = dao.getAllSavingsDepositsOnce()
+        )
+        return adapter.toJson(payload)
+    }
+
+    /**
+     * Validates a raw JSON string and returns a preview summary before replacing user data.
+     */
+    fun validateAndPreviewBackup(rawJson: String): Result<BackupPreviewSummary> {
+        return try {
+            val trimmed = rawJson.trim()
+            if (trimmed.isEmpty()) {
+                return Result.failure(IllegalArgumentException("ব্যাকআপ ফাইলটি খালি।"))
+            }
+            if (trimmed.length > 10 * 1024 * 1024) {
+                return Result.failure(IllegalArgumentException("ব্যাকআপ ফাইলটি অনুমোদিত আকারের চেয়ে বড়।"))
+            }
+            val payload = adapter.fromJson(trimmed)
+                ?: return Result.failure(IllegalArgumentException("অকার্যকর ব্যাকআপ ফরম্যাট।"))
+
+            if (payload.schemaVersion != AppConfig.BACKUP_SCHEMA_VERSION) {
+                return Result.failure(
+                    IllegalArgumentException("ব্যাকআপ স্কিমা ভার্সন (${payload.schemaVersion}) সমর্থিত নয়।")
+                )
+            }
+            if (payload.habits.any { it.title.isBlank() || it.dailyTarget < 1 }) {
+                return Result.failure(IllegalArgumentException("ব্যাকআপে অভ্যাসের তথ্য অসম্পূর্ণ।"))
+            }
+            val timeRegex = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
+            if (payload.routines.any {
+                it.title.isBlank() ||
+                !timeRegex.matches(it.startTime.trim()) ||
+                !timeRegex.matches(it.endTime.trim()) ||
+                it.startTime.trim() == it.endTime.trim()
+            }) {
+                return Result.failure(IllegalArgumentException("ব্যাকআপে রুটিনের সময় সঠিক নয়।"))
+            }
+
+            Result.success(
+                BackupPreviewSummary(
+                    payload = payload,
+                    exportedDateBn = payload.exportedDateBn,
+                    habitsCount = payload.habits.size,
+                    tasksCount = payload.tasks.size,
+                    goalsCount = payload.goals.size,
+                    routinesCount = payload.routines.size,
+                    reviewsCount = payload.reviews.size,
+                    savingsCount = payload.savingsGoals.size
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(
+                IllegalArgumentException("সঠিক দিনলিপি JSON ব্যাকআপ ফাইল নির্বাচন করুন: ${e.localizedMessage ?: "ত্রুটি"}")
+            )
+        }
+    }
+
+    suspend fun applyRestore(dao: DinlipiDao, payload: DinlipiBackupPayload) {
+        val habitsToRestore = payload.habits.ifEmpty {
+            listOf(
+                HabitEntity(
+                    id = "default_fajr_habit",
+                    title = "ফজরের নামাজ",
+                    dailyTarget = 1,
+                    sortOrder = 0
+                )
+            )
+        }
+        dao.replaceAllDataTransaction(
+            settings = payload.settings.copy(id = "default_settings", onboardingCompleted = true),
+            deeds = payload.deeds,
+            habits = habitsToRestore,
+            habitLogs = payload.habitLogs,
+            goals = payload.goals,
+            tasks = payload.tasks,
+            routines = payload.routines,
+            routineLogs = payload.routineLogs,
+            reviews = payload.reviews,
+            savingsGoals = payload.savingsGoals,
+            savingsDeposits = payload.savingsDeposits
+        )
+    }
+}

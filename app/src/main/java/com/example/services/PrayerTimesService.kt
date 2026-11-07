@@ -1,0 +1,350 @@
+package com.example.services
+
+import com.example.config.BengaliFormat
+import com.example.data.AppSettingsEntity
+import java.util.Calendar
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.asin
+import kotlin.math.atan
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.sin
+import kotlin.math.tan
+
+data class BangladeshDistrict(
+    val id: String,
+    val nameBn: String,
+    val divisionBn: String,
+    val latitude: Double,
+    val longitude: Double
+)
+
+enum class CalculationMethodOption(
+    val id: String,
+    val nameBn: String,
+    val fajrAngle: Double,
+    val ishaAngle: Double,
+    val ishaMinutesAfterMaghrib: Int = 0
+) {
+    KARACHI("KARACHI", "ইসলামিক ইউনিভার্সিটি, করাচি (বাংলাদেশ ডিফল্ট)", 18.0, 18.0),
+    MWL("MWL", "মুসলিম ওয়ার্ল্ড লীগ (MWL)", 18.0, 17.0),
+    ISNA("ISNA", "ইসলামিক সোসাইটি অব নর্থ আমেরিকা (ISNA)", 15.0, 15.0),
+    UMM_AL_QURA("UMM_AL_QURA", "উম্মুল কুরা, মক্কা", 18.5, 0.0, 90),
+    EGYPT("EGYPT", "ইজিপশিয়ান জেনারেল অথরিটি", 19.5, 17.5);
+
+    companion object {
+        fun fromId(id: String): CalculationMethodOption =
+            entries.find { it.id == id } ?: KARACHI
+    }
+}
+
+enum class AsrJuristicOption(val id: String, val nameBn: String, val shadowFactor: Int) {
+    HANAFI("HANAFI", "হানাফি মাযহাব (বাংলাদেশ ডিফল্ট)", 2),
+    SHAFI("SHAFI", "শাফেয়ী / অন্যান্য (স্ট্যান্ডার্ড)", 1);
+
+    companion object {
+        fun fromId(id: String): AsrJuristicOption =
+            entries.find { it.id == id } ?: HANAFI
+    }
+}
+
+data class SinglePrayerTime(
+    val key: String,
+    val nameBn: String,
+    val time24: String,
+    val timeBn12: String,
+    val epochMillis: Long,
+    val isPassed: Boolean,
+    val isNext: Boolean
+)
+
+data class DailyPrayerSchedule(
+    val district: BangladeshDistrict,
+    val method: CalculationMethodOption,
+    val asrJuristic: AsrJuristicOption,
+    val prayers: List<SinglePrayerTime>,
+    val nextPrayerNameBn: String,
+    val nextPrayerTimeBn12: String,
+    val countdownSeconds: Long,
+    val isFallbackDemo: Boolean = false
+)
+
+/**
+ * Astronomical solar prayer-time engine in Asia/Dhaka timezone (UTC+6).
+ * District center coordinates sourced from standard Bangladesh geographical dataset (BBS / GeoNames).
+ */
+object PrayerTimesService {
+
+    val districts: List<BangladeshDistrict> = listOf(
+        // ঢাকা বিভাগ
+        BangladeshDistrict("dhaka", "ঢাকা", "ঢাকা", 23.8103, 90.4125),
+        BangladeshDistrict("gazipur", "গাজীপুর", "ঢাকা", 23.9999, 90.4203),
+        BangladeshDistrict("narayanganj", "নারায়ণগঞ্জ", "ঢাকা", 23.6238, 90.5000),
+        BangladeshDistrict("tangail", "টাঙ্গাইল", "ঢাকা", 24.2513, 89.9167),
+        BangladeshDistrict("manikganj", "মানিকগঞ্জ", "ঢাকা", 23.8644, 90.0047),
+        BangladeshDistrict("munshiganj", "মুন্সিগঞ্জ", "ঢাকা", 23.5422, 90.5305),
+        BangladeshDistrict("narsingdi", "নরসিংদী", "ঢাকা", 23.9322, 90.7154),
+        BangladeshDistrict("faridpur", "ফরিদপুর", "ঢাকা", 23.6070, 89.8429),
+        BangladeshDistrict("gopalganj", "গোপালগঞ্জ", "ঢাকা", 23.0051, 89.8266),
+        BangladeshDistrict("madaripur", "মাদারীপুর", "ঢাকা", 23.1641, 90.1897),
+        BangladeshDistrict("rajbari", "রাজবাড়ী", "ঢাকা", 23.7574, 89.6445),
+        BangladeshDistrict("shariatpur", "শরীয়তপুর", "ঢাকা", 23.2423, 90.4348),
+        BangladeshDistrict("kishoreganj", "কিশোরগঞ্জ", "ঢাকা", 24.4449, 90.7766),
+        // চট্টগ্রাম বিভাগ
+        BangladeshDistrict("chattogram", "চট্টগ্রাম", "চট্টগ্রাম", 22.3569, 91.7832),
+        BangladeshDistrict("coxsbazar", "কক্সবাজার", "চট্টগ্রাম", 21.4272, 92.0058),
+        BangladeshDistrict("cumilla", "কুমিল্লা", "চট্টগ্রাম", 23.4607, 91.1809),
+        BangladeshDistrict("noakhali", "নোয়াখালী", "চট্টগ্রাম", 22.8696, 91.0995),
+        BangladeshDistrict("feni", "ফেনী", "চট্টগ্রাম", 23.0159, 91.3976),
+        BangladeshDistrict("brahmanbaria", "ব্রাহ্মণবাড়িয়া", "চট্টগ্রাম", 23.9571, 91.1119),
+        BangladeshDistrict("chandpur", "চাঁদপুর", "চট্টগ্রাম", 23.2333, 90.6713),
+        BangladeshDistrict("lakshmipur", "লক্ষ্মীপুর", "চট্টগ্রাম", 22.9447, 90.8282),
+        BangladeshDistrict("rangamati", "রাঙ্গামাটি", "চট্টগ্রাম", 22.6533, 92.1789),
+        BangladeshDistrict("khagrachhari", "খাগড়াছড়ি", "চট্টগ্রাম", 23.1193, 91.9847),
+        BangladeshDistrict("bandarban", "বান্দরবান", "চট্টগ্রাম", 22.1953, 92.2184),
+        // রাজশাহী বিভাগ
+        BangladeshDistrict("rajshahi", "রাজশাহী", "রাজশাহী", 24.3745, 88.6042),
+        BangladeshDistrict("bogura", "বগুড়া", "রাজশাহী", 24.8465, 89.3773),
+        BangladeshDistrict("pabna", "পাবনা", "রাজশাহী", 24.0064, 89.2372),
+        BangladeshDistrict("sirajganj", "সিরাজগঞ্জ", "রাজশাহী", 24.4534, 89.7007),
+        BangladeshDistrict("natore", "নাটোর", "রাজশাহী", 24.4206, 89.0003),
+        BangladeshDistrict("naogaon", "নওগাঁ", "রাজশাহী", 24.7936, 88.9318),
+        BangladeshDistrict("chapainawabganj", "চাঁপাইনবাবগঞ্জ", "রাজশাহী", 24.5965, 88.2775),
+        BangladeshDistrict("joypurhat", "জয়পুরহাট", "রাজশাহী", 25.0968, 89.0227),
+        // খুলনা বিভাগ
+        BangladeshDistrict("khulna", "খুলনা", "খুলনা", 22.8456, 89.5403),
+        BangladeshDistrict("jashore", "যশোর", "খুলনা", 23.1664, 89.2081),
+        BangladeshDistrict("kushtia", "কুষ্টিয়া", "খুলনা", 23.9013, 89.1204),
+        BangladeshDistrict("satkhira", "সাতক্ষীরা", "খুলনা", 22.7185, 89.0705),
+        BangladeshDistrict("bagerhat", "বাগেরহাট", "খুলনা", 22.6516, 89.7859),
+        BangladeshDistrict("jhenaidah", "ঝিনাইদহ", "খুলনা", 23.5450, 89.1726),
+        BangladeshDistrict("magura", "মাগুরা", "খুলনা", 23.4873, 89.4199),
+        BangladeshDistrict("narail", "নড়াইল", "খুলনা", 23.1725, 89.5127),
+        BangladeshDistrict("chuadanga", "চুয়াডাঙ্গা", "খুলনা", 23.6402, 88.8418),
+        BangladeshDistrict("meherpur", "মেহেরপুর", "খুলনা", 23.7622, 88.6318),
+        // সিলেট বিভাগ
+        BangladeshDistrict("sylhet", "সিলেট", "সিলেট", 24.8949, 91.8687),
+        BangladeshDistrict("moulvibazar", "মৌলভীবাজার", "সিলেট", 24.4829, 91.7774),
+        BangladeshDistrict("habiganj", "হবিগঞ্জ", "সিলেট", 24.3749, 91.4155),
+        BangladeshDistrict("sunamganj", "সুনামগঞ্জ", "সিলেট", 25.0658, 91.3950),
+        // বরিশাল বিভাগ
+        BangladeshDistrict("barishal", "বরিশাল", "বরিশাল", 22.7010, 90.3535),
+        BangladeshDistrict("patuakhali", "পটুয়াখালী", "বরিশাল", 22.3596, 90.3299),
+        BangladeshDistrict("bhola", "ভোলা", "বরিশাল", 22.6859, 90.6482),
+        BangladeshDistrict("pirojpur", "পিরোজপুর", "বরিশাল", 22.5841, 89.9720),
+        BangladeshDistrict("barguna", "বরগুনা", "বরিশাল", 22.1592, 90.1256),
+        BangladeshDistrict("jhalokati", "ঝালকাঠি", "বরিশাল", 22.6406, 90.1987),
+        // রংপুর বিভাগ
+        BangladeshDistrict("rangpur", "রংপুর", "রংপুর", 25.7439, 89.2752),
+        BangladeshDistrict("dinajpur", "দিনাজপুর", "রংপুর", 25.6217, 88.6354),
+        BangladeshDistrict("kurigram", "কুড়িগ্রাম", "রংপুর", 25.8054, 89.6362),
+        BangladeshDistrict("gaibandha", "গাইবান্ধা", "রংপুর", 25.3288, 89.5281),
+        BangladeshDistrict("nilphamari", "নীলফামারী", "রংপুর", 25.9318, 88.8560),
+        BangladeshDistrict("panchagarh", "পঞ্চগড়", "রংপুর", 26.3411, 88.5542),
+        BangladeshDistrict("thakurgaon", "ঠাকুরগাঁও", "রংপুর", 26.0337, 88.4617),
+        BangladeshDistrict("lalmonirhat", "লালমনিরহাট", "রংপুর", 25.9923, 89.2847),
+        // ময়মনসিংহ বিভাগ
+        BangladeshDistrict("mymensingh", "ময়মনসিংহ", "ময়মনসিংহ", 24.7471, 90.4203),
+        BangladeshDistrict("jamalpur", "জামালপুর", "ময়মনসিংহ", 24.9375, 89.9378),
+        BangladeshDistrict("netrokona", "নেত্রকোনা", "ময়মনসিংহ", 24.8709, 90.7279),
+        BangladeshDistrict("sherpur", "শেরপুর", "ময়মনসিংহ", 25.0205, 90.0153)
+    )
+
+    fun getDistrictById(id: String): BangladeshDistrict =
+        districts.find { it.id == id } ?: districts.first()
+
+    /**
+     * Calculates the 5 daily prayer times and next-prayer countdown for the given timestamp.
+     */
+    fun getPrayerSchedule(
+        settings: AppSettingsEntity,
+        nowMillis: Long = System.currentTimeMillis()
+    ): DailyPrayerSchedule {
+        val district = getDistrictById(settings.districtId)
+        val method = CalculationMethodOption.fromId(settings.calculationMethod)
+        val asrJuristic = AsrJuristicOption.fromId(settings.asrMethod)
+
+        val cal = Calendar.getInstance(BengaliFormat.dhakaTimeZone)
+        cal.timeInMillis = nowMillis
+
+        val todayEpochs = computeDayPrayerEpochs(cal, district, method, asrJuristic, settings)
+
+        val tomorrowCal = Calendar.getInstance(BengaliFormat.dhakaTimeZone)
+        tomorrowCal.timeInMillis = nowMillis
+        tomorrowCal.add(Calendar.DAY_OF_YEAR, 1)
+        val tomorrowEpochs = computeDayPrayerEpochs(tomorrowCal, district, method, asrJuristic, settings)
+
+        val rawList = listOf(
+            Triple("fajr", "ফজর", todayEpochs[0]),
+            Triple("dhuhr", "যোহর", todayEpochs[1]),
+            Triple("asr", "আসর", todayEpochs[2]),
+            Triple("maghrib", "মাগরিব", todayEpochs[3]),
+            Triple("isha", "ইশা", todayEpochs[4])
+        )
+
+        val nextTodayIndex = rawList.indexOfFirst { it.third > nowMillis }
+
+        val prayers = rawList.mapIndexed { index, (key, nameBn, epoch) ->
+            val time24 = formatEpochToTime24(epoch)
+            SinglePrayerTime(
+                key = key,
+                nameBn = nameBn,
+                time24 = time24,
+                timeBn12 = BengaliFormat.formatTime24ToBn12(time24),
+                epochMillis = epoch,
+                isPassed = epoch <= nowMillis,
+                isNext = index == nextTodayIndex
+            )
+        }
+
+        val nextPrayerName: String
+        val nextPrayerTimeBn: String
+        val nextTargetMillis: Long
+
+        if (nextTodayIndex >= 0) {
+            val nextItem = prayers[nextTodayIndex]
+            nextPrayerName = nextItem.nameBn
+            nextPrayerTimeBn = nextItem.timeBn12
+            nextTargetMillis = nextItem.epochMillis
+        } else {
+            // After Isha -> Next prayer is tomorrow's Fajr
+            val tomorrowFajrEpoch = tomorrowEpochs[0]
+            val tomorrowFajr24 = formatEpochToTime24(tomorrowFajrEpoch)
+            nextPrayerName = "ফজর (আগামীকাল)"
+            nextPrayerTimeBn = BengaliFormat.formatTime24ToBn12(tomorrowFajr24)
+            nextTargetMillis = tomorrowFajrEpoch
+        }
+
+        val countdownSec = ((nextTargetMillis - nowMillis) / 1000L).coerceAtLeast(0L)
+
+        return DailyPrayerSchedule(
+            district = district,
+            method = method,
+            asrJuristic = asrJuristic,
+            prayers = prayers,
+            nextPrayerNameBn = nextPrayerName,
+            nextPrayerTimeBn12 = nextPrayerTimeBn,
+            countdownSeconds = countdownSec,
+            isFallbackDemo = false
+        )
+    }
+
+    private fun computeDayPrayerEpochs(
+        dayCal: Calendar,
+        district: BangladeshDistrict,
+        method: CalculationMethodOption,
+        asrJuristic: AsrJuristicOption,
+        settings: AppSettingsEntity
+    ): LongArray {
+        val year = dayCal.get(Calendar.YEAR)
+        val month = dayCal.get(Calendar.MONTH) + 1
+        val day = dayCal.get(Calendar.DAY_OF_MONTH)
+
+        val jd = julianDate(year, month, day) - district.longitude / (15.0 * 24.0)
+        val (decl, eqTime) = sunPosition(jd + 0.5)
+
+        val timeZoneHours = 6.0 // Asia/Dhaka is UTC+6 year-round
+        val dhuhrHours = 12.0 + timeZoneHours - (district.longitude / 15.0) - eqTime
+
+        val fajrArc = hourAngle(district.latitude, decl, -method.fajrAngle)
+        val sunriseArc = hourAngle(district.latitude, decl, -0.833)
+        val maghribArc = sunriseArc
+
+        // Asr altitude angle based on shadow factor (1 for Shafi, 2 for Hanafi)
+        val latRad = degToRad(district.latitude)
+        val declRad = degToRad(decl)
+        val asrAltRad = atan(1.0 / (asrJuristic.shadowFactor + tan(abs(latRad - declRad))))
+        val asrAltDeg = radToDeg(asrAltRad)
+        val asrArc = hourAngle(district.latitude, decl, asrAltDeg)
+
+        val fajrHours = dhuhrHours - fajrArc
+        // Add 2 minutes safety precaution past solar zenith for Dhuhr
+        val dhuhrAdjustedHours = dhuhrHours + (2.0 / 60.0)
+        val asrHours = dhuhrHours + asrArc
+        val maghribHours = dhuhrHours + maghribArc + (1.0 / 60.0)
+        val ishaHours = if (method.ishaMinutesAfterMaghrib > 0) {
+            maghribHours + (method.ishaMinutesAfterMaghrib / 60.0)
+        } else {
+            dhuhrHours + hourAngle(district.latitude, decl, -method.ishaAngle)
+        }
+
+        val midnightCal = Calendar.getInstance(BengaliFormat.dhakaTimeZone).apply {
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, month - 1)
+            set(Calendar.DAY_OF_MONTH, day)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val baseMillis = midnightCal.timeInMillis
+
+        fun hoursToEpoch(hours: Double, offsetMinutes: Int): Long {
+            val totalMinutes = Math.round(hours * 60.0).toInt() + offsetMinutes
+            return baseMillis + totalMinutes * 60_000L
+        }
+
+        return longArrayOf(
+            hoursToEpoch(fajrHours, settings.fajrOffsetMin),
+            hoursToEpoch(dhuhrAdjustedHours, settings.dhuhrOffsetMin),
+            hoursToEpoch(asrHours, settings.asrOffsetMin),
+            hoursToEpoch(maghribHours, settings.maghribOffsetMin),
+            hoursToEpoch(ishaHours, settings.ishaOffsetMin)
+        )
+    }
+
+    private fun formatEpochToTime24(epochMillis: Long): String {
+        val cal = Calendar.getInstance(BengaliFormat.dhakaTimeZone)
+        cal.timeInMillis = epochMillis
+        val h = cal.get(Calendar.HOUR_OF_DAY)
+        val m = cal.get(Calendar.MINUTE)
+        return String.format(java.util.Locale.US, "%02d:%02d", h, m)
+    }
+
+    private fun julianDate(year: Int, month: Int, day: Int): Double {
+        var y = year
+        var m = month
+        if (m <= 2) {
+            y -= 1
+            m += 12
+        }
+        val a = floor(y / 100.0)
+        val b = 2 - a + floor(a / 4.0)
+        return floor(365.25 * (y + 4716)) + floor(30.6001 * (m + 1)) + day + b - 1524.5
+    }
+
+    private fun sunPosition(jd: Double): Pair<Double, Double> {
+        val d = jd - 2451545.0
+        val g = fixAngle(357.529 + 0.98560028 * d)
+        val q = fixAngle(280.459 + 0.98564736 * d)
+        val l = fixAngle(q + 1.915 * sin(degToRad(g)) + 0.020 * sin(degToRad(2 * g)))
+        val e = 23.439 - 0.00000036 * d
+        val ra = radToDeg(atan2(cos(degToRad(e)) * sin(degToRad(l)), cos(degToRad(l)))) / 15.0
+        val eqTime = q / 15.0 - fixHour(ra)
+        val decl = radToDeg(asin(sin(degToRad(e)) * sin(degToRad(l))))
+        return Pair(decl, eqTime)
+    }
+
+    private fun hourAngle(lat: Double, decl: Double, altitudeDeg: Double): Double {
+        val latRad = degToRad(lat)
+        val declRad = degToRad(decl)
+        val altRad = degToRad(altitudeDeg)
+        val cosVal = (sin(altRad) - sin(latRad) * sin(declRad)) / (cos(latRad) * cos(declRad))
+        val clamped = cosVal.coerceIn(-1.0, 1.0)
+        return radToDeg(acos(clamped)) / 15.0
+    }
+
+    private fun degToRad(d: Double): Double = (d * PI) / 180.0
+    private fun radToDeg(r: Double): Double = (r * 180.0) / PI
+    private fun fixAngle(a: Double): Double {
+        val mod = a % 360.0
+        return if (mod < 0) mod + 360.0 else mod
+    }
+    private fun fixHour(h: Double): Double {
+        val mod = h % 24.0
+        return if (mod < 0) mod + 24.0 else mod
+    }
+}

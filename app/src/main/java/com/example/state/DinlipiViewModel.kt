@@ -1,0 +1,721 @@
+package com.example.state
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.config.BengaliFormat
+import com.example.data.AppSettingsEntity
+import com.example.data.DeedEntity
+import com.example.data.GoalEntity
+import com.example.data.HabitEntity
+import com.example.data.HabitLogEntity
+import com.example.data.ReviewEntity
+import com.example.data.RoutineEntity
+import com.example.data.RoutineLogEntity
+import com.example.data.SavingsDepositEntity
+import com.example.data.SavingsGoalEntity
+import com.example.data.TaskEntity
+import com.example.data.repositories.DinlipiRepository
+import com.example.services.BackupPreviewSummary
+import com.example.services.BackupRestoreService
+import com.example.services.BalanceScaleStatus
+import com.example.services.DailyPrayerSchedule
+import com.example.services.DayChartMetric
+import com.example.services.GoalWithComputedProgress
+import com.example.services.JourneyHeartStatus
+import com.example.services.PendingNudgeItem
+import com.example.services.PrayerTimesService
+import com.example.services.ReminderService
+import com.example.services.ShareCardInput
+import com.example.services.ShareCardRenderer
+import com.example.services.ShareCardType
+import com.example.services.StreakAndProgressService
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class DinlipiUiState(
+    val isInitialized: Boolean = false,
+    val todayDate: String = BengaliFormat.todayDateKey(),
+    val todayReadableBn: String = BengaliFormat.formatReadableDateBn(BengaliFormat.todayDateKey()),
+    val currentTime24: String = "08:00",
+    val settings: AppSettingsEntity = AppSettingsEntity(),
+    val prayerSchedule: DailyPrayerSchedule = PrayerTimesService.getPrayerSchedule(AppSettingsEntity()),
+    val balanceScale: BalanceScaleStatus = StreakAndProgressService.calculateBalanceScale(
+        BengaliFormat.todayDateKey(), emptyList(), emptyList(), emptyList()
+    ),
+    val journeyHeart: JourneyHeartStatus = StreakAndProgressService.calculateJourneyHeart(
+        BengaliFormat.todayDateKey(), emptyList(), emptyList()
+    ),
+    val habits: List<HabitEntity> = emptyList(),
+    val habitLogs: List<HabitLogEntity> = emptyList(),
+    val routines: List<RoutineEntity> = emptyList(),
+    val routineLogs: List<RoutineLogEntity> = emptyList(),
+    val tasks: List<TaskEntity> = emptyList(),
+    val goalsWithProgress: List<GoalWithComputedProgress> = emptyList(),
+    val reviews: List<ReviewEntity> = emptyList(),
+    val savingsGoals: List<SavingsGoalEntity> = emptyList(),
+    val savingsDeposits: List<SavingsDepositEntity> = emptyList(),
+    val chart7Days: List<DayChartMetric> = emptyList(),
+    val topPendingItem: PendingNudgeItem? = null
+)
+
+class DinlipiViewModel(
+    private val repository: DinlipiRepository
+) : ViewModel() {
+
+    private val _selectedTab = MutableStateFlow(0) // 0=Home, 1=MyLife, 2=Amal, 3=Progress, 4=Profile
+    val selectedTab: StateFlow<Int> = _selectedTab.asStateFlow()
+
+    private val _selectedLifeSubTab = MutableStateFlow(0) // 0=Routine, 1=Tasks, 2=Goals
+    val selectedLifeSubTab: StateFlow<Int> = _selectedLifeSubTab.asStateFlow()
+
+    private val _selectedAmalSubTab = MutableStateFlow(0) // 0=Habits, 1=IslamicCorner, 2=Sadaqah
+    val selectedAmalSubTab: StateFlow<Int> = _selectedAmalSubTab.asStateFlow()
+
+    private val _selectedProgressSubTab = MutableStateFlow(0) // 0=Charts, 1=Share, 2=DailyReview
+    val selectedProgressSubTab: StateFlow<Int> = _selectedProgressSubTab.asStateFlow()
+
+    private val _toastMessage = MutableStateFlow<String?>(null)
+    val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+
+    private val _showOverlayNudge = MutableStateFlow(false)
+    val showOverlayNudge: StateFlow<Boolean> = _showOverlayNudge.asStateFlow()
+
+    private val _backupPreview = MutableStateFlow<BackupPreviewSummary?>(null)
+    val backupPreview: StateFlow<BackupPreviewSummary?> = _backupPreview.asStateFlow()
+
+    private val _clockTickMillis = MutableStateFlow(System.currentTimeMillis())
+
+    init {
+        viewModelScope.launch {
+            repository.ensureInitialized()
+        }
+        // 1-second ticker for live prayer countdown & current routine highlight
+        viewModelScope.launch {
+            while (true) {
+                delay(1_000L)
+                _clockTickMillis.value = System.currentTimeMillis()
+            }
+        }
+    }
+
+    private val coreDataFlow = combine(
+        repository.settingsFlow,
+        repository.deedsFlow,
+        repository.habitsFlow,
+        repository.habitLogsFlow,
+        repository.goalsFlow
+    ) { settings, deeds, habits, habitLogs, goals ->
+        CoreDataPart1(
+            settings = settings ?: AppSettingsEntity(),
+            isInitialized = settings != null,
+            deeds = deeds,
+            habits = habits,
+            habitLogs = habitLogs,
+            goals = goals
+        )
+    }
+
+    private val secondaryDataFlow = combine(
+        repository.tasksFlow,
+        repository.routinesFlow,
+        repository.routineLogsFlow,
+        repository.reviewsFlow,
+        combine(repository.savingsGoalsFlow, repository.savingsDepositsFlow) { g, d -> g to d }
+    ) { tasks, routines, routineLogs, reviews, (savingsGoals, savingsDeposits) ->
+        CoreDataPart2(
+            tasks = tasks,
+            routines = routines,
+            routineLogs = routineLogs,
+            reviews = reviews,
+            savingsGoals = savingsGoals,
+            savingsDeposits = savingsDeposits
+        )
+    }
+
+    private val databaseMetricsFlow = combine(
+        coreDataFlow,
+        secondaryDataFlow
+    ) { p1, p2 ->
+        val nowMillis = System.currentTimeMillis()
+        val today = BengaliFormat.todayDateKey(nowMillis)
+        val balanceScale = StreakAndProgressService.calculateBalanceScale(
+            todayDate = today,
+            allDeeds = p1.deeds,
+            activeHabits = p1.habits,
+            allHabitLogs = p1.habitLogs
+        )
+        val journeyHeart = StreakAndProgressService.calculateJourneyHeart(
+            todayDate = today,
+            activeHabits = p1.habits,
+            allHabitLogs = p1.habitLogs,
+            nowMillis = nowMillis
+        )
+        val goalsWithProgress = StreakAndProgressService.computeGoalsWithProgress(p1.goals, p2.tasks)
+        val chart7Days = StreakAndProgressService.calculate7DayChartMetrics(
+            allDeeds = p1.deeds,
+            activeHabits = p1.habits,
+            allHabitLogs = p1.habitLogs,
+            allRoutines = p2.routines,
+            allRoutineLogs = p2.routineLogs,
+            allTasks = p2.tasks,
+            nowMillis = nowMillis
+        )
+        val topPending = ReminderService.findTopPendingItem(
+            todayDate = today,
+            tasks = p2.tasks,
+            routines = p2.routines,
+            routineLogs = p2.routineLogs,
+            habits = p1.habits,
+            habitLogs = p1.habitLogs
+        )
+        DatabaseDerivedMetrics(
+            p1 = p1,
+            p2 = p2,
+            calculationDate = today,
+            todayReadableBn = BengaliFormat.formatReadableDateBn(today),
+            balanceScale = balanceScale,
+            journeyHeart = journeyHeart,
+            goalsWithProgress = goalsWithProgress,
+            chart7Days = chart7Days,
+            topPendingItem = topPending
+        )
+    }
+
+    val uiState: StateFlow<DinlipiUiState> = combine(
+        databaseMetricsFlow,
+        _clockTickMillis
+    ) { dbMetrics, nowMillis ->
+        val today = BengaliFormat.todayDateKey(nowMillis)
+        val effectiveMetrics = if (today != dbMetrics.calculationDate) {
+            val p1 = dbMetrics.p1
+            val p2 = dbMetrics.p2
+            val balanceScale = StreakAndProgressService.calculateBalanceScale(
+                todayDate = today,
+                allDeeds = p1.deeds,
+                activeHabits = p1.habits,
+                allHabitLogs = p1.habitLogs
+            )
+            val journeyHeart = StreakAndProgressService.calculateJourneyHeart(
+                todayDate = today,
+                activeHabits = p1.habits,
+                allHabitLogs = p1.habitLogs,
+                nowMillis = nowMillis
+            )
+            val chart7Days = StreakAndProgressService.calculate7DayChartMetrics(
+                allDeeds = p1.deeds,
+                activeHabits = p1.habits,
+                allHabitLogs = p1.habitLogs,
+                allRoutines = p2.routines,
+                allRoutineLogs = p2.routineLogs,
+                allTasks = p2.tasks,
+                nowMillis = nowMillis
+            )
+            val topPending = ReminderService.findTopPendingItem(
+                todayDate = today,
+                tasks = p2.tasks,
+                routines = p2.routines,
+                routineLogs = p2.routineLogs,
+                habits = p1.habits,
+                habitLogs = p1.habitLogs
+            )
+            dbMetrics.copy(
+                calculationDate = today,
+                todayReadableBn = BengaliFormat.formatReadableDateBn(today),
+                balanceScale = balanceScale,
+                journeyHeart = journeyHeart,
+                chart7Days = chart7Days,
+                topPendingItem = topPending
+            )
+        } else {
+            dbMetrics
+        }
+
+        val timeSdf = SimpleDateFormat("HH:mm", Locale.US).apply {
+            timeZone = BengaliFormat.dhakaTimeZone
+        }
+        val currentTime24 = timeSdf.format(Date(nowMillis))
+        val prayerSchedule = PrayerTimesService.getPrayerSchedule(effectiveMetrics.p1.settings, nowMillis)
+
+        DinlipiUiState(
+            isInitialized = effectiveMetrics.p1.isInitialized,
+            todayDate = today,
+            todayReadableBn = effectiveMetrics.todayReadableBn,
+            currentTime24 = currentTime24,
+            settings = effectiveMetrics.p1.settings,
+            prayerSchedule = prayerSchedule,
+            balanceScale = effectiveMetrics.balanceScale,
+            journeyHeart = effectiveMetrics.journeyHeart,
+            habits = effectiveMetrics.p1.habits,
+            habitLogs = effectiveMetrics.p1.habitLogs,
+            routines = effectiveMetrics.p2.routines,
+            routineLogs = effectiveMetrics.p2.routineLogs,
+            tasks = effectiveMetrics.p2.tasks,
+            goalsWithProgress = effectiveMetrics.goalsWithProgress,
+            reviews = effectiveMetrics.p2.reviews,
+            savingsGoals = effectiveMetrics.p2.savingsGoals,
+            savingsDeposits = effectiveMetrics.p2.savingsDeposits,
+            chart7Days = effectiveMetrics.chart7Days,
+            topPendingItem = effectiveMetrics.topPendingItem
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = DinlipiUiState()
+    )
+
+    fun selectTab(index: Int) {
+        _selectedTab.value = index.coerceIn(0, 4)
+    }
+
+    fun selectLifeSubTab(index: Int) {
+        _selectedLifeSubTab.value = index.coerceIn(0, 2)
+    }
+
+    fun selectAmalSubTab(index: Int) {
+        _selectedAmalSubTab.value = index.coerceIn(0, 2)
+    }
+
+    fun selectProgressSubTab(index: Int) {
+        _selectedProgressSubTab.value = index.coerceIn(0, 2)
+    }
+
+    fun navigateToShare30DayCard() {
+        _selectedTab.value = 3
+        _selectedProgressSubTab.value = 1
+    }
+
+    fun showToast(message: String) {
+        _toastMessage.value = message
+    }
+
+    fun clearToast() {
+        _toastMessage.value = null
+    }
+
+    fun triggerInAppOverlayCheck() {
+        val state = uiState.value
+        if (state.topPendingItem != null) {
+            _showOverlayNudge.value = true
+        } else {
+            showToast("আলহামদুলিল্লাহ, এই মুহূর্তে কোনো কাজ বাকি নেই!")
+        }
+    }
+
+    fun dismissOverlayNudge() {
+        _showOverlayNudge.value = false
+    }
+
+    fun completeOnboarding(userName: String, districtId: String, firstHabitTitle: String, firstHabitTarget: Int) {
+        viewModelScope.launch {
+            try {
+                repository.updateSettings { current ->
+                    current.copy(
+                        userName = userName.trim(),
+                        districtId = districtId,
+                        onboardingCompleted = true
+                    )
+                }
+                if (firstHabitTitle.isNotBlank()) {
+                    repository.saveHabit(
+                        id = "default_fajr_habit",
+                        title = firstHabitTitle.trim(),
+                        dailyTarget = firstHabitTarget.coerceAtLeast(1),
+                        firstHabitReplace = true
+                    )
+                }
+                showToast("দিনলিপিতে আপনাকে স্বাগতম!")
+            } catch (e: Exception) {
+                showToast(e.message ?: "ত্রুটি ঘটেছে")
+            }
+        }
+    }
+
+    fun dismissBannerForToday() {
+        viewModelScope.launch {
+            val today = uiState.value.todayDate
+            repository.updateSettings { it.copy(dismissedBannerDate = today) }
+        }
+    }
+
+    // --- Deed Actions ---
+    fun saveDeed(id: String?, type: String, title: String) {
+        viewModelScope.launch {
+            try {
+                val today = uiState.value.todayDate
+                repository.saveDeed(id = id, date = today, type = type, title = title)
+                showToast(if (id == null) "তালিকায় যুক্ত হয়েছে" else "আপডেট করা হয়েছে")
+            } catch (e: Exception) {
+                showToast(e.message ?: "শিরোনাম লিখুন")
+            }
+        }
+    }
+
+    fun deleteDeed(id: String) {
+        viewModelScope.launch {
+            repository.deleteDeed(id)
+            showToast("মুছে ফেলা হয়েছে")
+        }
+    }
+
+    // --- Habit Actions ---
+    fun saveHabit(id: String?, title: String, dailyTarget: Int) {
+        viewModelScope.launch {
+            try {
+                repository.saveHabit(id = id, title = title, dailyTarget = dailyTarget)
+                showToast("অভ্যাস সংরক্ষিত হয়েছে")
+            } catch (e: Exception) {
+                showToast(e.message ?: "অভ্যাসের তথ্য যাচাই করুন")
+            }
+        }
+    }
+
+    fun deleteHabit(id: String) {
+        viewModelScope.launch {
+            repository.deleteHabit(id)
+            showToast("অভ্যাস মুছে ফেলা হয়েছে")
+        }
+    }
+
+    fun adjustHabitCount(habit: HabitEntity, delta: Int) {
+        viewModelScope.launch {
+            val today = uiState.value.todayDate
+            repository.adjustHabitCount(
+                habitId = habit.id,
+                date = today,
+                delta = delta,
+                maxTarget = habit.dailyTarget
+            )
+        }
+    }
+
+    // --- Routine Actions ---
+    fun saveRoutine(
+        id: String?,
+        title: String,
+        startTime: String,
+        endTime: String,
+        daysOfWeek: List<Int>,
+        reminderEnabled: Boolean
+    ) {
+        viewModelScope.launch {
+            try {
+                repository.saveRoutine(id, title, startTime, endTime, daysOfWeek, reminderEnabled)
+                showToast("রুটিন সংরক্ষিত হয়েছে")
+            } catch (e: Exception) {
+                showToast(e.message ?: "রুটিনের সময় সঠিক নয়")
+            }
+        }
+    }
+
+    fun toggleRoutineToday(routineId: String) {
+        viewModelScope.launch {
+            repository.toggleRoutineCompletion(routineId, uiState.value.todayDate)
+        }
+    }
+
+    fun deleteRoutine(id: String) {
+        viewModelScope.launch {
+            repository.deleteRoutine(id)
+            showToast("রুটিন মুছে ফেলা হয়েছে")
+        }
+    }
+
+    // --- Task Actions ---
+    fun saveTask(
+        id: String?,
+        title: String,
+        deadline: String,
+        priority: String,
+        category: String,
+        goalId: String?
+    ) {
+        viewModelScope.launch {
+            try {
+                repository.saveTask(id, title, deadline, priority, category, goalId)
+                showToast("কাজ সংরক্ষিত হয়েছে")
+            } catch (e: Exception) {
+                showToast(e.message ?: "কাজের শিরোনাম লিখুন")
+            }
+        }
+    }
+
+    fun toggleTaskDone(task: TaskEntity) {
+        viewModelScope.launch {
+            repository.toggleTaskDone(task)
+        }
+    }
+
+    fun deleteTask(id: String) {
+        viewModelScope.launch {
+            repository.deleteTask(id)
+            showToast("কাজ মুছে ফেলা হয়েছে")
+        }
+    }
+
+    // --- Goal Actions ---
+    fun saveGoal(
+        id: String?,
+        title: String,
+        category: String,
+        deadline: String,
+        manualProgress: Int,
+        done: Boolean
+    ) {
+        viewModelScope.launch {
+            try {
+                repository.saveGoal(id, title, category, deadline, manualProgress, done)
+                showToast("লক্ষ্য সংরক্ষিত হয়েছে")
+            } catch (e: Exception) {
+                showToast(e.message ?: "লক্ষ্যের শিরোনাম লিখুন")
+            }
+        }
+    }
+
+    fun toggleGoalDone(goal: GoalEntity) {
+        viewModelScope.launch {
+            repository.toggleGoalDone(goal)
+        }
+    }
+
+    fun deleteGoal(id: String) {
+        viewModelScope.launch {
+            repository.deleteGoal(id)
+            showToast("লক্ষ্য মুছে ফেলা হয়েছে")
+        }
+    }
+
+    // --- Tasbih Actions ---
+    fun incrementTasbih() {
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(tasbihCount = it.tasbihCount + 1) }
+        }
+    }
+
+    fun resetTasbih() {
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(tasbihCount = 0) }
+            showToast("তাসবিহ কাউন্টার শূন্য করা হয়েছে")
+        }
+    }
+
+    fun updateTasbihConfig(phrase: String, target: Int, vibrate: Boolean) {
+        viewModelScope.launch {
+            repository.updateSettings {
+                it.copy(
+                    tasbihPhrase = phrase.ifBlank { "সুবহানাল্লাহ" },
+                    tasbihTarget = target.coerceAtLeast(1),
+                    tasbihVibration = vibrate
+                )
+            }
+        }
+    }
+
+    // --- Sadaqah Savings Actions ---
+    fun saveSavingsGoal(id: String?, title: String, targetAmount: Double, deadline: String) {
+        viewModelScope.launch {
+            try {
+                repository.saveSavingsGoal(id, title, targetAmount, deadline)
+                showToast("সদকা সঞ্চয় লক্ষ্য সংরক্ষিত হয়েছে")
+            } catch (e: Exception) {
+                showToast(e.message ?: "সঠিক তথ্য দিন")
+            }
+        }
+    }
+
+    fun addSavingsDeposit(goalId: String, amount: Double, note: String) {
+        viewModelScope.launch {
+            try {
+                repository.addSavingsDeposit(goalId, amount, uiState.value.todayDate, note)
+                showToast("সঞ্চয় জমা যুক্ত হয়েছে")
+            } catch (e: Exception) {
+                showToast(e.message ?: "সঠিক পরিমাণ দিন")
+            }
+        }
+    }
+
+    fun markSavingsGoalDonated(goal: SavingsGoalEntity) {
+        viewModelScope.launch {
+            repository.markSavingsGoalDonated(goal)
+            showToast("আলহামদুলিল্লাহ, দান সম্পন্ন হিসেবে চিহ্নিত হয়েছে")
+        }
+    }
+
+    fun deleteSavingsGoal(id: String) {
+        viewModelScope.launch {
+            repository.deleteSavingsGoal(id)
+            showToast("সদকা লক্ষ্য মুছে ফেলা হয়েছে")
+        }
+    }
+
+    // --- Daily Review Actions ---
+    fun saveReview(
+        id: String?,
+        date: String,
+        goodDone: String,
+        toCorrect: String,
+        timeUsedProperly: String,
+        importantTasksFinished: String,
+        improveTomorrow: String,
+        privateNote: String
+    ) {
+        viewModelScope.launch {
+            repository.saveReview(
+                id = id,
+                date = date,
+                goodDone = goodDone,
+                toCorrect = toCorrect,
+                timeUsedProperly = timeUsedProperly,
+                importantTasksFinished = importantTasksFinished,
+                improveTomorrow = improveTomorrow,
+                privateNote = privateNote
+            )
+            showToast("দৈনিক রিভিউ সংরক্ষিত হয়েছে")
+        }
+    }
+
+    fun deleteReview(id: String) {
+        viewModelScope.launch {
+            repository.deleteReview(id)
+            showToast("রিভিউ মুছে ফেলা হয়েছে")
+        }
+    }
+
+    // --- Settings & Profile Actions ---
+    fun updateSettings(
+        context: Context? = null,
+        transform: (AppSettingsEntity) -> AppSettingsEntity
+    ) {
+        viewModelScope.launch {
+            repository.updateSettings(transform)
+            if (context != null) {
+                val updated = repository.getSettings()
+                ReminderService.syncScheduledReminders(context, updated)
+            }
+        }
+    }
+
+    // --- Backup, Restore, Demo & Reset ---
+    fun exportBackupJson(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val json = BackupRestoreService.exportBackupJson(repository.getDaoForBackup())
+                onReady(json)
+            } catch (e: Exception) {
+                showToast("ব্যাকআপ তৈরি করতে সমস্যা হয়েছে: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    fun previewRestoreJson(rawJson: String) {
+        val result = BackupRestoreService.validateAndPreviewBackup(rawJson)
+        result.onSuccess { preview ->
+            _backupPreview.value = preview
+        }.onFailure { err ->
+            showToast(err.message ?: "ব্যাকআপ ফাইলটি সঠিক নয়")
+        }
+    }
+
+    fun cancelRestorePreview() {
+        _backupPreview.value = null
+    }
+
+    fun confirmRestoreBackup() {
+        val preview = _backupPreview.value ?: return
+        viewModelScope.launch {
+            try {
+                BackupRestoreService.applyRestore(repository.getDaoForBackup(), preview.payload)
+                _backupPreview.value = null
+                showToast("সফলভাবে ব্যাকআপ রিস্টোর করা হয়েছে!")
+            } catch (e: Exception) {
+                showToast("রিস্টোর ব্যর্থ হয়েছে: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    fun loadDemoData() {
+        viewModelScope.launch {
+            repository.loadDemoData()
+            showToast("ডেমো ডেটা লোড করা হয়েছে ([ডেমো] চিহ্নিত)")
+        }
+    }
+
+    fun resetAllData() {
+        viewModelScope.launch {
+            repository.resetToFreshStart()
+            showToast("সব ডেটা রিসেট করে নতুন যাত্রা শুরু করা হয়েছে")
+        }
+    }
+
+    fun buildShareCardInput(cardType: ShareCardType): ShareCardInput {
+        val s = uiState.value
+        val weeklyHabitsCompleted = s.chart7Days.sumOf { it.goodCount }
+        val weeklyTasksCompleted = s.chart7Days.sumOf { it.tasksDoneCount }
+        return ShareCardInput(
+            type = cardType,
+            userName = s.settings.userName,
+            includeName = s.settings.shareIncludeName,
+            currentStreak = s.journeyHeart.currentStreak,
+            bestStreak = s.journeyHeart.bestStreak,
+            completedDays30 = s.journeyHeart.completedDaysCount,
+            dots30 = s.journeyHeart.dots30Days.map { it.isCompleted },
+            challengeTitle = s.settings.challengeTitle,
+            challengeCompletedDays = s.journeyHeart.completedDaysCount.coerceAtMost(s.settings.challengeDays),
+            challengeTotalDays = s.settings.challengeDays,
+            weeklyHabitsCompleted = weeklyHabitsCompleted,
+            weeklyTasksCompleted = weeklyTasksCompleted,
+            dateLabelBn = s.todayReadableBn
+        )
+    }
+
+    companion object {
+        fun provideFactory(repository: DinlipiRepository): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    return DinlipiViewModel(repository) as T
+                }
+            }
+    }
+}
+
+private data class CoreDataPart1(
+    val settings: AppSettingsEntity,
+    val isInitialized: Boolean,
+    val deeds: List<DeedEntity>,
+    val habits: List<HabitEntity>,
+    val habitLogs: List<HabitLogEntity>,
+    val goals: List<GoalEntity>
+)
+
+private data class CoreDataPart2(
+    val tasks: List<TaskEntity>,
+    val routines: List<RoutineEntity>,
+    val routineLogs: List<RoutineLogEntity>,
+    val reviews: List<ReviewEntity>,
+    val savingsGoals: List<SavingsGoalEntity>,
+    val savingsDeposits: List<SavingsDepositEntity>
+)
+
+private data class DatabaseDerivedMetrics(
+    val p1: CoreDataPart1,
+    val p2: CoreDataPart2,
+    val calculationDate: String,
+    val todayReadableBn: String,
+    val balanceScale: BalanceScaleStatus,
+    val journeyHeart: JourneyHeartStatus,
+    val goalsWithProgress: List<GoalWithComputedProgress>,
+    val chart7Days: List<DayChartMetric>,
+    val topPendingItem: PendingNudgeItem?
+)

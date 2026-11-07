@@ -1,0 +1,733 @@
+package com.example.ui.screens
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.config.AppConfig
+import com.example.config.BengaliFormat
+import com.example.data.AppSettingsEntity
+import com.example.services.AsrJuristicOption
+import com.example.services.BackupPreviewSummary
+import com.example.services.CalculationMethodOption
+import com.example.services.PrayerTimesService
+import com.example.services.ReminderService
+import com.example.state.DinlipiUiState
+import com.example.ui.theme.CardWhite
+import com.example.ui.theme.DangerRed
+import com.example.ui.theme.DarkText
+import com.example.ui.theme.DeepEmerald
+import com.example.ui.theme.LightGreen
+import com.example.ui.theme.LightGreenBorder
+import com.example.ui.theme.MutedText
+import com.example.ui.theme.OffWhite
+import com.example.ui.theme.PrimaryGreen
+import com.example.ui.theme.SupportAmber
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun ProfileScreen(
+    state: DinlipiUiState,
+    backupPreview: BackupPreviewSummary?,
+    onUpdateSettings: ((AppSettingsEntity) -> AppSettingsEntity) -> Unit,
+    onExportBackupJson: ((String) -> Unit) -> Unit,
+    onPreviewRestoreJson: (String) -> Unit,
+    onConfirmRestore: () -> Unit,
+    onCancelRestorePreview: () -> Unit,
+    onLoadDemoData: () -> Unit,
+    onResetAllData: () -> Unit,
+    onTriggerOverlayTest: () -> Unit,
+    onShowToast: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val s = state.settings
+
+    var userNameInput by remember(s.userName) { mutableStateOf(s.userName) }
+    var showDistrictDialog by remember { mutableStateOf(false) }
+    var methodExpanded by remember { mutableStateOf(false) }
+    var showPrayerOffsetsDialog by remember { mutableStateOf(false) }
+    var showBackupJsonDialog by remember { mutableStateOf<String?>(null) }
+    var showPasteRestoreDialog by remember { mutableStateOf(false) }
+    var showDemoConfirmDialog by remember { mutableStateOf(false) }
+    var showResetConfirmDialog by remember { mutableStateOf(false) }
+    var pendingSaveBackupJson by remember { mutableStateOf<String?>(null) }
+
+    val createBackupFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val json = pendingSaveBackupJson
+        if (uri != null && json != null) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                }
+                onShowToast("ব্যাকআপ ফাইল সফলভাবে সংরক্ষিত হয়েছে!")
+            } catch (e: Exception) {
+                onShowToast("ফাইল সংরক্ষণে ত্রুটি: ${e.localizedMessage}")
+            }
+        }
+        pendingSaveBackupJson = null
+    }
+
+    val openRestoreFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                if (!content.isNullOrBlank()) {
+                    onPreviewRestoreJson(content)
+                } else {
+                    onShowToast("ফাইলটি খালি")
+                }
+            } catch (e: Exception) {
+                onShowToast("ফাইল পড়া যায়নি: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onUpdateSettings { it.copy(reminderEnabled = true, systemNotifEnabled = true) }
+            onShowToast("নোটিফিকেশন অনুমতি সক্রিয় হয়েছে")
+        } else {
+            onUpdateSettings { it.copy(systemNotifEnabled = false) }
+            onShowToast("নোটিফিকেশন অনুমতি না দেওয়ায় শুধুমাত্র ইন-অ্যাপ ব্যানার কাজ করবে")
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // 1. User Profile Card
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "ব্যক্তিগত প্রোফাইল",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DeepEmerald,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = userNameInput,
+                            onValueChange = { userNameInput = it },
+                            label = { Text("আপনার নাম (ঐচ্ছিক)") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("profile_name_input")
+                        )
+                        Button(
+                            onClick = {
+                                onUpdateSettings { it.copy(userName = userNameInput.trim()) }
+                                onShowToast("নাম সংরক্ষিত হয়েছে")
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                            modifier = Modifier.height(52.dp)
+                        ) {
+                            Text("সেভ")
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "ভাষা: বাংলা (ডিফল্ট) · English (আসন্ন)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedText
+                    )
+                }
+            }
+        }
+
+        // 2. Prayer Calculation Settings
+        item {
+            val district = PrayerTimesService.getDistrictById(s.districtId)
+            val currentMethod = CalculationMethodOption.fromId(s.calculationMethod)
+
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "নামাজের সময় ও অবস্থান সেটিংস",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DeepEmerald,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("নির্বাচিত জেলা", style = MaterialTheme.typography.labelMedium, color = MutedText)
+                            Text(
+                                "${district.nameBn} (${district.divisionBn} বিভাগ)",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = DarkText,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        OutlinedButton(onClick = { showDistrictDialog = true }) {
+                            Text("জেলা পরিবর্তন")
+                        }
+                    }
+
+                    ExposedDropdownMenuBox(
+                        expanded = methodExpanded,
+                        onExpandedChange = { methodExpanded = !methodExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = currentMethod.nameBn,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("হিসাব পদ্ধতি (Calculation Method)") },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = methodExpanded)
+                            },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = methodExpanded,
+                            onDismissRequest = { methodExpanded = false }
+                        ) {
+                            CalculationMethodOption.entries.forEach { m ->
+                                DropdownMenuItem(
+                                    text = { Text(m.nameBn) },
+                                    onClick = {
+                                        onUpdateSettings { it.copy(calculationMethod = m.id) }
+                                        methodExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Text("আসরের ওয়াক্ত পদ্ধতি:", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AsrJuristicOption.entries.forEach { asr ->
+                            FilterChip(
+                                selected = s.asrMethod == asr.id,
+                                onClick = { onUpdateSettings { it.copy(asrMethod = asr.id) } },
+                                label = { Text(asr.nameBn) }
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { showPrayerOffsetsDialog = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("প্রতি ওয়াক্তে মিনিট সমন্বয় (+/- মিনিট)")
+                    }
+                }
+            }
+        }
+
+        // 3. Reminders & Nudges Settings
+        item {
+            val hasPerm = ReminderService.hasNotificationPermission(context)
+            val canExact = ReminderService.canScheduleExactAlarms(context)
+
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "রিমাইন্ডার ও মৃদু স্মরণ (Nudges)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DeepEmerald,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "আপনার রুটিন, কাজ ও দৈনিক রিভিউ সময়মতো শেষ করতে মৃদু স্মরণ। বিরক্তিকর স্প্যাম প্রতিরোধে ডিফল্টভাবে বন্ধ থাকে।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedText
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("রিমাইন্ডার মাস্টার সুইচ", style = MaterialTheme.typography.bodyLarge, color = DarkText)
+                        Switch(
+                            checked = s.reminderEnabled,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(reminderEnabled = enabled) }
+                            },
+                            modifier = Modifier.testTag("reminder_master_switch")
+                        )
+                    }
+
+                    Text("রিমাইন্ডার বিরতি (মিনিট):", style = MaterialTheme.typography.labelMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(15, 30, 60, 120).forEach { mins ->
+                            FilterChip(
+                                selected = s.reminderEveryMin == mins,
+                                onClick = { onUpdateSettings { it.copy(reminderEveryMin = mins) } },
+                                label = { Text("${BengaliFormat.number(mins)} মি.") }
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("সিস্টেম নোটিফিকেশন", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = if (hasPerm) "অনুমতি সক্রিয় আছে" else "অনুমতি প্রয়োজন (অ্যাপ বন্ধ থাকলেও মনে করাবে)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (hasPerm) PrimaryGreen else MutedText
+                            )
+                        }
+                        Switch(
+                            checked = s.systemNotifEnabled && hasPerm,
+                            onCheckedChange = { wantEnable ->
+                                if (wantEnable && !hasPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    onUpdateSettings { it.copy(reminderEnabled = wantEnable || it.reminderEnabled, systemNotifEnabled = wantEnable) }
+                                }
+                            }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("ইন-অ্যাপ ফুল-স্ক্রিন ওভারলে", style = MaterialTheme.typography.bodyMedium)
+                            Text("অ্যাপ খোলা থাকাকালীন মৃদু রিমাইন্ডার কার্ড", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                        }
+                        Switch(
+                            checked = s.inAppOverlayEnabled,
+                            onCheckedChange = { onUpdateSettings { st -> st.copy(inAppOverlayEnabled = it) } }
+                        )
+                    }
+
+                    Text(
+                        text = "নীরব সময় (Quiet Hours): রাত ${BengaliFormat.toBengaliDigits(s.quietStart)} থেকে ভোর ${BengaliFormat.toBengaliDigits(s.quietEnd)} · দৈনিক সর্বোচ্চ ${BengaliFormat.number(s.dailyReminderCap)} টি রিমাইন্ডার",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DeepEmerald
+                    )
+                    Text(
+                        text = "এক্স্যাক্ট অ্যালার্ম স্ট্যাটাস: ${if (canExact) "সক্রিয়" else "ব্যাটারি সেভার / সিস্টেম সেটিংস সাপেক্ষে"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedText
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                val res = ReminderService.sendLocalNotification(
+                                    context,
+                                    "পরীক্ষামূলক রিমাইন্ডার",
+                                    ReminderService.pickMessage()
+                                )
+                                res.onSuccess {
+                                    onShowToast("টেস্ট নোটিফিকেশন পাঠানো হয়েছে")
+                                }.onFailure {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        onShowToast(it.message ?: "নোটিফিকেশন পাঠানো যায়নি")
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("টেস্ট নোটিফিকেশন")
+                        }
+
+                        OutlinedButton(
+                            onClick = onTriggerOverlayTest,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("টেস্ট ওভারলে")
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Data Safety: Backup, Restore, Load Demo Data & Reset
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "ডেটা ব্যাকআপ, রিস্টোর ও নিরাপত্তা",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DeepEmerald,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "অ্যাপ আনইনস্টল বা স্টোরেজ ক্লিয়ার করলে লোকাল ডেটা মুছে যেতে পারে। নিরাপদ থাকতে নিয়মিত JSON ব্যাকআপ সংরক্ষণ করুন।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedText
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                onExportBackupJson { json ->
+                                    pendingSaveBackupJson = json
+                                    createBackupFileLauncher.launch("dinlipi_backup_${state.todayDate}.json")
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("export_backup_button")
+                        ) {
+                            Text("ব্যাকআপ ডাউনলোড")
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                onExportBackupJson { json ->
+                                    showBackupJsonDialog = json
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("ব্যাকআপ JSON দেখুন")
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { openRestoreFileLauncher.launch(arrayOf("application/json", "text/*")) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("restore_file_button")
+                        ) {
+                            Text("ফাইল থেকে রিস্টোর")
+                        }
+
+                        OutlinedButton(
+                            onClick = { showPasteRestoreDialog = true },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("JSON পেস্ট করে রিস্টোর")
+                        }
+                    }
+
+                    HorizontalDivider(color = LightGreenBorder)
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { showDemoConfirmDialog = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("load_demo_data_button")
+                        ) {
+                            Text("ডেমো ডেটা লোড করুন", color = PrimaryGreen)
+                        }
+
+                        OutlinedButton(
+                            onClick = { showResetConfirmDialog = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("reset_all_data_button")
+                        ) {
+                            Text("রিসেট (নতুন শুরু)", color = DangerRed)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. About & Privacy Guardrails
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = LightGreen),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "${AppConfig.APP_NAME_BN} (${AppConfig.APP_NAME}) · সংস্করণ ${BengaliFormat.toBengaliDigits(AppConfig.APP_VERSION)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DeepEmerald,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = AppConfig.SCALE_DISCLAIMER,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DarkText
+                    )
+                    Text(
+                        text = AppConfig.PRIVACY_NOTE,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedText
+                    )
+                }
+            }
+        }
+    }
+
+    if (showDistrictDialog) {
+        DistrictSelectorDialog(
+            currentDistrictId = s.districtId,
+            onSelect = { id ->
+                onUpdateSettings { it.copy(districtId = id) }
+                showDistrictDialog = false
+            },
+            onDismiss = { showDistrictDialog = false }
+        )
+    }
+
+    if (showPrayerOffsetsDialog) {
+        var fajr by remember { mutableStateOf(s.fajrOffsetMin.toString()) }
+        var dhuhr by remember { mutableStateOf(s.dhuhrOffsetMin.toString()) }
+        var asr by remember { mutableStateOf(s.asrOffsetMin.toString()) }
+        var maghrib by remember { mutableStateOf(s.maghribOffsetMin.toString()) }
+        var isha by remember { mutableStateOf(s.ishaOffsetMin.toString()) }
+
+        AlertDialog(
+            onDismissRequest = { showPrayerOffsetsDialog = false },
+            title = { Text("নামাজের মিনিট সমন্বয় (-১৫ থেকে +১৫)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = fajr, onValueChange = { fajr = it }, label = { Text("ফজর (মিনিট)") }, singleLine = true)
+                    OutlinedTextField(value = dhuhr, onValueChange = { dhuhr = it }, label = { Text("যোহর (মিনিট)") }, singleLine = true)
+                    OutlinedTextField(value = asr, onValueChange = { asr = it }, label = { Text("আসর (মিনিট)") }, singleLine = true)
+                    OutlinedTextField(value = maghrib, onValueChange = { maghrib = it }, label = { Text("মাগরিব (মিনিট)") }, singleLine = true)
+                    OutlinedTextField(value = isha, onValueChange = { isha = it }, label = { Text("ইশা (মিনিট)") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateSettings {
+                            it.copy(
+                                fajrOffsetMin = (fajr.toIntOrNull() ?: 0).coerceIn(-30, 30),
+                                dhuhrOffsetMin = (dhuhr.toIntOrNull() ?: 0).coerceIn(-30, 30),
+                                asrOffsetMin = (asr.toIntOrNull() ?: 0).coerceIn(-30, 30),
+                                maghribOffsetMin = (maghrib.toIntOrNull() ?: 0).coerceIn(-30, 30),
+                                ishaOffsetMin = (isha.toIntOrNull() ?: 0).coerceIn(-30, 30)
+                            )
+                        }
+                        showPrayerOffsetsDialog = false
+                        onShowToast("নামাজের মিনিট সমন্বয় সংরক্ষিত হয়েছে")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                ) {
+                    Text("সংরক্ষণ")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPrayerOffsetsDialog = false }) { Text("বাতিল") }
+            }
+        )
+    }
+
+    if (showBackupJsonDialog != null) {
+        val json = showBackupJsonDialog!!
+        AlertDialog(
+            onDismissRequest = { showBackupJsonDialog = null },
+            title = { Text("দিনলিপি ব্যাকআপ JSON") },
+            text = {
+                OutlinedTextField(
+                    value = json,
+                    onValueChange = {},
+                    readOnly = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp)
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showBackupJsonDialog = null }) { Text("বন্ধ করুন") }
+            }
+        )
+    }
+
+    if (showPasteRestoreDialog) {
+        var rawJson by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showPasteRestoreDialog = false },
+            title = { Text("ব্যাকআপ JSON পেস্ট করুন") },
+            text = {
+                OutlinedTextField(
+                    value = rawJson,
+                    onValueChange = { rawJson = it },
+                    label = { Text("এখানে সম্পূর্ণ JSON ব্যাকআপ পেস্ট করুন") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showPasteRestoreDialog = false
+                        onPreviewRestoreJson(rawJson)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                ) {
+                    Text("যাচাই ও প্রিভিউ করুন")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPasteRestoreDialog = false }) { Text("বাতিল") }
+            }
+        )
+    }
+
+    if (backupPreview != null) {
+        AlertDialog(
+            onDismissRequest = onCancelRestorePreview,
+            title = { Text("রিস্টোর প্রিভিউ ও নিশ্চিতকরণ") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "সতর্কবার্তা: রিস্টোর করলে বর্তমান ডেটা প্রতিস্থাপিত হবে।",
+                        color = SupportAmber,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text("ব্যাকআপের তারিখ: ${backupPreview.exportedDateBn}")
+                    Text("• অভ্যাস: ${BengaliFormat.number(backupPreview.habitsCount)} টি")
+                    Text("• কাজ: ${BengaliFormat.number(backupPreview.tasksCount)} টি")
+                    Text("• লক্ষ্য: ${BengaliFormat.number(backupPreview.goalsCount)} টি")
+                    Text("• রুটিন: ${BengaliFormat.number(backupPreview.routinesCount)} টি")
+                    Text("• দৈনিক রিভিউ: ${BengaliFormat.number(backupPreview.reviewsCount)} টি")
+                    Text("• সদকা লক্ষ্য: ${BengaliFormat.number(backupPreview.savingsCount)} টি")
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = onConfirmRestore,
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                ) {
+                    Text("হ্যাঁ, রিস্টোর নিশ্চিত করুন")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onCancelRestorePreview) { Text("বাতিল") }
+            }
+        )
+    }
+
+    if (showDemoConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showDemoConfirmDialog = false },
+            title = { Text("ডেমো ডেটা লোড করবেন?") },
+            text = {
+                Text("এটি নমুনা রুটিন, কাজ, লক্ষ্য ও অভ্যাস যুক্ত করবে (প্রতিটি আইটেম '[ডেমো]' হিসেবে স্পষ্টভাবে চিহ্নিত থাকবে)।")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDemoConfirmDialog = false
+                        onLoadDemoData()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                ) {
+                    Text("ডেমো ডেটা লোড করুন")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDemoConfirmDialog = false }) { Text("বাতিল") }
+            }
+        )
+    }
+
+    if (showResetConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirmDialog = false },
+            title = { Text("সব ডেটা রিসেট করবেন?") },
+            text = {
+                Text("সতর্কবার্তা: এটি আপনার সব রুটিন, কাজ, লক্ষ্য, রিভিউ ও রেকর্ড মুছে শুধুমাত্র ১টি ডিফল্ট অভ্যাস ('ফজরের নামাজ') দিয়ে নতুন যাত্রা শুরু করবে। প্রয়োজনে আগে ব্যাকআপ ডাউনলোড করে নিন।")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetConfirmDialog = false
+                        onResetAllData()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DangerRed)
+                ) {
+                    Text("হ্যাঁ, রিসেট করুন")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirmDialog = false }) { Text("বাতিল") }
+            }
+        )
+    }
+}

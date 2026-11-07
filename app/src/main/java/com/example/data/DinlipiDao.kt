@@ -1,0 +1,283 @@
+package com.example.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface DinlipiDao {
+
+    // --- Settings ---
+    @Query("SELECT * FROM app_settings WHERE id = 'default_settings' LIMIT 1")
+    fun observeSettings(): Flow<AppSettingsEntity?>
+
+    @Query("SELECT * FROM app_settings WHERE id = 'default_settings' LIMIT 1")
+    suspend fun getSettingsOnce(): AppSettingsEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSettings(settings: AppSettingsEntity)
+
+    // --- Deeds ---
+    @Query("SELECT * FROM deeds ORDER BY date DESC, createdAt DESC")
+    fun observeAllDeeds(): Flow<List<DeedEntity>>
+
+    @Query("SELECT * FROM deeds")
+    suspend fun getAllDeedsOnce(): List<DeedEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDeed(deed: DeedEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDeeds(deeds: List<DeedEntity>)
+
+    @Query("DELETE FROM deeds WHERE id = :id")
+    suspend fun deleteDeed(id: String)
+
+    // --- Habits & Habit Logs ---
+    @Query("SELECT * FROM habits WHERE archived = 0 ORDER BY sortOrder ASC, createdAt ASC")
+    fun observeActiveHabits(): Flow<List<HabitEntity>>
+
+    @Query("SELECT * FROM habits")
+    suspend fun getAllHabitsOnce(): List<HabitEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHabit(habit: HabitEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertHabits(habits: List<HabitEntity>)
+
+    @Query("DELETE FROM habits WHERE id = :id")
+    suspend fun deleteHabit(id: String)
+
+    @Query("DELETE FROM habit_logs WHERE habitId = :habitId")
+    suspend fun deleteHabitLogsForHabit(habitId: String)
+
+    @Query("SELECT * FROM habit_logs")
+    fun observeAllHabitLogs(): Flow<List<HabitLogEntity>>
+
+    @Query("SELECT * FROM habit_logs")
+    suspend fun getAllHabitLogsOnce(): List<HabitLogEntity>
+
+    @Query("SELECT * FROM habit_logs WHERE habitId = :habitId AND date = :date LIMIT 1")
+    suspend fun getHabitLog(habitId: String, date: String): HabitLogEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHabitLog(log: HabitLogEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertHabitLogs(logs: List<HabitLogEntity>)
+
+    // --- Goals ---
+    @Query("SELECT * FROM goals ORDER BY done ASC, createdAt DESC")
+    fun observeAllGoals(): Flow<List<GoalEntity>>
+
+    @Query("SELECT * FROM goals")
+    suspend fun getAllGoalsOnce(): List<GoalEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGoal(goal: GoalEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGoals(goals: List<GoalEntity>)
+
+    @Query("DELETE FROM goals WHERE id = :id")
+    suspend fun deleteGoal(id: String)
+
+    // --- Tasks ---
+    @Query("SELECT * FROM tasks ORDER BY done ASC, deadline ASC, createdAt DESC")
+    fun observeAllTasks(): Flow<List<TaskEntity>>
+
+    @Query("SELECT * FROM tasks")
+    suspend fun getAllTasksOnce(): List<TaskEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTask(task: TaskEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTasks(tasks: List<TaskEntity>)
+
+    @Query("DELETE FROM tasks WHERE id = :id")
+    suspend fun deleteTask(id: String)
+
+    @Query("UPDATE tasks SET goalId = NULL WHERE goalId = :goalId")
+    suspend fun unlinkTasksFromGoal(goalId: String)
+
+    // --- Routines & Routine Logs ---
+    @Query("SELECT * FROM routines ORDER BY startTime ASC")
+    fun observeAllRoutines(): Flow<List<RoutineEntity>>
+
+    @Query("SELECT * FROM routines")
+    suspend fun getAllRoutinesOnce(): List<RoutineEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRoutine(routine: RoutineEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRoutines(routines: List<RoutineEntity>)
+
+    @Query("DELETE FROM routines WHERE id = :id")
+    suspend fun deleteRoutine(id: String)
+
+    @Query("DELETE FROM routine_logs WHERE routineId = :routineId")
+    suspend fun deleteRoutineLogsForRoutine(routineId: String)
+
+    @Query("SELECT * FROM routine_logs")
+    fun observeAllRoutineLogs(): Flow<List<RoutineLogEntity>>
+
+    @Query("SELECT * FROM routine_logs")
+    suspend fun getAllRoutineLogsOnce(): List<RoutineLogEntity>
+
+    @Query("SELECT * FROM routine_logs WHERE routineId = :routineId AND date = :date LIMIT 1")
+    suspend fun getRoutineLog(routineId: String, date: String): RoutineLogEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRoutineLog(log: RoutineLogEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRoutineLogs(logs: List<RoutineLogEntity>)
+
+    @Query("DELETE FROM routine_logs WHERE routineId = :routineId AND date = :date")
+    suspend fun deleteRoutineLog(routineId: String, date: String)
+
+    // --- Reviews ---
+    @Query("SELECT * FROM reviews ORDER BY date DESC")
+    fun observeAllReviews(): Flow<List<ReviewEntity>>
+
+    @Query("SELECT * FROM reviews")
+    suspend fun getAllReviewsOnce(): List<ReviewEntity>
+
+    @Query("SELECT * FROM reviews WHERE date = :date LIMIT 1")
+    suspend fun getReviewForDate(date: String): ReviewEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertReview(review: ReviewEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertReviews(reviews: List<ReviewEntity>)
+
+    @Query("DELETE FROM reviews WHERE id = :id")
+    suspend fun deleteReview(id: String)
+
+    // --- Sadaqah Savings ---
+    @Query("SELECT * FROM savings_goals ORDER BY donated ASC, createdAt DESC")
+    fun observeAllSavingsGoals(): Flow<List<SavingsGoalEntity>>
+
+    @Query("SELECT * FROM savings_goals")
+    suspend fun getAllSavingsGoalsOnce(): List<SavingsGoalEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSavingsGoal(goal: SavingsGoalEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSavingsGoals(goals: List<SavingsGoalEntity>)
+
+    @Query("DELETE FROM savings_goals WHERE id = :id")
+    suspend fun deleteSavingsGoal(id: String)
+
+    @Query("SELECT * FROM savings_deposits ORDER BY date DESC, createdAt DESC")
+    fun observeAllSavingsDeposits(): Flow<List<SavingsDepositEntity>>
+
+    @Query("SELECT * FROM savings_deposits")
+    suspend fun getAllSavingsDepositsOnce(): List<SavingsDepositEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSavingsDeposit(deposit: SavingsDepositEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSavingsDeposits(deposits: List<SavingsDepositEntity>)
+
+    @Query("DELETE FROM savings_deposits WHERE savingsGoalId = :goalId")
+    suspend fun deleteDepositsForGoal(goalId: String)
+
+    @Query("DELETE FROM savings_deposits WHERE id = :id")
+    suspend fun deleteSavingsDeposit(id: String)
+
+    // --- Bulk Clear / Replace Operations ---
+    @Query("DELETE FROM deeds")
+    suspend fun clearDeeds()
+
+    @Query("DELETE FROM habits")
+    suspend fun clearHabits()
+
+    @Query("DELETE FROM habit_logs")
+    suspend fun clearHabitLogs()
+
+    @Query("DELETE FROM goals")
+    suspend fun clearGoals()
+
+    @Query("DELETE FROM tasks")
+    suspend fun clearTasks()
+
+    @Query("DELETE FROM routines")
+    suspend fun clearRoutines()
+
+    @Query("DELETE FROM routine_logs")
+    suspend fun clearRoutineLogs()
+
+    @Query("DELETE FROM reviews")
+    suspend fun clearReviews()
+
+    @Query("DELETE FROM savings_goals")
+    suspend fun clearSavingsGoals()
+
+    @Query("DELETE FROM savings_deposits")
+    suspend fun clearSavingsDeposits()
+
+    @Transaction
+    suspend fun clearAllUserDataAndSeedDefaultHabit(defaultHabit: HabitEntity, resetSettings: AppSettingsEntity) {
+        clearDeeds()
+        clearHabitLogs()
+        clearHabits()
+        clearTasks()
+        clearGoals()
+        clearRoutineLogs()
+        clearRoutines()
+        clearReviews()
+        clearSavingsDeposits()
+        clearSavingsGoals()
+        upsertSettings(resetSettings)
+        upsertHabit(defaultHabit)
+    }
+
+    @Transaction
+    suspend fun replaceAllDataTransaction(
+        settings: AppSettingsEntity,
+        deeds: List<DeedEntity>,
+        habits: List<HabitEntity>,
+        habitLogs: List<HabitLogEntity>,
+        goals: List<GoalEntity>,
+        tasks: List<TaskEntity>,
+        routines: List<RoutineEntity>,
+        routineLogs: List<RoutineLogEntity>,
+        reviews: List<ReviewEntity>,
+        savingsGoals: List<SavingsGoalEntity>,
+        savingsDeposits: List<SavingsDepositEntity>
+    ) {
+        clearDeeds()
+        clearHabitLogs()
+        clearHabits()
+        clearTasks()
+        clearGoals()
+        clearRoutineLogs()
+        clearRoutines()
+        clearReviews()
+        clearSavingsDeposits()
+        clearSavingsGoals()
+
+        upsertSettings(settings)
+        insertDeeds(deeds)
+        insertHabits(habits)
+        insertHabitLogs(habitLogs)
+        insertGoals(goals)
+        insertTasks(tasks)
+        insertRoutines(routines)
+        insertRoutineLogs(routineLogs)
+        insertReviews(reviews)
+        insertSavingsGoals(savingsGoals)
+        insertSavingsDeposits(savingsDeposits)
+    }
+}

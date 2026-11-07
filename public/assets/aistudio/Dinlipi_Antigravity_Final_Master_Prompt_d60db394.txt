@@ -1,0 +1,340 @@
+# MASTER PROMPT — "Dinlipi" (দিনলিপি): Islamic Life Management & Personal Growth App
+
+> Working name: **Dinlipi (দিনলিপি)**. Keep the name in ONE config file (`src/config.js`: `APP_NAME`, `APP_NAME_BN`, `TAGLINE`) so it can be renamed in one place (logo, titles, manifest, notifications, share cards).
+
+
+## NON-NEGOTIABLE EXECUTION RULES — READ BEFORE CODING
+
+1. **Build the actual application in the currently opened Antigravity workspace.** Do not merely describe code, produce mockups, or return snippets. Create and modify the real project files.
+2. **Do not assume the workspace is empty.** Inspect it first. If an existing NOOR/Dinlipi prototype or app is present, understand it and preserve useful functionality and data. Make a backup before risky changes. Do not replace the entire project blindly.
+3. Use **Dinlipi** as the current working brand. The only source of the app name, Bengali name and tagline must be `src/config.js`. Do not scatter hard-coded brand names through the app. Do not rename the app to HAYATOS or NOOR unless the project owner changes the config.
+4. Work phase by phase, but **continue through every phase**. Do not stop after showing the plan, after creating the Home screen, or after generating a prototype. Run the relevant tests after each phase and fix failures before proceeding.
+5. Never claim a feature, test, notification, APK or backup works unless you actually ran and verified it. Clearly label anything not verifiable in the current environment.
+6. Do not add login, cloud sync, payment, ads, analytics, social feed, chat, AI religious answers or other unrequested features. This version is a private, offline-first personal app. Keep future integrations behind clean interfaces only.
+7. Do not invent Islamic content, prayer-time data, Bangladesh coordinates, user records, performance results, or screenshots. Demo/sample data must be clearly labeled and must only be added after the user chooses “ডেমো ডেটা লোড করুন”.
+8. Use safe, maintainable code. Avoid giant single-file implementations, duplicated business logic, placeholder buttons, fake success toasts and TODO-only features presented as complete.
+9. If a dependency/API has changed, consult its current official documentation before using it. Pin compatible dependency versions and commit/update the lockfile. All Capacitor core, CLI, Android platform and official plugins must use compatible major versions.
+10. At the end, provide a truthful implementation report, exact run/build commands, test results, known limitations and the real APK path only if an APK file was successfully built and verified.
+
+---
+
+## 0. HOW TO WORK (read first)
+
+1. First inspect the entire current workspace and existing project (files, package.json, git status if available, current app, assets, and build setup). Do NOT assume it is empty. Preserve useful existing work and user data. Never delete or overwrite files wholesale without a clear reason. Then write a **short implementation plan** (folders, data schema, milestones). Show it, then continue without waiting.
+2. Build in the **phases in section 12**. Finish and test each phase before the next. Do not stop after phase 1.
+3. Keep the app **simple and beautiful**. Do not add features that are not listed here.
+4. Every visible button must work. No dead buttons, no fake live data, no lorem ipsum.
+5. When finished, run the test checklist in section 13 and report what works and what is still demo/placeholder.
+
+---
+
+## 1. PRODUCT VISION
+
+A personal **life-management + Islamic-growth** app for ordinary Muslims (students, young people, beginners) who want to improve gradually.
+
+**Philosophy:** "Small Steps. Consistency. Self Improvement. A Better Life."
+**Core loop:** ONE small good habit → consistency → personal growth → a better life.
+It connects **Deen** (Islamic practice) and **Dunya** (tasks, goals, time, work).
+
+- Language: **Bengali by default** (all UI text in Bengali; use Bengali numerals). Structure all strings in `src/i18n/bn.js` so English can be added later.
+- Beginner-friendly: a new user can start with **only one habit**. Missing a day never shames or punishes the user.
+
+---
+
+## 2. TECH STACK & ARCHITECTURE
+
+- **Frontend:** HTML5, CSS3, **Vanilla JavaScript (ES modules)**. No heavy framework. Vite is allowed only as a dev/build tool.
+- **Local database:** **IndexedDB** (small wrapper or Dexie). Not LocalStorage for main data (LocalStorage only for tiny UI flags).
+- **Repository pattern (important):** all data access goes through `src/data/repositories/*.js` (e.g. `GoalRepo`, `TaskRepo`, `HabitRepo`...). UI code must NEVER touch IndexedDB directly. This lets us swap the local DB for **Firebase / Supabase / PHP-MySQL** later by replacing only the repository implementations.
+- **State:** a tiny store (`src/state/store.js`) with subscribe/notify; screens re-render on change.
+- **Android APK:** wrap with **Capacitor**. Use `@capacitor/local-notifications` for on-device reminders and `@capacitor/share` for sharing images. These are local notifications, not server push notifications. Closed-app delivery is subject to Android permissions, exact-alarm settings, battery restrictions and manufacturer behavior; never promise guaranteed delivery. Provide exact commands in `README.md` to build a debug APK. Add Android only after checking the installed compatible Capacitor version and existing platform setup.
+- **PWA:** also include a valid `manifest.json`, real 192×192 and 512×512 app icons, and a service worker for offline use. Cache the application shell and bundled assets. Handle service-worker updates safely so a new version does not unexpectedly erase or corrupt IndexedDB data.
+- **Suggested structure**
+```
+src/
+  config.js
+  main.js              (bootstrap, router)
+  router.js
+  i18n/bn.js
+  data/db.js           (IndexedDB setup + migrations)
+  data/repositories/   (settings, deeds, habits, habitLogs, goals, tasks, routines, routineLogs, reviews, savings)
+  state/store.js
+  services/            (prayerTimes.js, reminders.js, shareCard.js, backup.js, streaks.js)
+  ui/components/       (scale.js, journeyHeart.js, modal.js, tabs.js, charts.js, toast.js)
+  ui/screens/          (home, life, amal, progress, profile)
+  styles/              (tokens.css, base.css, components.css)
+public/ (manifest.json, sw.js, icons)
+```
+- Clean, commented, modular code. Validate every form field. Render user-provided text safely (prefer `textContent`; do not inject unsanitized user text with `innerHTML`). Add a restrictive but compatible Content Security Policy. Never place API keys, secrets or private credentials in client code.
+
+---
+
+## 3. DESIGN SYSTEM
+
+Premium, minimal, peaceful. Calm for the eyes. Avoid clutter, too many cards, loud gradients and unnecessary animation.
+
+**Palette (CSS variables in `tokens.css`):**
+- Deep Emerald `#123B30` · Primary Green `#287A5B` · Soft Gold `#D7BE82`
+- Off White `#F7F8F4` · Light Green `#E9F0E9` · Dark Text `#24332B`
+- Support colors only when needed: warm amber `#c9774f` for "সংশোধনের অভ্যাস" bars.
+
+**Typography:** **Hind Siliguri** (fallback Noto Sans Bengali, system-ui). Load fonts locally if possible for offline use. Comfortable line height (1.5+).
+
+**Style:** soft rounded corners (16–22px), subtle shadows, generous spacing, light animations (scale tilt, heart glow, progress bars). Respect `prefers-reduced-motion`.
+**Layout:** mobile-first (360–430px), max-width ~520px centered on desktop, **no horizontal scroll**, safe-area insets, bottom navigation. Touch targets ≥ 44px. Support light mode; dark mode optional later.
+**Icons:** simple inline SVG (or Lucide bundled locally). Keep icon count low.
+
+**Empty states:** every list has a friendly empty state with a clear call to action (e.g. "একটি ছোট অভ্যাস দিয়ে শুরু করুন").
+
+---
+
+## 4. NAVIGATION (bottom bar, 5 items only)
+
+1. **হোম** (Home)
+2. **আমার জীবন** (My Life) — sub-tabs: রুটিন · কাজ · লক্ষ্য
+3. **আমল** (Amal) — sub-tabs: অভ্যাস · ইসলামিক কর্নার · সদকা সঞ্চয়
+4. **অগ্রগতি** (Progress) — sub-tabs: চার্ট · শেয়ার · দৈনিক রিভিউ
+5. **প্রোফাইল** (Profile/Settings)
+
+Header on Home: logo, greeting ("আসসালামু আলাইকুম" + name if set), today's date, bell (reminder test/center), settings icon.
+
+---
+
+## 5. HOME SCREEN (most important — keep it focused)
+
+Section order, top to bottom:
+
+**A. Reminder banner** (only if something is pending): shows the top pending item + a motivating line; dismissible for the day.
+
+**B. "আমার আমলের প্রতিফলন" — Visual Balance Scale** (signature feature; make it compact, ~max 300px wide)
+- Realistic but minimalist **golden SVG balance scale**: stand, beam, strings, two pans. Animate with smooth easing (JS tween or CSS transition).
+- Left = **ভালো কাজ** (count), Right = **যে অভ্যাস বদলাতে চাই** (count).
+- Counts come ONLY from real user data: manual good-deed entries + completed habit targets today (left), manual self-improvement / correction entries (right). **Never use random values. Prevent double-counting the same action if it is already represented by a completed habit.**
+- Equal counts → beam perfectly horizontal. More good → left pan moves down gradually. More correction entries → right pan moves down. Clamp max tilt (~15°).
+- Buttons: "＋ ভালো কাজ" and "＋ পরিবর্তন করতে চাই" open a small form (title required). Today's entries are listed in a collapsible area with **edit** and **delete**.
+- A short motivational message that depends on the result (never judgmental).
+- Required disclaimer text, exactly:
+  **"এই হিসাব শুধু নিজের অভ্যাস ও কাজের মূল্যায়নের জন্য। আল্লাহর কাছে আমলের প্রকৃত মূল্য একমাত্র আল্লাহই জানেন।"**
+- The scale must NEVER claim to measure real deeds, sins, Iman or Taqwa.
+
+**C. "অগ্রযাত্রার আলো" — Journey Heart (30-day journey)**
+- Beautiful SVG heart that starts dark and gains white/golden glow as habits are completed. Glow value blends today's completion with the last-30-day consistency. Subtle pulse animation.
+- Show a 30-dot strip (completed days gold), **completed days**, **current streak**, **progress %**.
+- Missed days **never erase** earlier achievements; streak logic must be forgiving (show best streak too).
+- Disclaimer: symbolic habit-growth visual only — NOT a measure of Iman or spiritual state.
+- Button: "আমার যাত্রা শেয়ার করুন" → opens the 30-day share card.
+
+**D. নামাজের সময় (prayer times card)**
+- Next prayer + countdown, and all 5 times (Fajr, Dhuhr, Asr, Maghrib, Isha), past ones dimmed, next highlighted.
+- Location selector (Bangladesh districts/divisions with coordinates).
+- **Calculation:** use the **`adhan` npm package (Adhan JS)** with selected coordinates and a clearly labeled calculation method (default option for Bangladesh: Karachi method, Hanafi Asr; allow the user to change the method). Verify the package API against its current documentation before coding. Use the IANA timezone `Asia/Dhaka` for Bangladesh dates/times. Include a documented, reliable Bangladesh district-coordinate dataset; never invent coordinates. Show the method used and the note "গণনা করা সময় — স্থানীয় মসজিদের সময়সূচির সাথে মিলিয়ে নিন". Add a user setting to adjust minutes per prayer. Test day changes, midnight, countdown rollover and manual adjustments.
+- If the library/location is unavailable, fall back to clearly labeled **"ডেমো"** times. Never present demo times as accurate.
+- Keep a `getPrayerTimes(location, date)` service so an API can replace it later.
+
+**E. আজকের সারসংক্ষেপ (compact)**
+- Top 3 important tasks for today (Must Do first) with quick-complete checkbox.
+- Routine progress bar (x/y) and amal progress (x/y).
+- **Next scheduled activity** (from the routine).
+
+---
+
+## 6. MY LIFE (আমার জীবন)
+
+### 6.1 Routine (রুটিন)
+- Fully customizable daily routine; do NOT force one routine. Sample routine only via "demo data".
+- Fields: title, start time, end time, days of week, reminder on/off. Create / edit / delete.
+- Timeline UI: current activity highlighted ("এখন"), next activity dashed outline, tick to mark complete per day, daily progress bar. Validate end > start.
+
+### 6.2 Tasks (কাজ)
+- Fields: title, deadline, priority (Must Do / Should Do / Optional → অবশ্যই করণীয় / করা উচিত / ঐচ্ছিক), category, linked goal, completion.
+- Filters: আজ · আসন্ন · সম্পন্ন · মেয়াদোত্তীর্ণ with counts. Sort by priority.
+- Create / edit / delete / complete. (Drag-and-drop reorder is a nice-to-have.)
+
+### 6.3 Goals (লক্ষ্য)
+- Categories: দ্বীন, ক্যারিয়ার, শিক্ষা, আর্থিক, স্বাস্থ্য, পরিবার, ব্যক্তিগত উন্নয়ন.
+- Fields: title, category, deadline, manual progress (used only when no tasks linked). Progress is **auto-calculated from linked tasks** when present.
+- Create / edit / delete / mark complete. Users link tasks to goals so small tasks visibly feed bigger goals.
+
+---
+
+## 7. AMAL (আমল)
+
+### 7.1 Habit tracker (অভ্যাস)
+- Start with **ONE default habit** for new users (e.g. ফজরের নামাজ). Encourage starting small.
+- Add / edit / delete custom habits with a **daily target count** (e.g. 5 prayers).
+- +/− counter per habit, "done" state when target reached. Show 7-day dots, 30-day count, streak.
+- Completing a habit updates Home scale, Journey Heart and summary immediately.
+- Never guilt the user for missing days; use encouraging copy.
+
+### 7.2 Islamic corner (ইসলামিক কর্নার)
+- Prayer times (same service as Home, with location + method settings).
+- **Quran reading** and **daily dua**: clearly marked placeholders ("যাচাইকৃত কনটেন্ট যুক্ত করার জন্য নির্ধারিত স্থান"). Provide a content schema/folder (`/content/quran`, `/content/dua`) and loader so verified data can be dropped in later.
+- **Tasbih counter** (tap to count, reset, optional vibration, saved count).
+- **DO NOT invent or paraphrase Quran verses, Hadith, references or religious rulings.** Use only real, verified, properly sourced datasets if integrated, otherwise placeholders.
+
+### 7.3 Sadaqah savings (সদকা সঞ্চয়)
+- Create a savings goal (name, target ৳, optional end date), record deposits, see progress, list of deposits, mark "দান করেছি" **only after confirmation**.
+- Show note: the app only **tracks**; it never collects, holds or distributes money.
+
+---
+
+## 8. PROGRESS (অগ্রগতি)
+
+### 8.1 Charts (চার্ট)
+- 7-day bars: good-deed entries, correction entries, routine completion %, tasks completed. 30-day summary: average habit completion, good-deed/correction-entry totals. Goal progress list.
+- Draw with lightweight SVG/canvas (no big chart libs). Add a note that charts are habit tracking, **not religious judgment**.
+
+### 8.2 Share cards (শেয়ার) — inspired by "Unseen Bangladesh" style shareable progress images
+Generate beautiful **1080×1080 PNG** images with `<canvas>` (emerald/gold, app name, subtle Islamic geometric/crescent motif, optional name). Card types:
+1. **ধারাবাহিকতা** — "X দিন টানা" + glowing heart.
+2. **৩০ দিনের যাত্রা** — 30-dot grid + heart + "X/30 দিন".
+3. **চ্যালেঞ্জ** — user-defined challenge (name, chosen habit or all, number of days, start date) → "X দিন সম্পন্ন" + progress bar + invite line.
+4. **সাপ্তাহিক সারসংক্ষেপ** — habits completed, tasks done, streak.
+- Share via **Web Share API with files** (and **Capacitor Share** on Android); fallback = download PNG.
+- Privacy: user chooses card type, and toggles whether their name appears. Cards show only consistency/completed-day counts — **never** a deed "weight", reward, or religious-status claim. Footer: "ব্যক্তিগত অভ্যাস-ট্র্যাকিং, আমলের মাপ নয়".
+
+### 8.3 Daily review (দৈনিক রিভিউ)
+Private, non-judgmental. Fields: what good did I do today · what habit or mistake will I try to correct tomorrow · did I use my time properly (হ্যাঁ/আংশিক/না) · did I finish my important tasks · what will I improve tomorrow · optional private note. Save, view summary, edit. Show count of reviews written.
+
+---
+
+## 9. REMINDERS & NUDGES (to help users finish their goals)
+
+Settings: reminders master on/off (default OFF until the user enables them), interval (15/30/60/120 min), browser/system notifications on/off, quiet hours and a test button. Use sensible anti-spam defaults; never send repeated nudges just because the app is open.
+
+1. **Home banner** for pending items (tasks due today, routine items whose time has passed, habits not done).
+2. **Full-screen overlay** (in-app) at the chosen interval while the app is open: shows the pending item + a nudge; buttons "এখনই করছি" (go to the item) and "পরে মনে করান".
+3. **Local notifications on Android (Capacitor)** scheduled for: routine start times, pending-task nudges, and an evening review reminder — they must fire **even when the app is closed**. Reschedule whenever data changes. Request permission politely, explain why.
+4. Message pool (Bengali), rotating, encouraging not shaming. Examples:
+   - "আপনার কাজটি এখনও শেষ করেননি — একটু সময় বের করে শেষ করে ফেলুন।"
+   - "এখনও অল্প সময় বাকি আছে, দ্রুত শেষ করুন।"
+   - "ছোট একটি পদক্ষেপই আজকের জন্য যথেষ্ট। এখনই শুরু করুন।"
+   - "আজকের লক্ষ্যটি আপনার অপেক্ষায় আছে।"
+   - "আপনি পারবেন — আর একটু বাকি।"
+5. Respect quiet hours (default suggestion 22:00–05:00, user-editable) and never spam (default maximum 3 non-prayer reminders per day, user-editable). Do not repeatedly interrupt the user with a full-screen overlay; overlay reminders are OFF by default and can be dismissed or snoozed.
+
+---
+
+## 10. PROFILE & DATA
+
+- Name (optional), reminder settings, prayer location/method, language placeholder.
+- **Backup** (export versioned JSON), **Restore** (import JSON with strict schema validation and preview), **Load demo data** (sample routine, tasks, habits), **Reset** (fresh start with one default habit) — each with confirmation. Before a replace-restore or reset, clearly warn the user and offer/export a backup. Never silently overwrite user data.
+- About text with the guardrail statement: points, scale and heart are personal habit-tracking symbols and do not measure faith.
+
+---
+
+## 11. DATA MODEL (IndexedDB stores; add `id` (uuid), `createdAt`, `updatedAt` to every record)
+
+- `settings`: name, location, prayerMethod, prayerAdjustments, reminder{on, everyMin, notif, quietStart, quietEnd}, shareDefaults, challenge{title, habitId, days, start}
+- `deeds`: date, type('good'|'correction'), title
+- `habits`: title, dailyTarget, order, archived
+- `habitLogs`: habitId, date, count   (unique habitId+date)
+- `goals`: title, category, deadline, manualProgress, done
+- `tasks`: title, deadline, priority, category, goalId, done, doneAt
+- `routines`: title, start, end, days[], reminder
+- `routineLogs`: routineId, date
+- `reviews`: date, answers{...}
+- `savings`: title, target, deadline, done, deposits[{date, amount}]
+
+Include DB version + migration function, indexes/constraints, transaction-safe writes and deterministic date keys (`YYYY-MM-DD` in the user’s local timezone). Use IndexedDB as the source of truth; LocalStorage may be used only for tiny non-sensitive UI preferences. Business-model readiness: add a simple `features.js` feature-flag module (free vs future premium). **Essential Islamic features (prayer times, Quran, dua, tasbih, basic habits) are always free** and must never be gated.
+
+---
+
+## 12. PHASES
+
+1. **Foundation + Home:** project setup, design tokens, router, bottom nav, IndexedDB + repositories, Home with balance scale, Journey Heart, prayer card.
+2. **My Life:** routine timeline, tasks, goals (auto progress).
+3. **Amal:** habit tracker, Islamic corner (prayer, placeholders, tasbih), sadaqah savings.
+4. **Progress:** charts, daily review, **share cards**.
+5. **Reminders:** in-app banner + overlay, Capacitor local notifications, quiet hours.
+6. **Polish & ship:** backup/restore/demo/reset, PWA, responsive pass, accessibility, Capacitor Android build + README with APK steps.
+
+---
+
+## 13. ACCEPTANCE / TEST CHECKLIST
+
+- All 5 tabs and sub-tabs work; no horizontal overflow at 360px; works on Android Chrome and desktop.
+- Add / edit / delete works for: deeds, habits, tasks, goals, routines, savings.
+- Balance scale: equal → level; good entries > correction entries → left down; correction entries > good entries → right down; edits/deletes update the tilt.
+- Heart glow and 30-day stats update after completing a habit; missing days never reduce past progress.
+- Data persists after refresh, app close and device restart in a normal installed build; backup → reset → restore returns the same data. Document that clearing app storage or uninstalling the app can delete local data, so users should export backups.
+- Forms validate (required fields, end time after start, positive amounts) with friendly Bengali errors.
+- Prayer times: shows method + location; labeled demo if fallback; countdown correct.
+- Share: all 4 cards render correctly, share/download works, name toggle works.
+- Reminders: banner and overlay behave correctly; Android local notifications are tested on a real/emulated device where possible, with permission and exact-alarm state checked. Report OS/device restrictions honestly; quiet hours and daily caps are respected.
+- No JavaScript console errors; no invented Quran/Hadith; all disclaimers present.
+
+## 14. FINAL REPORT
+
+At the end, explain: what was implemented, which features fully work, which are demo/placeholder, how to run the web version, how to build the APK, and recommended next steps (cloud sync with Firebase/Supabase, verified Quran/dua content, push notifications, optional premium features).
+
+---
+
+## 15. EXTRA ENGINEERING, DATA-SAFETY & RELEASE REQUIREMENTS
+
+### 15.1 First launch / onboarding
+- Add a short Bengali onboarding flow on first launch only: optional name, Bangladesh district selection for prayer calculations, and the first habit. Allow skipping optional details.
+- Do not request notification permission at first launch. Explain the benefit when the user enables reminders, then request permission at that point.
+- Create exactly one default habit only for a genuinely new database. Never re-seed or duplicate it on later launches, migrations or app updates.
+- Do not require account creation or internet access to use the core app.
+
+### 15.2 Brand and package identity
+- `src/config.js` is the single source of truth for `APP_NAME`, `APP_NAME_BN`, `TAGLINE`, and other brand copy. Import these values wherever possible.
+- Use a stable Android application ID such as `app.dinlipi.mobile` only if the workspace does not already contain a legitimate application ID. If one already exists, preserve it unless there is a documented reason and explicit project-owner instruction to change it.
+- App icon, splash screen, PWA icons, browser title, notification title and share-card footer must use the same brand configuration. No leftover NOOR/other brand name should remain in the UI unless it is intentionally part of user-authored content.
+
+### 15.3 Dependency and framework discipline
+- Use the current stable, mutually compatible versions available at implementation time. Do not mix Capacitor major versions between `@capacitor/core`, `@capacitor/cli`, `@capacitor/android` and official plugins.
+- Use the npm package named `adhan` for Adhan JS unless current official documentation shows a better compatible package. Do not use a guessed package name such as `adhan-js` as an npm dependency.
+- Keep dependency count small. Do not add a framework, chart package or database server when a small module can meet the requirement.
+- Include a lockfile. Record the exact major versions and any platform-specific setup in the README.
+
+### 15.4 Local database and backup safety
+- Define every IndexedDB store, key path, indexes, uniqueness rules and migration path in one documented schema. Use transactions for related writes.
+- All repositories must return predictable results and handle database-open, quota, migration and write errors with friendly Bengali messages. Never silently swallow a failed save.
+- Use ISO date keys (`YYYY-MM-DD`) based on the app's selected/local timezone; do not derive a user's local day from UTC midnight.
+- Backups must include a schema version, export timestamp and app version. Validate file type, size, schema version and every record before restore. Reject malformed or unsupported backups with a useful message.
+- Offer a clear replace-restore flow; avoid accidental duplicate records. If merge is implemented, define conflict behavior and test it. Never upload backups or personal data to a server.
+- Document clearly: data should persist across normal app restarts and app updates, but clearing app storage or uninstalling may delete it. The backup feature is the user's protection against that loss.
+
+### 15.5 Prayer-time calculation safeguards
+- Verify the chosen Adhan JS package API and method names against its current official documentation before implementation. Keep all calculation logic inside `services/prayerTimes.js`.
+- Store district latitude/longitude with its source and license in a small data file or `content/sources.md`. Use district-centre coordinates only as an approximation and label the selected district/location clearly.
+- Use `Asia/Dhaka` for Bangladesh local date/time. Ensure the selected location, calculation method, Hanafi/Shafi Asr setting and per-prayer minute adjustments are visible in settings.
+- Prayer times are calculated estimates, not an official local mosque timetable. Always show the note specified above. Never call demo data a live or accurate prayer time.
+- Add unit tests for at least one documented Bangladesh test location/date and test next-prayer selection before Fajr, between prayers, after Isha and across midnight. Do not invent expected values; record the test source/reference used.
+
+### 15.6 Reminder and Android permission safeguards
+- Use the official Capacitor Local Notifications plugin compatible with the installed Capacitor major version. Local notifications do not require a backend, but Android delivery may depend on runtime notification permission, exact-alarm access, battery optimization and device-vendor restrictions.
+- On Android 13+, check and request notification permission at the correct moment. On Android 12+, check exact-alarm capability if exact timing is required; explain when the user must enable it in system settings. Do not request unrelated permissions.
+- Schedule only the notifications the user enabled. Cancel/update old scheduled notifications when a routine, reminder or setting changes. Avoid duplicate IDs and stale schedules.
+- Add graceful behavior for denied permission, exact alarm unavailable, browser-only mode and unsupported APIs. Show an honest in-app status instead of a fake “notification scheduled” success.
+- Do not promise that notifications are guaranteed under every Android battery-saving policy. Explain any limitations in the app and README.
+
+### 15.7 Accessibility, responsive design and performance
+- Every interactive control must have an accessible name/label, visible focus state and keyboard support where applicable. Maintain readable contrast and touch targets of at least 44×44 CSS pixels.
+- Test at 360px, 375px, 390px, 430px mobile widths and a desktop width. No horizontal scrolling, clipped dialogs or bottom-nav overlap with Android safe areas/keyboard.
+- Respect `prefers-reduced-motion`; do not rely on color alone to convey status. Give charts and the scale text equivalents/labels.
+- Keep startup fast and the app shell usable offline. Avoid unnecessary network requests, remote fonts and runtime CDNs. Prefer bundled local fonts/assets so the UI works without internet.
+
+### 15.8 Privacy and security
+- This release is local-first: no login, analytics, advertising SDK, external tracking or background data upload.
+- Keep private review notes and user-entered data on-device. Do not display private notes in share cards.
+- Use safe DOM rendering, input validation, secure file handling and an appropriate Content Security Policy. Do not expose data in console logs or error messages.
+- Include a short Bengali privacy note explaining what remains on the device, what permissions are used and the fact that uninstall/storage clearing can remove local data.
+
+### 15.9 Test and release discipline
+- Add automated tests for repositories, date/streak calculations, goal progress, prayer-time selection/countdown, reminder scheduling logic and backup/restore where practical. Add a manual UI checklist for device testing.
+- Run lint/type/syntax checks that the project actually supports, unit tests, production build and a console-error check. Fix all errors before declaring a phase complete.
+- Run `npm install` (or the existing package manager's install command), tests and production build. Do not fabricate successful command output.
+- For Android, verify the installed Java/JDK, Android SDK, Gradle and Capacitor setup. Run `npx cap sync android`, then build the debug APK using the platform's actual Gradle wrapper/Android Studio. On Windows, document `gradlew.bat`; on macOS/Linux, document `./gradlew`.
+- A typical Gradle debug build output is `android/app/build/outputs/apk/debug/app-debug.apk`, but confirm the real output path. Only say “APK built” when the file exists and the build command succeeded. If this environment lacks Android SDK/JDK/Gradle or cannot build, finish the web/PWA project, provide the exact missing prerequisites and Android Studio build steps, and clearly say no APK was compiled here.
+- Keep the final project runnable. README must contain prerequisites, install, dev-server, production build, PWA testing, Android sync/build, APK output location, backup/restore instructions and known limitations.
+
+### 15.10 Final acceptance gates
+- No feature may be marked complete just because its UI exists. Each button must execute its action and show success/failure accurately.
+- No empty or fake chart, fake prayer data, random balance-scale values, pretend notification, or demo content presented as real.
+- Confirm all data survives refresh/relaunch; test reset/restore on a disposable test dataset so real user data is not destroyed.
+- Search the final UI and source for stale brand names, placeholder labels, dead links, TODO-only implementations and console errors.
+- Report each feature as one of: **implemented and tested**, **implemented but not tested on device**, **demo/placeholder**, or **not implemented**. Include the reason for every limitation.
+

@@ -1,0 +1,6 @@
+{
+  "name": "Dinlipi",
+  "description": "দিনলিপি — ব্যক্তিগত জীবন ব্যবস্থাপনা ও ইসলামিক অভ্যাসের নীরব সঙ্গী (Islamic Life Management & Personal Growth App)",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

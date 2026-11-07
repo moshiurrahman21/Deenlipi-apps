@@ -1,0 +1,199 @@
+package com.example.data
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import com.squareup.moshi.JsonClass
+import java.util.UUID
+
+@JsonClass(generateAdapter = true)
+@Entity(tableName = "app_settings")
+data class AppSettingsEntity(
+    @PrimaryKey val id: String = "default_settings",
+    val userName: String = "",
+    val onboardingCompleted: Boolean = false,
+    val districtId: String = "dhaka",
+    val calculationMethod: String = "KARACHI", // KARACHI, MWL, ISNA, UMM_AL_QURA, EGYPT
+    val asrMethod: String = "HANAFI",          // HANAFI, SHAFI
+    val fajrOffsetMin: Int = 0,
+    val dhuhrOffsetMin: Int = 0,
+    val asrOffsetMin: Int = 0,
+    val maghribOffsetMin: Int = 0,
+    val ishaOffsetMin: Int = 0,
+    val reminderEnabled: Boolean = false,
+    val reminderEveryMin: Int = 60,            // 15, 30, 60, 120
+    val systemNotifEnabled: Boolean = false,
+    val inAppOverlayEnabled: Boolean = false,
+    val quietStart: String = "22:00",
+    val quietEnd: String = "05:00",
+    val dailyReminderCap: Int = 3,
+    val remindersSentTodayDate: String = "",
+    val remindersSentTodayCount: Int = 0,
+    val dismissedBannerDate: String = "",
+    val shareIncludeName: Boolean = true,
+    val challengeTitle: String = "৩০ দিনের আমল চ্যালেঞ্জ",
+    val challengeHabitId: String = "ALL",
+    val challengeDays: Int = 30,
+    val challengeStartDate: String = "",
+    val tasbihCount: Int = 0,
+    val tasbihTarget: Int = 33,
+    val tasbihPhrase: String = "সুবহানাল্লাহ",
+    val tasbihVibration: Boolean = true,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "deeds",
+    indices = [Index(value = ["date", "type"])]
+)
+data class DeedEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val date: String, // YYYY-MM-DD in Asia/Dhaka
+    val type: String, // "good" | "correction"
+    val title: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(tableName = "habits")
+data class HabitEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val dailyTarget: Int = 1,
+    val sortOrder: Int = 0,
+    val archived: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "habit_logs",
+    indices = [Index(value = ["habitId", "date"], unique = true)]
+)
+data class HabitLogEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val habitId: String,
+    val date: String, // YYYY-MM-DD
+    val count: Int = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(tableName = "goals")
+data class GoalEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val category: String, // দ্বীন, ক্যারিয়ার, শিক্ষা, আর্থিক, স্বাস্থ্য, পরিবার, ব্যক্তিগত উন্নয়ন
+    val deadline: String = "", // YYYY-MM-DD or empty
+    val manualProgress: Int = 0, // 0..100 (used when no tasks linked)
+    val done: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "tasks",
+    indices = [Index(value = ["deadline"]), Index(value = ["goalId"])]
+)
+data class TaskEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val deadline: String, // YYYY-MM-DD
+    val priority: String = "MUST_DO", // MUST_DO (অবশ্যই করণীয়), SHOULD_DO (করা উচিত), OPTIONAL (ঐচ্ছিক)
+    val category: String = "সাধারণ",
+    val goalId: String? = null,
+    val done: Boolean = false,
+    val doneAt: Long? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(tableName = "routines")
+data class RoutineEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val startTime: String, // HH:mm (24h)
+    val endTime: String,   // HH:mm (24h)
+    val daysOfWeek: String = "1,2,3,4,5,6,7", // comma-separated 1..7 (Mon..Sun)
+    val reminderEnabled: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    fun activeDaysList(): List<Int> =
+        daysOfWeek.split(",").mapNotNull { it.trim().toIntOrNull() }
+
+    fun isCurrentlyActive(currentTime24: String): Boolean {
+        return if (startTime <= endTime) {
+            currentTime24 in startTime..endTime
+        } else {
+            // Crosses midnight (e.g. 23:30 to 00:30)
+            currentTime24 >= startTime || currentTime24 <= endTime
+        }
+    }
+}
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "routine_logs",
+    indices = [Index(value = ["routineId", "date"], unique = true)]
+)
+data class RoutineLogEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val routineId: String,
+    val date: String, // YYYY-MM-DD
+    val completed: Boolean = true,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "reviews",
+    indices = [Index(value = ["date"], unique = true)]
+)
+data class ReviewEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val date: String, // YYYY-MM-DD
+    val goodDone: String,
+    val toCorrect: String,
+    val timeUsedProperly: String, // হ্যাঁ | আংশিক | না
+    val importantTasksFinished: String, // হ্যাঁ | আংশিক | না
+    val improveTomorrow: String,
+    val privateNote: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(tableName = "savings_goals")
+data class SavingsGoalEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val targetAmount: Double,
+    val deadline: String = "", // YYYY-MM-DD optional
+    val donated: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "savings_deposits",
+    indices = [Index(value = ["savingsGoalId"])]
+)
+data class SavingsDepositEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val savingsGoalId: String,
+    val date: String, // YYYY-MM-DD
+    val amount: Double,
+    val note: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)

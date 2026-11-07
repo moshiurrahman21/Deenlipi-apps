@@ -1,0 +1,812 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.config.AppConfig
+import com.example.config.BengaliFormat
+import com.example.data.ReviewEntity
+import com.example.services.DayChartMetric
+import com.example.services.ShareCardInput
+import com.example.services.ShareCardRenderer
+import com.example.services.ShareCardType
+import com.example.state.DinlipiUiState
+import com.example.ui.theme.CardWhite
+import com.example.ui.theme.DarkText
+import com.example.ui.theme.DeepEmerald
+import com.example.ui.theme.LightGreen
+import com.example.ui.theme.LightGreenBorder
+import com.example.ui.theme.MutedText
+import com.example.ui.theme.OffWhite
+import com.example.ui.theme.PrimaryGreen
+import com.example.ui.theme.SoftGold
+import com.example.ui.theme.SupportAmber
+import com.example.ui.theme.SupportAmberLight
+
+@Composable
+fun ProgressScreen(
+    state: DinlipiUiState,
+    selectedSubTab: Int,
+    onSelectSubTab: (Int) -> Unit,
+    buildShareCardInput: (ShareCardType) -> ShareCardInput,
+    onToggleShareIncludeName: (Boolean) -> Unit,
+    onUpdateChallenge: (title: String, days: Int) -> Unit,
+    onSaveReview: (
+        id: String?,
+        date: String,
+        goodDone: String,
+        toCorrect: String,
+        timeUsedProperly: String,
+        importantTasksFinished: String,
+        improveTomorrow: String,
+        privateNote: String
+    ) -> Unit,
+    onDeleteReview: (String) -> Unit,
+    onShowToast: (String) -> Unit
+) {
+    val subTabs = listOf("চার্ট", "শেয়ার", "দৈনিক রিভিউ")
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        TabRow(
+            selectedTabIndex = selectedSubTab,
+            containerColor = CardWhite,
+            contentColor = DeepEmerald
+        ) {
+            subTabs.forEachIndexed { index, label ->
+                Tab(
+                    selected = selectedSubTab == index,
+                    onClick = { onSelectSubTab(index) },
+                    modifier = Modifier.testTag("progress_subtab_$index"),
+                    text = {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = if (selectedSubTab == index) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                )
+            }
+        }
+
+        when (selectedSubTab) {
+            0 -> ChartsSubScreen(state = state)
+            1 -> ShareCardsSubScreen(
+                state = state,
+                buildShareCardInput = buildShareCardInput,
+                onToggleShareIncludeName = onToggleShareIncludeName,
+                onUpdateChallenge = onUpdateChallenge,
+                onShowToast = onShowToast
+            )
+            else -> DailyReviewSubScreen(
+                state = state,
+                onSaveReview = onSaveReview,
+                onDeleteReview = onDeleteReview
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChartsSubScreen(state: DinlipiUiState) {
+    val metrics = state.chart7Days
+    val totalGood7 = metrics.sumOf { it.goodCount }
+    val totalCorrection7 = metrics.sumOf { it.correctionCount }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // 30-Day Summary Header Card
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = DeepEmerald),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text(
+                        text = "৩০ দিনের সারসংক্ষেপ",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = SoftGold,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = "${BengaliFormat.number(state.journeyHeart.progressPercent)}%",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = OffWhite,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text("গড় অভ্যাস সম্পন্ন", style = MaterialTheme.typography.labelSmall, color = SoftGold)
+                        }
+                        Column {
+                            Text(
+                                text = BengaliFormat.number(totalGood7),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = OffWhite,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text("৭ দিনে ভালো কাজ", style = MaterialTheme.typography.labelSmall, color = SoftGold)
+                        }
+                        Column {
+                            Text(
+                                text = BengaliFormat.number(totalCorrection7),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = OffWhite,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text("৭ দিনে সংশোধনের নোট", style = MaterialTheme.typography.labelSmall, color = SoftGold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 7-Day Bar Chart: Good Deeds vs Correction Entries
+        item {
+            SevenDayBarChartCard(
+                titleBn = "বিগত ৭ দিনের ভালো কাজ ও সংশোধনের অভ্যাস",
+                subtitleBn = "সবুজ = ভালো কাজ · অ্যাম্বার = সংশোধনের অভ্যাস",
+                metrics = metrics,
+                mode = "DEEDS"
+            )
+        }
+
+        // 7-Day Bar Chart: Routine Completion %
+        item {
+            SevenDayBarChartCard(
+                titleBn = "বিগত ৭ দিনের রুটিন সম্পন্ন করার হার (%)",
+                subtitleBn = "দৈনিক রুটিন অনুসরণের ধারাবাহিকতা",
+                metrics = metrics,
+                mode = "ROUTINE"
+            )
+        }
+
+        // 7-Day Bar Chart: Tasks Completed
+        item {
+            SevenDayBarChartCard(
+                titleBn = "বিগত ৭ দিনে সম্পন্ন করা কাজ",
+                subtitleBn = "প্রতিদিন সম্পন্ন হওয়া কাজের সংখ্যা",
+                metrics = metrics,
+                mode = "TASKS"
+            )
+        }
+
+        // Goal Progress List
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "লক্ষ্যসমূহের অগ্রগতি",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DeepEmerald,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (state.goalsWithProgress.isEmpty()) {
+                        Text(
+                            text = "কোনো লক্ষ্য যুক্ত করা হয়নি।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedText
+                        )
+                    } else {
+                        state.goalsWithProgress.forEach { gw ->
+                            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(gw.goal.title, style = MaterialTheme.typography.bodyMedium, color = DarkText)
+                                    Text(
+                                        "${BengaliFormat.number(gw.computedProgressPercent)}%",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = PrimaryGreen,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                LinearProgressIndicator(
+                                    progress = { (gw.computedProgressPercent / 100f).coerceIn(0f, 1f) },
+                                    color = PrimaryGreen,
+                                    trackColor = LightGreen,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(7.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                text = AppConfig.CHARTS_DISCLAIMER,
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedText,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun SevenDayBarChartCard(
+    titleBn: String,
+    subtitleBn: String,
+    metrics: List<DayChartMetric>,
+    mode: String
+) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = titleBn,
+                style = MaterialTheme.typography.titleMedium,
+                color = DeepEmerald,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = subtitleBn,
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedText
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            val maxVal = when (mode) {
+                "ROUTINE" -> 100f
+                "TASKS" -> (metrics.maxOfOrNull { it.tasksDoneCount } ?: 1).coerceAtLeast(3).toFloat()
+                else -> (metrics.maxOfOrNull { maxOf(it.goodCount, it.correctionCount) } ?: 1).coerceAtLeast(4).toFloat()
+            }
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(120.dp)
+            ) {
+                if (metrics.isEmpty()) return@Canvas
+                val slotWidth = size.width / metrics.size
+                val chartHeight = size.height - 8f
+
+                metrics.forEachIndexed { index, m ->
+                    val centerX = slotWidth * index + slotWidth / 2f
+                    when (mode) {
+                        "DEEDS" -> {
+                            val barW = (slotWidth * 0.28f).coerceAtMost(24f)
+                            val goodH = ((m.goodCount / maxVal) * chartHeight).coerceAtLeast(6f)
+                            val corrH = ((m.correctionCount / maxVal) * chartHeight).coerceAtLeast(6f)
+
+                            drawRoundRect(
+                                color = Color(0xFF287A5B),
+                                topLeft = Offset(centerX - barW - 2f, chartHeight - goodH),
+                                size = Size(barW, goodH),
+                                cornerRadius = CornerRadius(6f, 6f)
+                            )
+                            drawRoundRect(
+                                color = Color(0xFFC9774F),
+                                topLeft = Offset(centerX + 2f, chartHeight - corrH),
+                                size = Size(barW, corrH),
+                                cornerRadius = CornerRadius(6f, 6f)
+                            )
+                        }
+                        "ROUTINE" -> {
+                            val barW = (slotWidth * 0.42f).coerceAtMost(32f)
+                            val h = ((m.routinePercent / maxVal) * chartHeight).coerceAtLeast(6f)
+                            drawRoundRect(
+                                color = Color(0xFF287A5B),
+                                topLeft = Offset(centerX - barW / 2f, chartHeight - h),
+                                size = Size(barW, h),
+                                cornerRadius = CornerRadius(8f, 8f)
+                            )
+                        }
+                        else -> {
+                            val barW = (slotWidth * 0.42f).coerceAtMost(32f)
+                            val h = ((m.tasksDoneCount / maxVal) * chartHeight).coerceAtLeast(6f)
+                            drawRoundRect(
+                                color = Color(0xFFD7BE82),
+                                topLeft = Offset(centerX - barW / 2f, chartHeight - h),
+                                size = Size(barW, h),
+                                cornerRadius = CornerRadius(8f, 8f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceAround
+            ) {
+                metrics.forEach { m ->
+                    val valLabel = when (mode) {
+                        "ROUTINE" -> "${BengaliFormat.number(m.routinePercent)}%"
+                        "TASKS" -> BengaliFormat.number(m.tasksDoneCount)
+                        else -> "${BengaliFormat.number(m.goodCount)}/${BengaliFormat.number(m.correctionCount)}"
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(m.shortLabelBn, style = MaterialTheme.typography.labelSmall, color = DarkText)
+                        Text(valLabel, style = MaterialTheme.typography.labelSmall, color = MutedText)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShareCardsSubScreen(
+    state: DinlipiUiState,
+    buildShareCardInput: (ShareCardType) -> ShareCardInput,
+    onToggleShareIncludeName: (Boolean) -> Unit,
+    onUpdateChallenge: (title: String, days: Int) -> Unit,
+    onShowToast: (String) -> Unit
+) {
+    val context = LocalContext.current
+    var selectedType by remember { mutableStateOf(ShareCardType.STREAK) }
+    var showChallengeDialog by remember { mutableStateOf(false) }
+
+    val cardInput = remember(
+        selectedType,
+        state.settings.userName,
+        state.settings.shareIncludeName,
+        state.settings.challengeTitle,
+        state.settings.challengeDays,
+        state.journeyHeart,
+        state.chart7Days
+    ) {
+        buildShareCardInput(selectedType)
+    }
+
+    val renderedBitmap = remember(cardInput) {
+        ShareCardRenderer.renderCardBitmap(context, cardInput)
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "অগ্রগতি শেয়ার কার্ড (১০৮০×১০৮০ PNG)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DeepEmerald,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ShareCardType.entries.forEach { type ->
+                            FilterChip(
+                                selected = selectedType == type,
+                                onClick = { selectedType = type },
+                                label = { Text(type.titleBn) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = PrimaryGreen,
+                                    selectedLabelColor = OffWhite
+                                )
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "কার্ডে আমার নাম দেখান",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = DarkText
+                        )
+                        Switch(
+                            checked = state.settings.shareIncludeName,
+                            onCheckedChange = onToggleShareIncludeName
+                        )
+                    }
+
+                    if (selectedType == ShareCardType.CHALLENGE) {
+                        TextButton(onClick = { showChallengeDialog = true }) {
+                            Text("চ্যালেঞ্জের নাম ও দিন পরিবর্তন করুন", color = PrimaryGreen)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Live 1080x1080 Bitmap Preview
+        item {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+            ) {
+                Image(
+                    bitmap = renderedBitmap.asImageBitmap(),
+                    contentDescription = "শেয়ার কার্ড প্রিভিউ: ${selectedType.titleBn}",
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        // Share & Download Buttons
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = {
+                        ShareCardRenderer.shareBitmapCard(context, renderedBitmap)
+                            .onFailure { onShowToast("শেয়ার করতে সমস্যা হয়েছে: ${it.localizedMessage}") }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .testTag("share_card_send_button")
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("শেয়ার করুন")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        ShareCardRenderer.saveBitmapToGallery(context, renderedBitmap)
+                            .onSuccess { msg -> onShowToast(msg) }
+                            .onFailure { err -> onShowToast("সংরক্ষণ ব্যর্থ: ${err.localizedMessage}") }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .testTag("share_card_download_button")
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("ডাউনলোড PNG", color = DeepEmerald)
+                }
+            }
+        }
+    }
+
+    if (showChallengeDialog) {
+        var cTitle by remember { mutableStateOf(state.settings.challengeTitle) }
+        var cDaysStr by remember { mutableStateOf(state.settings.challengeDays.toString()) }
+
+        AlertDialog(
+            onDismissRequest = { showChallengeDialog = false },
+            title = { Text("চ্যালেঞ্জ সেটিংস") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = cTitle,
+                        onValueChange = { cTitle = it },
+                        label = { Text("চ্যালেঞ্জের নাম") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = cDaysStr,
+                        onValueChange = { cDaysStr = it },
+                        label = { Text("মোট দিন (যেমন ৭, ২১, ৩০)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val d = (cDaysStr.toIntOrNull() ?: 30).coerceIn(1, 365)
+                        onUpdateChallenge(cTitle.ifBlank { "৩০ দিনের আমল চ্যালেঞ্জ" }, d)
+                        showChallengeDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                ) {
+                    Text("সংরক্ষণ")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showChallengeDialog = false }) { Text("বাতিল") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun DailyReviewSubScreen(
+    state: DinlipiUiState,
+    onSaveReview: (
+        id: String?,
+        date: String,
+        goodDone: String,
+        toCorrect: String,
+        timeUsedProperly: String,
+        importantTasksFinished: String,
+        improveTomorrow: String,
+        privateNote: String
+    ) -> Unit,
+    onDeleteReview: (String) -> Unit
+) {
+    val todayReview = state.reviews.find { it.date == state.todayDate }
+    var editingReview by remember(todayReview) { mutableStateOf(todayReview) }
+
+    var goodDone by remember(editingReview) { mutableStateOf(editingReview?.goodDone ?: "") }
+    var toCorrect by remember(editingReview) { mutableStateOf(editingReview?.toCorrect ?: "") }
+    var timeUsed by remember(editingReview) { mutableStateOf(editingReview?.timeUsedProperly ?: "হ্যাঁ") }
+    var tasksFinished by remember(editingReview) { mutableStateOf(editingReview?.importantTasksFinished ?: "হ্যাঁ") }
+    var improveTomorrow by remember(editingReview) { mutableStateOf(editingReview?.improveTomorrow ?: "") }
+    var privateNote by remember(editingReview) { mutableStateOf(editingReview?.privateNote ?: "") }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "দৈনিক আত্মসমালোচনা (মুহাসাবা)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = DeepEmerald,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "সম্পূর্ণ ব্যক্তিগত ও গোপনীয় · মোট রিভিউ: ${BengaliFormat.number(state.reviews.size)} টি",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedText
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    OutlinedTextField(
+                        value = goodDone,
+                        onValueChange = { goodDone = it },
+                        label = { Text("১. আজ কী কী ভালো কাজ করেছি?") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("review_good_input")
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = toCorrect,
+                        onValueChange = { toCorrect = it },
+                        label = { Text("২. কোন অভ্যাস বা ভুল আগামীকাল সংশোধন করতে চাই?") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Text("৩. আজ সময়ের সঠিক ব্যবহার করেছি কি?", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("হ্যাঁ", "আংশিক", "না").forEach { opt ->
+                            FilterChip(
+                                selected = timeUsed == opt,
+                                onClick = { timeUsed = opt },
+                                label = { Text(opt) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text("৪. আজকের গুরুত্বপূর্ণ কাজগুলো শেষ করেছি কি?", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("হ্যাঁ", "আংশিক", "না").forEach { opt ->
+                            FilterChip(
+                                selected = tasksFinished == opt,
+                                onClick = { tasksFinished = opt },
+                                label = { Text(opt) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = improveTomorrow,
+                        onValueChange = { improveTomorrow = it },
+                        label = { Text("৫. আগামীকাল কোন একটি বিষয়ে উন্নতি করব?") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = privateNote,
+                        onValueChange = { privateNote = it },
+                        label = { Text("৬. ব্যক্তিগত নোট (ঐচ্ছিক — শেয়ার কার্ডে কখনোই দেখানো হয় না)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Button(
+                        onClick = {
+                            onSaveReview(
+                                editingReview?.id,
+                                editingReview?.date ?: state.todayDate,
+                                goodDone,
+                                toCorrect,
+                                timeUsed,
+                                tasksFinished,
+                                improveTomorrow,
+                                privateNote
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("save_review_button")
+                    ) {
+                        Text("রিভিউ সংরক্ষণ করুন")
+                    }
+                }
+            }
+        }
+
+        if (state.reviews.isNotEmpty()) {
+            item {
+                Text(
+                    text = "পূর্ববর্তী রিভিউসমূহ (${BengaliFormat.number(state.reviews.size)})",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DeepEmerald,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            items(state.reviews, key = { it.id }) { rev ->
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardWhite),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = BengaliFormat.formatReadableDateBn(rev.date),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = PrimaryGreen,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row {
+                                IconButton(onClick = { editingReview = rev }) {
+                                    Icon(Icons.Default.Edit, contentDescription = "সম্পাদনা", tint = DeepEmerald)
+                                }
+                                IconButton(onClick = { onDeleteReview(rev.id) }) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "মুছে ফেলুন", tint = SupportAmber)
+                                }
+                            }
+                        }
+                        if (rev.goodDone.isNotBlank()) {
+                            Text("ভালো কাজ: ${rev.goodDone}", style = MaterialTheme.typography.bodySmall, color = DarkText)
+                        }
+                        if (rev.toCorrect.isNotBlank()) {
+                            Text("সংশোধন: ${rev.toCorrect}", style = MaterialTheme.typography.bodySmall, color = DarkText)
+                        }
+                        Text(
+                            "সময়ের ব্যবহার: ${rev.timeUsedProperly} · গুরুত্বপূর্ণ কাজ: ${rev.importantTasksFinished}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MutedText
+                        )
+                        if (rev.improveTomorrow.isNotBlank()) {
+                            Text("আগামীকালের লক্ষ্য: ${rev.improveTomorrow}", style = MaterialTheme.typography.bodySmall, color = DeepEmerald)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

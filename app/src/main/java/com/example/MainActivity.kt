@@ -1,0 +1,309 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.EventNote
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.EventNote
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.DinlipiDatabase
+import com.example.data.repositories.DinlipiRepository
+import com.example.state.DinlipiViewModel
+import com.example.ui.components.FirstLaunchOnboardingDialog
+import com.example.ui.components.InAppReminderOverlayDialog
+import com.example.ui.screens.AmalScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.MyLifeScreen
+import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.ProgressScreen
+import com.example.ui.theme.CardWhite
+import com.example.ui.theme.DeepEmerald
+import com.example.ui.theme.DinlipiTheme
+import com.example.ui.theme.LightGreen
+import com.example.ui.theme.MutedText
+import com.example.ui.theme.OffWhite
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val database = DinlipiDatabase.getInstance(applicationContext)
+        val repository = DinlipiRepository(database.dao())
+
+        setContent {
+            DinlipiTheme {
+                val viewModel: DinlipiViewModel = viewModel(
+                    factory = DinlipiViewModel.provideFactory(repository)
+                )
+                DinlipiAppRoot(viewModel = viewModel)
+            }
+        }
+    }
+}
+
+private data class BottomNavItem(
+    val labelBn: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val tag: String
+)
+
+@Composable
+fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
+    val context = LocalContext.current
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+    val selectedLifeSubTab by viewModel.selectedLifeSubTab.collectAsStateWithLifecycle()
+    val selectedAmalSubTab by viewModel.selectedAmalSubTab.collectAsStateWithLifecycle()
+    val selectedProgressSubTab by viewModel.selectedProgressSubTab.collectAsStateWithLifecycle()
+    val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
+    val showOverlayNudge by viewModel.showOverlayNudge.collectAsStateWithLifecycle()
+    val backupPreview by viewModel.backupPreview.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(toastMessage) {
+        val msg = toastMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearToast()
+        }
+    }
+
+    // Handle system Back button on non-Home tabs
+    BackHandler(enabled = selectedTab != 0) {
+        viewModel.selectTab(0)
+    }
+
+    val navItems = remember {
+        listOf(
+            BottomNavItem("হোম", Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
+            BottomNavItem("জীবন", Icons.Filled.EventNote, Icons.Outlined.EventNote, "nav_life"),
+            BottomNavItem("আমল", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder, "nav_amal"),
+            BottomNavItem("অগ্রগতি", Icons.Filled.Assessment, Icons.Outlined.Assessment, "nav_progress"),
+            BottomNavItem("প্রোফাইল", Icons.Filled.Person, Icons.Outlined.Person, "nav_profile")
+        )
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = OffWhite,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        bottomBar = {
+            NavigationBar(
+                containerColor = CardWhite,
+                tonalElevation = 6.dp
+            ) {
+                navItems.forEachIndexed { index, item ->
+                    val selected = selectedTab == index
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = { viewModel.selectTab(index) },
+                        modifier = Modifier.testTag(item.tag),
+                        icon = {
+                            Icon(
+                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.labelBn
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = item.labelBn,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = DeepEmerald,
+                            selectedTextColor = DeepEmerald,
+                            indicatorColor = LightGreen,
+                            unselectedIconColor = MutedText,
+                            unselectedTextColor = MutedText
+                        )
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            // Centered max-width 520.dp container for responsive tablet/desktop ergonomics
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+            ) {
+                when (selectedTab) {
+                    0 -> HomeScreen(
+                        state = state,
+                        onBellClick = { viewModel.triggerInAppOverlayCheck() },
+                        onSettingsClick = { viewModel.selectTab(4) },
+                        onDismissBannerToday = { viewModel.dismissBannerForToday() },
+                        onNavigateToPendingItem = { tabIdx -> viewModel.selectTab(tabIdx) },
+                        onSaveDeed = { id, type, title -> viewModel.saveDeed(id, type, title) },
+                        onDeleteDeed = { id -> viewModel.deleteDeed(id) },
+                        onOpenShareCard = { viewModel.navigateToShare30DayCard() },
+                        onSelectDistrict = { distId ->
+                            viewModel.updateSettings(context) { it.copy(districtId = distId) }
+                        },
+                        onToggleTaskDone = { task -> viewModel.toggleTaskDone(task) },
+                        onGoToTasks = {
+                            viewModel.selectTab(1)
+                            viewModel.selectLifeSubTab(1)
+                        }
+                    )
+
+                    1 -> MyLifeScreen(
+                        state = state,
+                        selectedSubTab = selectedLifeSubTab,
+                        onSelectSubTab = { viewModel.selectLifeSubTab(it) },
+                        onSaveRoutine = { id, title, start, end, days, rem ->
+                            viewModel.saveRoutine(id, title, start, end, days, rem)
+                        },
+                        onToggleRoutineToday = { viewModel.toggleRoutineToday(it) },
+                        onDeleteRoutine = { viewModel.deleteRoutine(it) },
+                        onSaveTask = { id, title, deadline, priority, cat, goalId ->
+                            viewModel.saveTask(id, title, deadline, priority, cat, goalId)
+                        },
+                        onToggleTaskDone = { viewModel.toggleTaskDone(it) },
+                        onDeleteTask = { viewModel.deleteTask(it) },
+                        onSaveGoal = { id, title, cat, deadline, manual, done ->
+                            viewModel.saveGoal(id, title, cat, deadline, manual, done)
+                        },
+                        onToggleGoalDone = { viewModel.toggleGoalDone(it) },
+                        onDeleteGoal = { viewModel.deleteGoal(it) }
+                    )
+
+                    2 -> AmalScreen(
+                        state = state,
+                        selectedSubTab = selectedAmalSubTab,
+                        onSelectSubTab = { viewModel.selectAmalSubTab(it) },
+                        onSaveHabit = { id, title, target -> viewModel.saveHabit(id, title, target) },
+                        onDeleteHabit = { viewModel.deleteHabit(it) },
+                        onAdjustHabitCount = { habit, delta -> viewModel.adjustHabitCount(habit, delta) },
+                        onSelectDistrict = { distId ->
+                            viewModel.updateSettings(context) { it.copy(districtId = distId) }
+                        },
+                        onIncrementTasbih = { viewModel.incrementTasbih() },
+                        onResetTasbih = { viewModel.resetTasbih() },
+                        onUpdateTasbihConfig = { phrase, target, vib ->
+                            viewModel.updateTasbihConfig(phrase, target, vib)
+                        },
+                        onSaveSavingsGoal = { id, title, targetAmt, deadline ->
+                            viewModel.saveSavingsGoal(id, title, targetAmt, deadline)
+                        },
+                        onAddSavingsDeposit = { goalId, amt, note ->
+                            viewModel.addSavingsDeposit(goalId, amt, note)
+                        },
+                        onMarkSavingsGoalDonated = { viewModel.markSavingsGoalDonated(it) },
+                        onDeleteSavingsGoal = { viewModel.deleteSavingsGoal(it) }
+                    )
+
+                    3 -> ProgressScreen(
+                        state = state,
+                        selectedSubTab = selectedProgressSubTab,
+                        onSelectSubTab = { viewModel.selectProgressSubTab(it) },
+                        buildShareCardInput = { viewModel.buildShareCardInput(it) },
+                        onToggleShareIncludeName = { inc ->
+                            viewModel.updateSettings(context) { it.copy(shareIncludeName = inc) }
+                        },
+                        onUpdateChallenge = { title, days ->
+                            viewModel.updateSettings(context) {
+                                it.copy(challengeTitle = title, challengeDays = days)
+                            }
+                        },
+                        onSaveReview = { id, date, g, c, time, tasks, imp, note ->
+                            viewModel.saveReview(id, date, g, c, time, tasks, imp, note)
+                        },
+                        onDeleteReview = { viewModel.deleteReview(it) },
+                        onShowToast = { viewModel.showToast(it) }
+                    )
+
+                    else -> ProfileScreen(
+                        state = state,
+                        backupPreview = backupPreview,
+                        onUpdateSettings = { transform -> viewModel.updateSettings(context, transform) },
+                        onExportBackupJson = { cb -> viewModel.exportBackupJson(cb) },
+                        onPreviewRestoreJson = { raw -> viewModel.previewRestoreJson(raw) },
+                        onConfirmRestore = { viewModel.confirmRestoreBackup() },
+                        onCancelRestorePreview = { viewModel.cancelRestorePreview() },
+                        onLoadDemoData = { viewModel.loadDemoData() },
+                        onResetAllData = { viewModel.resetAllData() },
+                        onTriggerOverlayTest = { viewModel.triggerInAppOverlayCheck() },
+                        onShowToast = { viewModel.showToast(it) }
+                    )
+                }
+            }
+        }
+    }
+
+    // First-Launch Onboarding Modal (only shown once when onboardingCompleted == false)
+    if (state.isInitialized && !state.settings.onboardingCompleted) {
+        FirstLaunchOnboardingDialog(
+            onComplete = { name, districtId, habitTitle, habitTarget ->
+                viewModel.completeOnboarding(name, districtId, habitTitle, habitTarget)
+            }
+        )
+    }
+
+    // Gentle In-App Full-Screen Reminder Overlay
+    val pending = state.topPendingItem
+    if (showOverlayNudge && pending != null) {
+        InAppReminderOverlayDialog(
+            pendingItem = pending,
+            onDoNow = {
+                viewModel.dismissOverlayNudge()
+                viewModel.selectTab(pending.targetTabIndex)
+            },
+            onSnooze = {
+                viewModel.dismissOverlayNudge()
+                viewModel.showToast("ইনশাআল্লাহ পরে আবার মনে করিয়ে দেওয়া হবে")
+            }
+        )
+    }
+}
