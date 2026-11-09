@@ -7,10 +7,13 @@ import com.example.data.DinlipiDatabase
 import com.example.data.GoalEntity
 import com.example.data.HabitEntity
 import com.example.data.HabitLogEntity
+import com.example.data.PrayerRecordEntity
 import com.example.data.RoutineEntity
+import com.example.data.SunnahRecordEntity
 import com.example.data.TaskEntity
 import com.example.services.BackupRestoreService
 import com.example.services.DinlipiBackupPayload
+import com.example.services.PrayerAnalyticsService
 import com.example.services.PrayerTimesService
 import com.example.services.ReminderService
 import com.example.services.StreakAndProgressService
@@ -309,5 +312,145 @@ class ExampleUnitTest {
         assertEquals(1, summary.reviewsCount)
         assertEquals(1, summary.savingsCount)
         assertEquals(1, summary.payload.savingsDeposits.size)
+    }
+
+    @Test
+    fun databaseSafety_migration2To3IsConfigured() {
+        assertEquals(2, DinlipiDatabase.MIGRATION_2_3.startVersion)
+        assertEquals(3, DinlipiDatabase.MIGRATION_2_3.endVersion)
+    }
+
+    @Test
+    fun prayerRecord_creationAndEditing_retainsCorrectStatusAndJamaat() {
+        val today = "2026-11-08"
+        val fajrRecord = PrayerRecordEntity(
+            date = today,
+            prayerKey = "fajr",
+            status = "COMPLETED",
+            isJamaat = true
+        )
+        assertEquals(today, fajrRecord.date)
+        assertEquals("fajr", fajrRecord.prayerKey)
+        assertEquals("COMPLETED", fajrRecord.status)
+        assertTrue(fajrRecord.isJamaat)
+
+        // Editing to alone
+        val editedRecord = fajrRecord.copy(isJamaat = false)
+        assertEquals("COMPLETED", editedRecord.status)
+        assertFalse(editedRecord.isJamaat)
+
+        // Editing to QADA
+        val qadaRecord = fajrRecord.copy(status = "QADA", isJamaat = false)
+        assertEquals("QADA", qadaRecord.status)
+        assertFalse(qadaRecord.isJamaat)
+    }
+
+    @Test
+    fun prayerRecord_supportsCompletedMissedAndQadaStatuses() {
+        val today = "2026-11-08"
+        val records = listOf(
+            PrayerRecordEntity(date = today, prayerKey = "fajr", status = "COMPLETED", isJamaat = true),
+            PrayerRecordEntity(date = today, prayerKey = "dhuhr", status = "COMPLETED", isJamaat = false),
+            PrayerRecordEntity(date = today, prayerKey = "asr", status = "QADA", isJamaat = false),
+            PrayerRecordEntity(date = today, prayerKey = "maghrib", status = "MISSED", isJamaat = false)
+        )
+        val overview = PrayerAnalyticsService.calculateDayOverview(today, records, emptyList())
+        assertEquals(2, overview.completedCount)
+        assertEquals(1, overview.jamaatCount)
+        assertEquals(1, overview.qadaCount)
+        assertEquals(1, overview.missedCount)
+        assertEquals(1, overview.unrecordedCount) // Isha is unrecorded (5 - 4 = 1)
+        assertFalse(overview.allObligatoryCompleted)
+    }
+
+    @Test
+    fun sunnahRecord_strictlySeparatedFromObligatoryPrayerStatistics() {
+        val today = "2026-11-08"
+        val obligatoryRecords = listOf(
+            PrayerRecordEntity(date = today, prayerKey = "fajr", status = "COMPLETED", isJamaat = true),
+            PrayerRecordEntity(date = today, prayerKey = "dhuhr", status = "COMPLETED", isJamaat = true),
+            PrayerRecordEntity(date = today, prayerKey = "asr", status = "COMPLETED", isJamaat = false),
+            PrayerRecordEntity(date = today, prayerKey = "maghrib", status = "COMPLETED", isJamaat = true),
+            PrayerRecordEntity(date = today, prayerKey = "isha", status = "COMPLETED", isJamaat = true)
+        )
+        val sunnahRecords = listOf(
+            SunnahRecordEntity(date = today, sunnahKey = "fajr_sunnah", completed = true),
+            SunnahRecordEntity(date = today, sunnahKey = "witr", completed = true),
+            SunnahRecordEntity(date = today, sunnahKey = "tahajjud", completed = true)
+        )
+
+        val overview = PrayerAnalyticsService.calculateDayOverview(today, obligatoryRecords, sunnahRecords)
+        // Obligatory prayers count is strictly 5
+        assertEquals(5, overview.completedCount)
+        assertTrue(overview.allObligatoryCompleted)
+        assertEquals(4, overview.jamaatCount)
+
+        // Sunnah count is 3 and does NOT alter obligatory completedCount
+        assertEquals(3, overview.sunnahCount)
+    }
+
+    @Test
+    fun prayerAnalytics_weeklyAndMonthlySummaryCalculation() {
+        val today = BengaliFormat.todayDateKey()
+        val records = mutableListOf<PrayerRecordEntity>()
+
+        // 7 days of 5 prayers
+        val last7Days = BengaliFormat.lastNDates(7)
+        last7Days.forEachIndexed { dayIdx, date ->
+            PrayerAnalyticsService.OBLIGATORY_PRAYERS.forEach { p ->
+                val status = if (dayIdx == 0 && p.key == "fajr") "MISSED" else "COMPLETED"
+                records.add(
+                    PrayerRecordEntity(
+                        date = date,
+                        prayerKey = p.key,
+                        status = status,
+                        isJamaat = (p.key in listOf("fajr", "maghrib", "isha"))
+                    )
+                )
+            }
+        }
+
+        val weekly = PrayerAnalyticsService.calculateWeeklySummary(
+            baseMillis = System.currentTimeMillis(),
+            allRecords = records,
+            allSunnahRecords = emptyList()
+        )
+        assertEquals(35, weekly.totalObligatoryPrayers)
+        assertEquals(34, weekly.completedCount)
+        assertEquals(1, weekly.missedCount)
+        assertTrue(weekly.completionPercentage >= 97)
+
+        val currentMonth = today.substring(0, 7)
+        val monthly = PrayerAnalyticsService.calculateMonthlySummary(currentMonth, records)
+        assertEquals(34, monthly.totalCompleted)
+        assertEquals(1, monthly.totalMissed)
+    }
+
+    @Test
+    fun backupRestore_includesPrayerAndSunnahRecords() {
+        val backupJsonWithPrayers = """
+            {
+              "appName": "Dinlipi",
+              "appVersion": "1.0.0",
+              "schemaVersion": 1,
+              "exportedAtMillis": 1700000000000,
+              "exportedDateBn": "৮ নভেম্বর, ২০২৬",
+              "settings": { "id": "default_settings" },
+              "prayerRecords": [
+                { "id": "pr1", "date": "2026-11-08", "prayerKey": "fajr", "status": "COMPLETED", "isJamaat": true }
+              ],
+              "sunnahRecords": [
+                { "id": "sr1", "date": "2026-11-08", "sunnahKey": "fajr_sunnah", "completed": true }
+              ]
+            }
+        """.trimIndent()
+
+        val previewResult = BackupRestoreService.validateAndPreviewBackup(backupJsonWithPrayers)
+        assertTrue("Backup validation with prayer records must succeed", previewResult.isSuccess)
+        val summary = previewResult.getOrThrow()
+        assertEquals(1, summary.payload.prayerRecords.size)
+        assertEquals("fajr", summary.payload.prayerRecords[0].prayerKey)
+        assertTrue(summary.payload.prayerRecords[0].isJamaat)
+        assertEquals(1, summary.payload.sunnahRecords.size)
     }
 }

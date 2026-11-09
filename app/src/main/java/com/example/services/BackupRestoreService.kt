@@ -8,11 +8,13 @@ import com.example.data.DinlipiDao
 import com.example.data.GoalEntity
 import com.example.data.HabitEntity
 import com.example.data.HabitLogEntity
+import com.example.data.PrayerRecordEntity
 import com.example.data.ReviewEntity
 import com.example.data.RoutineEntity
 import com.example.data.RoutineLogEntity
 import com.example.data.SavingsDepositEntity
 import com.example.data.SavingsGoalEntity
+import com.example.data.SunnahRecordEntity
 import com.example.data.TaskEntity
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
@@ -35,7 +37,9 @@ data class DinlipiBackupPayload(
     val routineLogs: List<RoutineLogEntity> = emptyList(),
     val reviews: List<ReviewEntity> = emptyList(),
     val savingsGoals: List<SavingsGoalEntity> = emptyList(),
-    val savingsDeposits: List<SavingsDepositEntity> = emptyList()
+    val savingsDeposits: List<SavingsDepositEntity> = emptyList(),
+    val prayerRecords: List<PrayerRecordEntity> = emptyList(),
+    val sunnahRecords: List<SunnahRecordEntity> = emptyList()
 )
 
 data class BackupPreviewSummary(
@@ -70,7 +74,9 @@ object BackupRestoreService {
             routineLogs = dao.getAllRoutineLogsOnce(),
             reviews = dao.getAllReviewsOnce(),
             savingsGoals = dao.getAllSavingsGoalsOnce(),
-            savingsDeposits = dao.getAllSavingsDepositsOnce()
+            savingsDeposits = dao.getAllSavingsDepositsOnce(),
+            prayerRecords = dao.getAllPrayerRecordsOnce(),
+            sunnahRecords = dao.getAllSunnahRecordsOnce()
         )
         return adapter.toJson(payload)
     }
@@ -149,7 +155,9 @@ object BackupRestoreService {
             routineLogs = payload.routineLogs,
             reviews = payload.reviews,
             savingsGoals = payload.savingsGoals,
-            savingsDeposits = payload.savingsDeposits
+            savingsDeposits = payload.savingsDeposits,
+            prayerRecords = payload.prayerRecords,
+            sunnahRecords = payload.sunnahRecords
         )
     }
 }

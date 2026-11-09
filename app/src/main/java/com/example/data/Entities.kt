@@ -198,3 +198,36 @@ data class SavingsDepositEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "prayer_records",
+    indices = [
+        Index(value = ["date", "prayerKey"], unique = true),
+        Index(value = ["date"])
+    ]
+)
+data class PrayerRecordEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val date: String, // YYYY-MM-DD in Asia/Dhaka
+    val prayerKey: String, // "fajr", "dhuhr", "asr", "maghrib", "isha"
+    val status: String, // "COMPLETED", "MISSED", "QADA"
+    val isJamaat: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "sunnah_records",
+    indices = [
+        Index(value = ["date", "sunnahKey"], unique = true),
+        Index(value = ["date"])
+    ]
+)
+data class SunnahRecordEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val date: String, // YYYY-MM-DD in Asia/Dhaka
+    val sunnahKey: String, // "fajr_sunnah", "dhuhr_sunnah_pre", "dhuhr_sunnah_post", etc.
+    val completed: Boolean = true,
+    val updatedAt: Long = System.currentTimeMillis()
+)

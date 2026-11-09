@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.config.AppConfig
 import com.example.config.BengaliFormat
+import com.example.data.PrayerRecordEntity
 import com.example.data.TaskEntity
 import com.example.services.DailyPrayerSchedule
 import com.example.services.PrayerTimesService
@@ -59,6 +62,7 @@ import com.example.state.DinlipiUiState
 import com.example.ui.components.BalanceScaleCard
 import com.example.ui.components.JourneyHeartCard
 import com.example.ui.theme.CardWhite
+import com.example.ui.theme.DangerRed
 import com.example.ui.theme.DarkText
 import com.example.ui.theme.DeepEmerald
 import com.example.ui.theme.LightGreen
@@ -82,7 +86,8 @@ fun HomeScreen(
     onOpenShareCard: () -> Unit,
     onSelectDistrict: (String) -> Unit,
     onToggleTaskDone: (TaskEntity) -> Unit,
-    onGoToTasks: () -> Unit
+    onGoToTasks: () -> Unit,
+    onGoToPrayerTracker: () -> Unit = {}
 ) {
     var showDistrictPicker by remember { mutableStateOf(false) }
 
@@ -197,7 +202,10 @@ fun HomeScreen(
         item {
             PrayerTimesHomeCard(
                 schedule = state.prayerSchedule,
-                onOpenDistrictPicker = { showDistrictPicker = true }
+                prayerRecords = state.prayerRecords,
+                todayDate = state.todayDate,
+                onOpenDistrictPicker = { showDistrictPicker = true },
+                onGoToPrayerTracker = onGoToPrayerTracker
             )
         }
 
@@ -308,7 +316,10 @@ private fun HomeHeaderBar(
 @Composable
 fun PrayerTimesHomeCard(
     schedule: DailyPrayerSchedule,
-    onOpenDistrictPicker: () -> Unit
+    prayerRecords: List<PrayerRecordEntity> = emptyList(),
+    todayDate: String = "",
+    onOpenDistrictPicker: () -> Unit,
+    onGoToPrayerTracker: () -> Unit = {}
 ) {
     Card(
         modifier = Modifier
@@ -474,6 +485,29 @@ fun PrayerTimesHomeCard(
                                         )
                                     }
                                 }
+                                val existingRecord = prayerRecords.find { it.date == todayDate && it.prayerKey == prayer.key }
+                                if (existingRecord != null) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Surface(
+                                        color = when (existingRecord.status) {
+                                            "COMPLETED" -> PrimaryGreen
+                                            "QADA" -> SupportAmber
+                                            else -> DangerRed
+                                        },
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = when (existingRecord.status) {
+                                                "COMPLETED" -> if (existingRecord.isJamaat) "জামাতে" else "আদায়"
+                                                "QADA" -> "কাজা"
+                                                else -> "ছুটেছে"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = CardWhite,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
                             }
                             Text(
                                 text = prayer.timeBn12,
@@ -484,6 +518,22 @@ fun PrayerTimesHomeCard(
                         }
                     }
                 }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
+                onClick = onGoToPrayerTracker,
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "নামাজ ট্র্যাকার খুলুন ও ওয়াক্ত রেকর্ড করুন →",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = CardWhite
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))

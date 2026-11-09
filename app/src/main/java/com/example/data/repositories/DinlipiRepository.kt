@@ -7,11 +7,13 @@ import com.example.data.DinlipiDao
 import com.example.data.GoalEntity
 import com.example.data.HabitEntity
 import com.example.data.HabitLogEntity
+import com.example.data.PrayerRecordEntity
 import com.example.data.ReviewEntity
 import com.example.data.RoutineEntity
 import com.example.data.RoutineLogEntity
 import com.example.data.SavingsDepositEntity
 import com.example.data.SavingsGoalEntity
+import com.example.data.SunnahRecordEntity
 import com.example.data.TaskEntity
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
@@ -33,6 +35,8 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     val reviewsFlow: Flow<List<ReviewEntity>> = dao.observeAllReviews()
     val savingsGoalsFlow: Flow<List<SavingsGoalEntity>> = dao.observeAllSavingsGoals()
     val savingsDepositsFlow: Flow<List<SavingsDepositEntity>> = dao.observeAllSavingsDeposits()
+    val prayerRecordsFlow: Flow<List<PrayerRecordEntity>> = dao.observeAllPrayerRecords()
+    val sunnahRecordsFlow: Flow<List<SunnahRecordEntity>> = dao.observeAllSunnahRecords()
 
     /**
      * Ensures initial settings and exactly ONE default habit ("ফজরের নামাজ") exist on a brand-new database.
@@ -573,6 +577,40 @@ class DinlipiRepository(private val dao: DinlipiDao) {
             sortOrder = 0
         )
         dao.clearAllUserDataAndSeedDefaultHabit(defaultHabit, resetSettings)
+    }
+
+    // --- Prayer Records ---
+    suspend fun recordPrayer(date: String, prayerKey: String, status: String, isJamaat: Boolean) {
+        val existing = dao.getPrayerRecordsForDateOnce(date).find { it.prayerKey == prayerKey }
+        val record = PrayerRecordEntity(
+            id = existing?.id ?: UUID.randomUUID().toString(),
+            date = date,
+            prayerKey = prayerKey,
+            status = status,
+            isJamaat = isJamaat,
+            updatedAt = System.currentTimeMillis()
+        )
+        dao.upsertPrayerRecord(record)
+    }
+
+    suspend fun clearPrayerRecord(date: String, prayerKey: String) {
+        dao.deletePrayerRecord(date, prayerKey)
+    }
+
+    suspend fun toggleSunnah(date: String, sunnahKey: String, completed: Boolean) {
+        if (completed) {
+            val existing = dao.getSunnahRecordsForDateOnce(date).find { it.sunnahKey == sunnahKey }
+            val record = SunnahRecordEntity(
+                id = existing?.id ?: UUID.randomUUID().toString(),
+                date = date,
+                sunnahKey = sunnahKey,
+                completed = true,
+                updatedAt = System.currentTimeMillis()
+            )
+            dao.upsertSunnahRecord(record)
+        } else {
+            dao.deleteSunnahRecord(date, sunnahKey)
+        }
     }
 
     suspend fun getDaoForBackup(): DinlipiDao = dao

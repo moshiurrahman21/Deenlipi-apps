@@ -196,6 +196,10 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                         onGoToTasks = {
                             viewModel.selectTab(1)
                             viewModel.selectLifeSubTab(1)
+                        },
+                        onGoToPrayerTracker = {
+                            viewModel.selectTab(2)
+                            viewModel.selectAmalSubTab(0)
                         }
                     )
 
@@ -224,6 +228,19 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                         state = state,
                         selectedSubTab = selectedAmalSubTab,
                         onSelectSubTab = { viewModel.selectAmalSubTab(it) },
+                        onRecordPrayer = { date, prayerKey, status, isJamaat ->
+                            viewModel.recordPrayer(date, prayerKey, status, isJamaat)
+                        },
+                        onClearPrayerRecord = { date, prayerKey ->
+                            viewModel.clearPrayerRecord(date, prayerKey)
+                        },
+                        onToggleSunnah = { date, sunnahKey, completed ->
+                            viewModel.toggleSunnah(date, sunnahKey, completed)
+                        },
+                        onUpdateSettings = { transform ->
+                            viewModel.updateSettings(context, transform)
+                        },
+                        onShowToast = { viewModel.showToast(it) },
                         onSaveHabit = { id, title, target -> viewModel.saveHabit(id, title, target) },
                         onDeleteHabit = { viewModel.deleteHabit(it) },
                         onAdjustHabitCount = { habit, delta -> viewModel.adjustHabitCount(habit, delta) },

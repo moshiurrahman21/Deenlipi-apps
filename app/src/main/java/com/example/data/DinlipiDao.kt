@@ -227,6 +227,62 @@ interface DinlipiDao {
     @Query("DELETE FROM savings_deposits")
     suspend fun clearSavingsDeposits()
 
+    // --- Prayer Records ---
+    @Query("SELECT * FROM prayer_records WHERE date = :date")
+    fun observePrayerRecordsForDate(date: String): Flow<List<PrayerRecordEntity>>
+
+    @Query("SELECT * FROM prayer_records ORDER BY date DESC, updatedAt DESC")
+    fun observeAllPrayerRecords(): Flow<List<PrayerRecordEntity>>
+
+    @Query("SELECT * FROM prayer_records")
+    suspend fun getAllPrayerRecordsOnce(): List<PrayerRecordEntity>
+
+    @Query("SELECT * FROM prayer_records WHERE date = :date")
+    suspend fun getPrayerRecordsForDateOnce(date: String): List<PrayerRecordEntity>
+
+    @Query("SELECT * FROM prayer_records WHERE date BETWEEN :startDate AND :endDate ORDER BY date ASC")
+    fun observePrayerRecordsBetween(startDate: String, endDate: String): Flow<List<PrayerRecordEntity>>
+
+    @Query("SELECT * FROM prayer_records WHERE date BETWEEN :startDate AND :endDate ORDER BY date ASC")
+    suspend fun getPrayerRecordsBetweenOnce(startDate: String, endDate: String): List<PrayerRecordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPrayerRecord(record: PrayerRecordEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPrayerRecords(records: List<PrayerRecordEntity>)
+
+    @Query("DELETE FROM prayer_records WHERE date = :date AND prayerKey = :prayerKey")
+    suspend fun deletePrayerRecord(date: String, prayerKey: String)
+
+    @Query("DELETE FROM prayer_records")
+    suspend fun clearPrayerRecords()
+
+    // --- Sunnah Records ---
+    @Query("SELECT * FROM sunnah_records WHERE date = :date")
+    fun observeSunnahRecordsForDate(date: String): Flow<List<SunnahRecordEntity>>
+
+    @Query("SELECT * FROM sunnah_records ORDER BY date DESC, updatedAt DESC")
+    fun observeAllSunnahRecords(): Flow<List<SunnahRecordEntity>>
+
+    @Query("SELECT * FROM sunnah_records")
+    suspend fun getAllSunnahRecordsOnce(): List<SunnahRecordEntity>
+
+    @Query("SELECT * FROM sunnah_records WHERE date = :date")
+    suspend fun getSunnahRecordsForDateOnce(date: String): List<SunnahRecordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSunnahRecord(record: SunnahRecordEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSunnahRecords(records: List<SunnahRecordEntity>)
+
+    @Query("DELETE FROM sunnah_records WHERE date = :date AND sunnahKey = :sunnahKey")
+    suspend fun deleteSunnahRecord(date: String, sunnahKey: String)
+
+    @Query("DELETE FROM sunnah_records")
+    suspend fun clearSunnahRecords()
+
     @Transaction
     suspend fun clearAllUserDataAndSeedDefaultHabit(defaultHabit: HabitEntity, resetSettings: AppSettingsEntity) {
         clearDeeds()
@@ -239,6 +295,8 @@ interface DinlipiDao {
         clearReviews()
         clearSavingsDeposits()
         clearSavingsGoals()
+        clearPrayerRecords()
+        clearSunnahRecords()
         upsertSettings(resetSettings)
         upsertHabit(defaultHabit)
     }
@@ -255,7 +313,9 @@ interface DinlipiDao {
         routineLogs: List<RoutineLogEntity>,
         reviews: List<ReviewEntity>,
         savingsGoals: List<SavingsGoalEntity>,
-        savingsDeposits: List<SavingsDepositEntity>
+        savingsDeposits: List<SavingsDepositEntity>,
+        prayerRecords: List<PrayerRecordEntity> = emptyList(),
+        sunnahRecords: List<SunnahRecordEntity> = emptyList()
     ) {
         clearDeeds()
         clearHabitLogs()
@@ -267,6 +327,8 @@ interface DinlipiDao {
         clearReviews()
         clearSavingsDeposits()
         clearSavingsGoals()
+        clearPrayerRecords()
+        clearSunnahRecords()
 
         upsertSettings(settings)
         insertDeeds(deeds)
@@ -279,5 +341,7 @@ interface DinlipiDao {
         insertReviews(reviews)
         insertSavingsGoals(savingsGoals)
         insertSavingsDeposits(savingsDeposits)
+        insertPrayerRecords(prayerRecords)
+        insertSunnahRecords(sunnahRecords)
     }
 }

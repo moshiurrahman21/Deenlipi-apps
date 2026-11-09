@@ -10,11 +10,13 @@ import com.example.data.DeedEntity
 import com.example.data.GoalEntity
 import com.example.data.HabitEntity
 import com.example.data.HabitLogEntity
+import com.example.data.PrayerRecordEntity
 import com.example.data.ReviewEntity
 import com.example.data.RoutineEntity
 import com.example.data.RoutineLogEntity
 import com.example.data.SavingsDepositEntity
 import com.example.data.SavingsGoalEntity
+import com.example.data.SunnahRecordEntity
 import com.example.data.TaskEntity
 import com.example.data.repositories.DinlipiRepository
 import com.example.services.BackupPreviewSummary
@@ -66,6 +68,8 @@ data class DinlipiUiState(
     val reviews: List<ReviewEntity> = emptyList(),
     val savingsGoals: List<SavingsGoalEntity> = emptyList(),
     val savingsDeposits: List<SavingsDepositEntity> = emptyList(),
+    val prayerRecords: List<PrayerRecordEntity> = emptyList(),
+    val sunnahRecords: List<SunnahRecordEntity> = emptyList(),
     val chart7Days: List<DayChartMetric> = emptyList(),
     val topPendingItem: PendingNudgeItem? = null
 )
@@ -128,19 +132,25 @@ class DinlipiViewModel(
     }
 
     private val secondaryDataFlow = combine(
-        repository.tasksFlow,
-        repository.routinesFlow,
-        repository.routineLogsFlow,
-        repository.reviewsFlow,
-        combine(repository.savingsGoalsFlow, repository.savingsDepositsFlow) { g, d -> g to d }
-    ) { tasks, routines, routineLogs, reviews, (savingsGoals, savingsDeposits) ->
+        combine(repository.tasksFlow, repository.routinesFlow, repository.routineLogsFlow) { t, r, rl ->
+            Triple(t, r, rl)
+        },
+        combine(repository.reviewsFlow, repository.savingsGoalsFlow, repository.savingsDepositsFlow) { rev, sg, sd ->
+            Triple(rev, sg, sd)
+        },
+        combine(repository.prayerRecordsFlow, repository.sunnahRecordsFlow) { p, s ->
+            p to s
+        }
+    ) { (tasks, routines, routineLogs), (reviews, savingsGoals, savingsDeposits), (prayerRecords, sunnahRecords) ->
         CoreDataPart2(
             tasks = tasks,
             routines = routines,
             routineLogs = routineLogs,
             reviews = reviews,
             savingsGoals = savingsGoals,
-            savingsDeposits = savingsDeposits
+            savingsDeposits = savingsDeposits,
+            prayerRecords = prayerRecords,
+            sunnahRecords = sunnahRecords
         )
     }
 
@@ -266,6 +276,8 @@ class DinlipiViewModel(
             reviews = effectiveMetrics.p2.reviews,
             savingsGoals = effectiveMetrics.p2.savingsGoals,
             savingsDeposits = effectiveMetrics.p2.savingsDeposits,
+            prayerRecords = effectiveMetrics.p2.prayerRecords,
+            sunnahRecords = effectiveMetrics.p2.sunnahRecords,
             chart7Days = effectiveMetrics.chart7Days,
             topPendingItem = effectiveMetrics.topPendingItem
         )
@@ -284,7 +296,25 @@ class DinlipiViewModel(
     }
 
     fun selectAmalSubTab(index: Int) {
-        _selectedAmalSubTab.value = index.coerceIn(0, 2)
+        _selectedAmalSubTab.value = index.coerceIn(0, 3)
+    }
+
+    fun recordPrayer(date: String, prayerKey: String, status: String, isJamaat: Boolean = false) {
+        viewModelScope.launch {
+            repository.recordPrayer(date, prayerKey, status, isJamaat)
+        }
+    }
+
+    fun clearPrayerRecord(date: String, prayerKey: String) {
+        viewModelScope.launch {
+            repository.clearPrayerRecord(date, prayerKey)
+        }
+    }
+
+    fun toggleSunnah(date: String, sunnahKey: String, completed: Boolean) {
+        viewModelScope.launch {
+            repository.toggleSunnah(date, sunnahKey, completed)
+        }
     }
 
     fun selectProgressSubTab(index: Int) {
@@ -705,7 +735,9 @@ private data class CoreDataPart2(
     val routineLogs: List<RoutineLogEntity>,
     val reviews: List<ReviewEntity>,
     val savingsGoals: List<SavingsGoalEntity>,
-    val savingsDeposits: List<SavingsDepositEntity>
+    val savingsDeposits: List<SavingsDepositEntity>,
+    val prayerRecords: List<PrayerRecordEntity>,
+    val sunnahRecords: List<SunnahRecordEntity>
 )
 
 private data class DatabaseDerivedMetrics(

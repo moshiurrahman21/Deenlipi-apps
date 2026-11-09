@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.config.AppConfig
 import com.example.config.BengaliFormat
+import com.example.data.AppSettingsEntity
 import com.example.data.HabitEntity
 import com.example.data.SavingsGoalEntity
 import com.example.state.DinlipiUiState
@@ -87,6 +88,11 @@ fun AmalScreen(
     state: DinlipiUiState,
     selectedSubTab: Int,
     onSelectSubTab: (Int) -> Unit,
+    onRecordPrayer: (date: String, prayerKey: String, status: String, isJamaat: Boolean) -> Unit,
+    onClearPrayerRecord: (date: String, prayerKey: String) -> Unit,
+    onToggleSunnah: (date: String, sunnahKey: String, completed: Boolean) -> Unit,
+    onUpdateSettings: ((AppSettingsEntity) -> AppSettingsEntity) -> Unit,
+    onShowToast: (String) -> Unit,
     onSaveHabit: (id: String?, title: String, dailyTarget: Int) -> Unit,
     onDeleteHabit: (String) -> Unit,
     onAdjustHabitCount: (HabitEntity, Int) -> Unit,
@@ -99,13 +105,13 @@ fun AmalScreen(
     onMarkSavingsGoalDonated: (SavingsGoalEntity) -> Unit,
     onDeleteSavingsGoal: (String) -> Unit
 ) {
-    val subTabs = listOf("অভ্যাস", "ইসলামিক কর্নার", "সদকা সঞ্চয়")
+    val subTabs = listOf("নামাজ", "অভ্যাস", "ইসলামিক কর্নার", "সদকা সঞ্চয়")
 
     Column(modifier = Modifier.fillMaxSize()) {
         TabRow(
-            selectedTabIndex = selectedSubTab,
-            containerColor = CardWhite,
-            contentColor = DeepEmerald
+            selectedTabIndex = selectedSubTab.coerceIn(0, 3),
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.primary
         ) {
             subTabs.forEachIndexed { index, label ->
                 Tab(
@@ -124,18 +130,28 @@ fun AmalScreen(
         }
 
         when (selectedSubTab) {
-            0 -> HabitTrackerSubScreen(
+            0 -> PrayerTrackerScreen(
+                state = state,
+                onRecordPrayer = onRecordPrayer,
+                onClearPrayerRecord = onClearPrayerRecord,
+                onToggleSunnah = onToggleSunnah,
+                onSelectDistrict = onSelectDistrict,
+                onUpdateSettings = onUpdateSettings,
+                onShowToast = onShowToast
+            )
+            1 -> HabitTrackerSubScreen(
                 state = state,
                 onSaveHabit = onSaveHabit,
                 onDeleteHabit = onDeleteHabit,
                 onAdjustHabitCount = onAdjustHabitCount
             )
-            1 -> IslamicCornerSubScreen(
+            2 -> IslamicCornerSubScreen(
                 state = state,
                 onSelectDistrict = onSelectDistrict,
                 onIncrementTasbih = onIncrementTasbih,
                 onResetTasbih = onResetTasbih,
-                onUpdateTasbihConfig = onUpdateTasbihConfig
+                onUpdateTasbihConfig = onUpdateTasbihConfig,
+                onOpenPrayerTracker = { onSelectSubTab(0) }
             )
             else -> SadaqahSavingsSubScreen(
                 state = state,
@@ -424,7 +440,8 @@ private fun IslamicCornerSubScreen(
     onSelectDistrict: (String) -> Unit,
     onIncrementTasbih: () -> Unit,
     onResetTasbih: () -> Unit,
-    onUpdateTasbihConfig: (phrase: String, target: Int, vibrate: Boolean) -> Unit
+    onUpdateTasbihConfig: (phrase: String, target: Int, vibrate: Boolean) -> Unit,
+    onOpenPrayerTracker: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showDistrictPicker by remember { mutableStateOf(false) }
@@ -604,7 +621,10 @@ private fun IslamicCornerSubScreen(
         item {
             PrayerTimesHomeCard(
                 schedule = state.prayerSchedule,
-                onOpenDistrictPicker = { showDistrictPicker = true }
+                prayerRecords = state.prayerRecords,
+                todayDate = state.todayDate,
+                onOpenDistrictPicker = { showDistrictPicker = true },
+                onGoToPrayerTracker = onOpenPrayerTracker
             )
         }
 
