@@ -26,9 +26,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         QuranHistoryEntity::class,
         QuranLastReadEntity::class,
         QuranGoalEntity::class,
-        AfterPrayerAmalLogEntity::class
+        AfterPrayerAmalLogEntity::class,
+        DhikrEntity::class,
+        TasbihSessionEntity::class,
+        MorningEveningAdhkarLogEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class DinlipiDatabase : RoomDatabase() {
@@ -222,6 +225,77 @@ abstract class DinlipiDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Migration from version 5 to 6 (Sprint 2.4).
+         * Safe migration adding dhikrs, tasbih_sessions, and morning_evening_adhkar_logs tables.
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `dhikrs` (
+                        `id` TEXT NOT NULL,
+                        `nameBn` TEXT NOT NULL,
+                        `arabicText` TEXT NOT NULL,
+                        `pronunciationBn` TEXT NOT NULL,
+                        `meaningBn` TEXT NOT NULL,
+                        `targetCount` INTEGER NOT NULL,
+                        `currentCount` INTEGER NOT NULL,
+                        `isCustom` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `tasbih_sessions` (
+                        `id` TEXT NOT NULL,
+                        `dhikrId` TEXT NOT NULL,
+                        `dhikrNameBn` TEXT NOT NULL,
+                        `date` TEXT NOT NULL,
+                        `count` INTEGER NOT NULL,
+                        `target` INTEGER NOT NULL,
+                        `timestamp` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_tasbih_sessions_dhikrId` 
+                    ON `tasbih_sessions` (`dhikrId`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_tasbih_sessions_date` 
+                    ON `tasbih_sessions` (`date`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `morning_evening_adhkar_logs` (
+                        `id` TEXT NOT NULL,
+                        `date` TEXT NOT NULL,
+                        `period` TEXT NOT NULL,
+                        `adhkarId` TEXT NOT NULL,
+                        `completed` INTEGER NOT NULL,
+                        `completedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS `index_morning_evening_adhkar_logs_date_period_adhkarId` 
+                    ON `morning_evening_adhkar_logs` (`date`, `period`, `adhkarId`)
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): DinlipiDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -229,7 +303,7 @@ abstract class DinlipiDatabase : RoomDatabase() {
                     DinlipiDatabase::class.java,
                     "dinlipi_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     // Note: Destructive migration is strictly forbidden to preserve user data
                     .build()
                     .also { INSTANCE = it }

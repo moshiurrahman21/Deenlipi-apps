@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
@@ -75,6 +76,7 @@ import com.example.data.QuranGoalEntity
 import com.example.services.Ayah
 import com.example.services.QuranService
 import com.example.services.SurahDetail
+import com.example.services.SurahMeta
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DeepEmerald
 import com.example.ui.theme.LightGreen
@@ -82,6 +84,7 @@ import com.example.ui.theme.LightGreenBorder
 import com.example.ui.theme.MutedText
 import com.example.ui.theme.OffWhite
 import com.example.ui.theme.PrimaryGreen
+import com.example.ui.theme.QuranArabicFontFamily
 import com.example.ui.theme.SoftGold
 import kotlinx.coroutines.launch
 
@@ -114,6 +117,7 @@ fun QuranReaderScreen(
 
     // Settings dialog state
     var showSettingsDialog by remember { mutableStateOf(false) }
+    var showGoToDialog by remember { mutableStateOf(false) }
     var tempArabicSize by remember(goal.arabicFontSize) { mutableStateOf(goal.arabicFontSize) }
     var tempBengaliSize by remember(goal.bengaliFontSize) { mutableStateOf(goal.bengaliFontSize) }
     var tempShowTranslation by remember(goal.showTranslation) { mutableStateOf(goal.showTranslation) }
@@ -304,6 +308,18 @@ fun QuranReaderScreen(
                         )
                     }
 
+                    // Direct Go To Surah/Ayah navigation button
+                    IconButton(
+                        onClick = { showGoToDialog = true },
+                        modifier = Modifier.testTag("quran_go_to_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MenuBook,
+                            contentDescription = "সরাসরি সূরা ও আয়াত নির্বাচন",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
                     // Font settings button
                     IconButton(
                         onClick = { showSettingsDialog = true },
@@ -440,7 +456,9 @@ fun QuranReaderScreen(
                     )
                     Text(
                         text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
+                        fontFamily = QuranArabicFontFamily,
                         fontSize = tempArabicSize.sp,
+                        lineHeight = (tempArabicSize * 2.0f).sp,
                         color = MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
@@ -498,6 +516,29 @@ fun QuranReaderScreen(
             dismissButton = {
                 TextButton(onClick = { showSettingsDialog = false }) {
                     Text("বাতিল")
+                }
+            }
+        )
+    }
+
+    // --- Direct Go To Surah and Ayah Dialog ---
+    if (showGoToDialog) {
+        val allSurahs = remember { QuranService.getSurahsMeta(context) }
+        GoToSurahAyahDialog(
+            allSurahs = allSurahs,
+            initialSurahNumber = surahNumber,
+            initialAyahNumber = initialAyahNumber,
+            onDismiss = { showGoToDialog = false },
+            onNavigate = { targetSurah, targetAyah ->
+                showGoToDialog = false
+                if (targetSurah == surahNumber) {
+                    val targetIdx = (targetAyah - 1).coerceAtLeast(0)
+                    scope.launch {
+                        listState.animateScrollToItem(targetIdx + 1)
+                    }
+                } else {
+                    stopAudio()
+                    onNavigateSurah(targetSurah, targetAyah)
                 }
             }
         )
@@ -571,6 +612,7 @@ private fun SurahHeaderCard(surah: SurahDetail) {
         ) {
             Text(
                 text = surah.nameAr,
+                fontFamily = QuranArabicFontFamily,
                 style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
@@ -597,7 +639,9 @@ private fun SurahHeaderCard(surah: SurahDetail) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
-                    style = MaterialTheme.typography.titleLarge,
+                    fontFamily = QuranArabicFontFamily,
+                    fontSize = 24.sp,
+                    lineHeight = 48.sp,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
@@ -724,11 +768,12 @@ private fun AyahCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Arabic Uthmani text with diacritics (RTL, bold)
+            // Arabic Uthmani text with diacritics (RTL, authentic Hafizi font)
             Text(
                 text = ayah.textAr,
+                fontFamily = QuranArabicFontFamily,
                 fontSize = arabicFontSize.sp,
-                lineHeight = (arabicFontSize * 1.8f).sp,
+                lineHeight = (arabicFontSize * 2.0f).sp,
                 fontWeight = FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Right,
@@ -934,4 +979,169 @@ private fun SurahFooterNavigation(
             }
         }
     }
+}
+
+@Composable
+private fun GoToSurahAyahDialog(
+    allSurahs: List<SurahMeta>,
+    initialSurahNumber: Int,
+    initialAyahNumber: Int,
+    onDismiss: () -> Unit,
+    onNavigate: (surahNumber: Int, ayahNumber: Int) -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedSurah by remember {
+        mutableStateOf(allSurahs.firstOrNull { it.number == initialSurahNumber } ?: allSurahs.first())
+    }
+    var ayahInputText by remember { mutableStateOf(initialAyahNumber.toString()) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val filteredSurahs = remember(searchQuery, allSurahs) {
+        if (searchQuery.isBlank()) allSurahs
+        else {
+            val q = searchQuery.trim().lowercase()
+            allSurahs.filter {
+                it.number.toString().contains(q) ||
+                BengaliFormat.number(it.number).contains(q) ||
+                it.nameBn.lowercase().contains(q) ||
+                it.nameEn.lowercase().contains(q) ||
+                it.transliterationBn.lowercase().contains(q) ||
+                it.nameAr.contains(q)
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "সূরা ও আয়াত নির্বাচন",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            ) {
+                Text(
+                    text = "সূরা খুঁজুন (নাম বা নম্বর দিয়ে):",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("যেমন: বাকারা, ২, বা ইয়াসীন") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Scrollable Surah list preview (compact height)
+                Text(
+                    text = "নির্বাচিত: ${selectedSurah.number}. ${selectedSurah.nameBn} (${selectedSurah.nameAr})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(130.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                        .padding(4.dp)
+                ) {
+                    LazyColumn {
+                        items(filteredSurahs.size) { idx ->
+                            val s = filteredSurahs[idx]
+                            val isSelected = s.number == selectedSurah.number
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedSurah = s
+                                        ayahInputText = "1"
+                                        errorMessage = null
+                                    }
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                                        RoundedCornerShape(6.dp)
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${BengaliFormat.number(s.number)}. ${s.nameBn}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = s.nameAr,
+                                    fontFamily = QuranArabicFontFamily,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = "আয়াত নম্বর (১ থেকে ${BengaliFormat.number(selectedSurah.totalAyahs)}):",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                OutlinedTextField(
+                    value = ayahInputText,
+                    onValueChange = {
+                        ayahInputText = it
+                        errorMessage = null
+                    },
+                    placeholder = { Text("১") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (errorMessage != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = errorMessage!!,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val ayahNum = ayahInputText.trim().toIntOrNull()
+                    if (ayahNum == null || ayahNum < 1 || ayahNum > selectedSurah.totalAyahs) {
+                        errorMessage = "দয়া করে ১ থেকে ${selectedSurah.totalAyahs}-এর মধ্যে সঠিক আয়াত নম্বর দিন।"
+                    } else {
+                        onNavigate(selectedSurah.number, ayahNum)
+                    }
+                }
+            ) {
+                Text("যাও", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("বাতিল")
+            }
+        }
+    )
 }

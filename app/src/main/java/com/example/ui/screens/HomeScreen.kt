@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,30 +18,34 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NotificationsNone
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,39 +56,58 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.config.AppConfig
 import com.example.config.BengaliFormat
-import com.example.data.PrayerRecordEntity
+import com.example.data.QuranLastReadEntity
 import com.example.data.TaskEntity
+import com.example.services.AmalAvailabilityService
+import com.example.services.BalanceScaleStatus
 import com.example.services.DailyPrayerSchedule
+import com.example.services.IslamicInspirationShareService
 import com.example.services.PrayerTimesService
 import com.example.state.DinlipiUiState
-import com.example.ui.components.BalanceScaleCard
-import com.example.ui.components.JourneyHeartCard
+import com.example.ui.dialogs.ShareCardDialog
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.DarkText
 import com.example.ui.theme.DeepEmerald
-import com.example.ui.theme.LightGreen
-import com.example.ui.theme.LightGreenBorder
 import com.example.ui.theme.MutedText
 import com.example.ui.theme.OffWhite
 import com.example.ui.theme.PrimaryGreen
+import com.example.ui.theme.QuranArabicFontFamily
 import com.example.ui.theme.SoftGold
 import com.example.ui.theme.SupportAmber
 import com.example.ui.theme.SupportAmberLight
-
-import androidx.compose.material.icons.filled.WbSunny
 import java.util.Calendar
+import kotlin.math.cos
+import kotlin.math.sin
 
+/**
+ * Sprint 2.4 Minimalist Home Dashboard:
+ * 1. Greeting and Date Header
+ * 2. Next Prayer Info Card
+ * 3. Compact Daily Progress
+ * 4. Quran Continue Reading Card
+ * 5. Daily Amal Shortcuts (Morning/Evening Adhkar & Digital Tasbih)
+ * 6. Compact Symbolic Balance Scale (Height ~135dp, purely personal reflection)
+ * 7. Daily Islamic Inspiration Card (with Share Card generator)
+ */
 @Composable
 fun HomeScreen(
     state: DinlipiUiState,
+    quranLastRead: QuranLastReadEntity? = null,
     onBellClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onDismissBannerToday: () -> Unit,
@@ -91,27 +118,38 @@ fun HomeScreen(
     onSelectDistrict: (String) -> Unit,
     onToggleTaskDone: (TaskEntity) -> Unit,
     onGoToTasks: () -> Unit,
-    onGoToPrayerTracker: () -> Unit = {}
+    onGoToPrayerTracker: () -> Unit = {},
+    onGoToQuran: () -> Unit = {},
+    onGoToMorningEveningAdhkar: (String) -> Unit = {},
+    onGoToTasbih: () -> Unit = {}
 ) {
     var showDistrictPicker by remember { mutableStateOf(false) }
+    var showInspirationShareDialog by remember { mutableStateOf(false) }
+
+    val cal = remember { Calendar.getInstance(BengaliFormat.dhakaTimeZone) }
+    val dayOfYear = cal.get(Calendar.DAY_OF_YEAR)
+    val dailyQuote = remember(dayOfYear) { IslamicInspirationShareService.getDailyQuote(dayOfYear) }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // --- 1. Greeting and Date Header ---
         item {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             HomeHeaderBar(
                 userName = state.settings.userName,
                 todayReadableBn = state.todayReadableBn,
+                districtNameBn = state.prayerSchedule.district.nameBn,
+                onDistrictClick = { showDistrictPicker = true },
                 onBellClick = onBellClick,
                 onSettingsClick = onSettingsClick
             )
         }
 
-        // Section A: Reminder Banner (only if something is pending & not dismissed today)
+        // Optional Reminder Banner (if top pending exists and not dismissed today)
         val pendingItem = state.topPendingItem
         val bannerDismissedToday = state.settings.dismissedBannerDate == state.todayDate
         if (pendingItem != null && !bannerDismissedToday) {
@@ -120,7 +158,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("home_reminder_banner"),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = SupportAmberLight),
                     border = BorderStroke(1.dp, SupportAmber.copy(alpha = 0.4f))
                 ) {
@@ -135,35 +173,34 @@ fun HomeScreen(
                         ) {
                             Surface(
                                 color = SupportAmber,
-                                shape = RoundedCornerShape(8.dp)
+                                shape = RoundedCornerShape(6.dp)
                             ) {
                                 Text(
                                     text = pendingItem.subtitleBn,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = OffWhite,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
                             Spacer(modifier = Modifier.weight(1f))
                             IconButton(
                                 onClick = onDismissBannerToday,
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(28.dp)
                                     .testTag("dismiss_banner_button")
                             ) {
                                 Icon(
                                     Icons.Default.Close,
                                     contentDescription = "আজকের জন্য বন্ধ করুন",
                                     tint = MutedText,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
-
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = pendingItem.titleBn,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall,
                             color = DarkText,
                             fontWeight = FontWeight.Bold
                         )
@@ -173,7 +210,7 @@ fun HomeScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MutedText
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         TextButton(
                             onClick = { onNavigateToPendingItem(pendingItem.targetTabIndex) },
                             modifier = Modifier.align(Alignment.End)
@@ -185,53 +222,59 @@ fun HomeScreen(
             }
         }
 
-        // Section B: "আমার আমলের প্রতিফলন" — Visual Balance Scale
+        // --- 2. Next Prayer Info Card ---
         item {
-            BalanceScaleCard(
+            NextPrayerHomeCard(
+                schedule = state.prayerSchedule,
+                onDistrictClick = { showDistrictPicker = true },
+                onGoToPrayerTracker = onGoToPrayerTracker
+            )
+        }
+
+        // --- 3. Compact Daily Progress ---
+        item {
+            DailyProgressSummaryCard(
+                state = state,
+                onGoToTasks = onGoToTasks
+            )
+        }
+
+        // --- 4. Quran Continue Reading Card ---
+        item {
+            QuranContinueReadingCard(
+                lastRead = quranLastRead,
+                onGoToQuran = onGoToQuran
+            )
+        }
+
+        // --- 5. 1-2 Daily Amal Shortcuts ---
+        item {
+            DailyAmalShortcutsCard(
+                currentTime24 = state.currentTime24,
+                onGoToMorningEveningAdhkar = onGoToMorningEveningAdhkar,
+                onGoToTasbih = onGoToTasbih
+            )
+        }
+
+        // --- 6. Compact Symbolic Balance Scale ---
+        item {
+            CompactBalanceScaleCard(
                 status = state.balanceScale,
                 onSaveDeed = onSaveDeed,
                 onDeleteDeed = onDeleteDeed
             )
         }
 
-        // Section C: "অগ্রযাত্রার আলো" — Journey Heart (30-day journey)
+        // --- 7. Daily Islamic Inspiration Card ---
         item {
-            JourneyHeartCard(
-                heartStatus = state.journeyHeart,
-                onOpenShareCard = onOpenShareCard
-            )
-        }
-
-        // Section C2: সকাল ও সন্ধ্যার বরকতময় আমল কর্নার (Morning & Evening Amal Entry Point)
-        item {
-            MorningEveningAmalHubCard(
-                state = state,
-                onGoToAmal = { onNavigateToPendingItem(2) }
-            )
-        }
-
-        // Section D: নামাজের সময় (Prayer Times Card)
-        item {
-            PrayerTimesHomeCard(
-                schedule = state.prayerSchedule,
-                prayerRecords = state.prayerRecords,
-                todayDate = state.todayDate,
-                onOpenDistrictPicker = { showDistrictPicker = true },
-                onGoToPrayerTracker = onGoToPrayerTracker
-            )
-        }
-
-        // Section E: আজকের সারসংক্ষেপ (Compact Today's Summary)
-        item {
-            TodaySummaryCard(
-                state = state,
-                onToggleTaskDone = onToggleTaskDone,
-                onGoToTasks = onGoToTasks
+            DailyInspirationCard(
+                quote = dailyQuote,
+                onShareClick = { showInspirationShareDialog = true }
             )
         }
 
         item {
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 
@@ -245,26 +288,37 @@ fun HomeScreen(
             onDismiss = { showDistrictPicker = false }
         )
     }
+
+    if (showInspirationShareDialog) {
+        ShareCardDialog(
+            initialQuote = dailyQuote,
+            onDismiss = { showInspirationShareDialog = false }
+        )
+    }
 }
 
+// ----------------------------------------------------------------------------
+// 1. Header Bar
+// ----------------------------------------------------------------------------
 @Composable
 private fun HomeHeaderBar(
     userName: String,
     todayReadableBn: String,
+    districtNameBn: String,
+    onDistrictClick: () -> Unit,
     onBellClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Brand Emblem
         Surface(
             color = DeepEmerald,
             shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.size(46.dp)
+            modifier = Modifier.size(44.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
@@ -276,7 +330,7 @@ private fun HomeHeaderBar(
             }
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(10.dp))
 
         Column(modifier = Modifier.weight(1f)) {
             val greeting = if (userName.isNotBlank()) {
@@ -290,22 +344,49 @@ private fun HomeHeaderBar(
                 color = DeepEmerald,
                 fontWeight = FontWeight.Bold
             )
-            Text(
-                text = "${AppConfig.APP_NAME_BN} · $todayReadableBn",
-                style = MaterialTheme.typography.bodySmall,
-                color = MutedText
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = todayReadableBn,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MutedText
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Surface(
+                    color = PrimaryGreen.copy(alpha = 0.1f),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.clickable { onDistrictClick() }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = null,
+                            tint = PrimaryGreen,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(
+                            text = districtNameBn,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PrimaryGreen,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
         }
 
         IconButton(
             onClick = onBellClick,
             modifier = Modifier
-                .size(48.dp)
+                .size(44.dp)
                 .testTag("header_bell_button")
         ) {
             Icon(
                 imageVector = Icons.Default.NotificationsNone,
-                contentDescription = "রিমাইন্ডার পরীক্ষা ও কেন্দ্র",
+                contentDescription = "নোটিফিকেশন",
                 tint = DeepEmerald
             )
         }
@@ -313,41 +394,41 @@ private fun HomeHeaderBar(
         IconButton(
             onClick = onSettingsClick,
             modifier = Modifier
-                .size(48.dp)
+                .size(44.dp)
                 .testTag("header_settings_button")
         ) {
             Icon(
                 imageVector = Icons.Default.Settings,
-                contentDescription = "সেটিংস ও প্রোফাইল",
+                contentDescription = "সেটিংস",
                 tint = DeepEmerald
             )
         }
     }
 }
 
+// ----------------------------------------------------------------------------
+// 2. Next Prayer Information Card
+// ----------------------------------------------------------------------------
 @Composable
-private fun MorningEveningAmalHubCard(
-    state: DinlipiUiState,
-    onGoToAmal: () -> Unit
+private fun NextPrayerHomeCard(
+    schedule: DailyPrayerSchedule,
+    onDistrictClick: () -> Unit,
+    onGoToPrayerTracker: () -> Unit
 ) {
-    val cal = remember { Calendar.getInstance(BengaliFormat.dhakaTimeZone) }
-    val hour = cal.get(Calendar.HOUR_OF_DAY)
-    val isMorning = hour in 4..13 // 04:00 to 13:59 (Morning to early afternoon)
-
-    val todayDate = state.todayDate
-    val fajrDone = state.prayerRecords.any { it.date == todayDate && it.prayerKey == "fajr" && it.status == "COMPLETED" }
-    val maghribDone = state.prayerRecords.any { it.date == todayDate && it.prayerKey == "maghrib" && it.status == "COMPLETED" }
-    val morningAmalsDone = state.afterPrayerAmalLogs.count { it.date == todayDate && it.prayerKey == "fajr" && it.completed }
-    val eveningAmalsDone = state.afterPrayerAmalLogs.count { it.date == todayDate && (it.prayerKey == "maghrib" || it.prayerKey == "isha") && it.completed }
-
     Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = BorderStroke(1.dp, if (isMorning) PrimaryGreen.copy(alpha = 0.4f) else SoftGold.copy(alpha = 0.5f)),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_next_prayer_card"),
+        colors = CardDefaults.cardColors(containerColor = DeepEmerald),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.5f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -355,110 +436,277 @@ private fun MorningEveningAmalHubCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = if (isMorning) Icons.Filled.WbSunny else Icons.Filled.AccessTime,
+                        imageVector = Icons.Default.Schedule,
                         contentDescription = null,
-                        tint = if (isMorning) SoftGold else PrimaryGreen,
-                        modifier = Modifier.size(20.dp)
+                        tint = SoftGold,
+                        modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isMorning) "সকালের সূচনা ও বরকতময় আমল" else "সন্ধ্যার মূল্যায়ন ও মাসনূন আমল",
+                        text = "পরবর্তী নামাজ",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = SoftGold
+                    )
+                }
+
+                Surface(
+                    color = Color.White.copy(alpha = 0.15f),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.clickable { onDistrictClick() }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = null,
+                            tint = SoftGold,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = schedule.district.nameBn,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val hours = schedule.countdownSeconds / 3600
+            val minutes = (schedule.countdownSeconds % 3600) / 60
+            val countdownText = if (hours > 0) {
+                "${BengaliFormat.number(hours.toInt())} ঘণ্টা ${BengaliFormat.number(minutes.toInt())} মিনিট"
+            } else {
+                "${BengaliFormat.number(minutes.toInt())} মিনিট"
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = schedule.nextPrayerNameBn,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "ওয়াক্ত শুরু: ${schedule.nextPrayerTimeBn12}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SoftGold
+                    )
+                }
+
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "বাকি আছে",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.7f)
+                    )
+                    Text(
+                        text = countdownText,
                         style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = SoftGold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onGoToPrayerTracker() },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "নামাজ ট্র্যাকার ও বিস্তারিত সময়সূচী",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SoftGold
+                )
+                Text(
+                    text = "বিস্তারিত →",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 3. Compact Daily Progress
+// ----------------------------------------------------------------------------
+@Composable
+private fun DailyProgressSummaryCard(
+    state: DinlipiUiState,
+    onGoToTasks: () -> Unit
+) {
+    val completedHabits = state.habitLogs.count { it.date == state.todayDate }
+    val totalHabits = state.habits.size.coerceAtLeast(1)
+    val progress = (completedHabits.toFloat() / totalHabits).coerceIn(0f, 1f)
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_daily_progress_card"),
+        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.2f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "দৈনিক অগ্রগতি",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = DeepEmerald
+                )
+                Text(
+                    text = "${BengaliFormat.number(completedHabits)} / ${BengaliFormat.number(totalHabits)} সম্পন্ন",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = PrimaryGreen
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp),
+                color = PrimaryGreen,
+                trackColor = PrimaryGreen.copy(alpha = 0.15f),
+                strokeCap = StrokeCap.Round
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "ছোট ভালো অভ্যাসে অটল থাকুন।",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedText
+                )
+                Text(
+                    text = "রুটিন দেখুন →",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PrimaryGreen,
+                    modifier = Modifier.clickable { onGoToTasks() }
+                )
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 4. Quran Continue Reading Card
+// ----------------------------------------------------------------------------
+@Composable
+private fun QuranContinueReadingCard(
+    lastRead: QuranLastReadEntity?,
+    onGoToQuran: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_quran_continue_card"),
+        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.4f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = DeepEmerald,
+                shape = CircleShape,
+                modifier = Modifier.size(46.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.MenuBook,
+                        contentDescription = null,
+                        tint = SoftGold,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "পবিত্র কুরআনুল কারীম",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedText
+                )
+                if (lastRead != null) {
+                    Text(
+                        text = "সূরা ${lastRead.surahNameBn} (${lastRead.surahNameAr})",
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = DeepEmerald
                     )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (isMorning) LightGreen else SupportAmberLight
-                ) {
                     Text(
-                        text = if (isMorning) "সকাল পর্ব" else "সন্ধ্যা পর্ব",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "আয়াত ${BengaliFormat.number(lastRead.ayahNumber)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SoftGold
+                    )
+                } else {
+                    Text(
+                        text = "কুরআন তিলাওয়াত শুরু করুন",
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (isMorning) PrimaryGreen else SupportAmber,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        color = DeepEmerald
+                    )
+                    Text(
+                        text = "আজকের নির্ধারিত তিলাওয়াত",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedText
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = if (isMorning)
-                    "ফজর নামাজ, সকালের মাসনূন জিকির ও কুরআন পাঠ দিয়ে দিনের বরকতময় সূচনা করুন।"
-                else
-                    "মাগরিব ও এশার নামাজ, সন্ধ্যার মাসনূন জিকির এবং সারাদিনের আমল আত্মসমালোচনা করুন।",
-                style = MaterialTheme.typography.bodySmall,
-                color = MutedText
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Badges row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Badge 1: Prayer status
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = OffWhite,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Text(
-                            text = if (isMorning) "ফজর নামাজ" else "মাগরিব নামাজ",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MutedText
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        val done = if (isMorning) fajrDone else maghribDone
-                        Text(
-                            text = if (done) "আদায় সম্পন্ন ✓" else "বাকি আছে",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (done) PrimaryGreen else SupportAmber
-                        )
-                    }
-                }
-
-                // Badge 2: Adhkar status
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = OffWhite,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Text(
-                            text = if (isMorning) "সকালের জিকির" else "সন্ধ্যার জিকির",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MutedText
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        val count = if (isMorning) morningAmalsDone else eveningAmalsDone
-                        Text(
-                            text = if (count > 0) "${BengaliFormat.number(count)} টি সম্পন্ন ✓" else "শুরু করুন",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (count > 0) PrimaryGreen else DeepEmerald
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            OutlinedButton(
-                onClick = onGoToAmal,
-                border = BorderStroke(1.dp, PrimaryGreen),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryGreen),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
+            Button(
+                onClick = onGoToQuran,
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                shape = RoundedCornerShape(10.dp)
             ) {
                 Text(
-                    text = if (isMorning) "সকালের আমল কর্নার খুলুন →" else "সন্ধ্যার আমল ও পর্যালোচনা খুলুন →",
+                    text = if (lastRead != null) "পড়া চালান" else "শুরু করুন",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -467,10 +715,574 @@ private fun MorningEveningAmalHubCard(
     }
 }
 
+// ----------------------------------------------------------------------------
+// 5. Daily Amal Shortcuts Card
+// ----------------------------------------------------------------------------
+@Composable
+private fun DailyAmalShortcutsCard(
+    currentTime24: String,
+    onGoToMorningEveningAdhkar: (String) -> Unit,
+    onGoToTasbih: () -> Unit
+) {
+    val currentHour = try {
+        currentTime24.split(":")[0].toInt()
+    } catch (_: Exception) { 8 }
+
+    val isMorningWindow = currentHour in 4..13
+    val period = if (isMorningWindow) "MORNING" else "EVENING"
+    val adhkarLabel = if (isMorningWindow) "সকালের জিকির" else "সন্ধ্যার জিকির"
+    val adhkarTimeHint = if (isMorningWindow) "ফজর থেকে জাওয়াল" else "আসর থেকে রাত"
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_amal_shortcuts_card"),
+        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.2f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
+            Text(
+                text = "দৈনিক আমল শর্টকাট",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = DeepEmerald
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Adhkar shortcut
+                Surface(
+                    color = OffWhite,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.25f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onGoToMorningEveningAdhkar(period) }
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = adhkarLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = DeepEmerald
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = adhkarTimeHint,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SoftGold
+                        )
+                    }
+                }
+
+                // Digital Tasbih shortcut
+                Surface(
+                    color = OffWhite,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.25f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onGoToTasbih() }
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "ডিজিটাল তাসবীহ",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = DeepEmerald
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "আল্লাহর স্মরণ ও গণনা",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PrimaryGreen
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 6. Compact Symbolic Balance Scale (~135dp canvas, purely personal reflection)
+// ----------------------------------------------------------------------------
+@Composable
+private fun CompactBalanceScaleCard(
+    status: BalanceScaleStatus,
+    onSaveDeed: (id: String?, type: String, title: String) -> Unit,
+    onDeleteDeed: (id: String) -> Unit
+) {
+    var showAddDialogType by remember { mutableStateOf<String?>(null) } // "good" or "correction"
+
+    val animatedTilt by animateFloatAsState(
+        targetValue = status.tiltDegrees,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "compact_scale_tilt"
+    )
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("compact_balance_scale_card"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.35f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "আমলের প্রতিফলন (আত্মপর্যালোচনা)",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = DeepEmerald
+                )
+                Text(
+                    text = status.motivationalLineBn,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PrimaryGreen
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Compact Canvas (height 130dp)
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 280.dp)
+                    .fillMaxWidth()
+                    .height(130.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val cx = size.width / 2f
+                    val baseBottomY = size.height - 10f
+                    val pivotY = 28f
+                    val beamHalfWidth = (size.width * 0.34f).coerceAtMost(95f)
+
+                    val goldMain = Color(0xFFD7BE82)
+                    val goldDark = Color(0xFFA88943)
+
+                    // Base
+                    drawRoundRect(
+                        color = goldDark,
+                        topLeft = Offset(cx - 36f, baseBottomY - 8f),
+                        size = Size(72f, 8f),
+                        cornerRadius = CornerRadius(4f, 4f)
+                    )
+                    drawRoundRect(
+                        color = goldMain,
+                        topLeft = Offset(cx - 24f, baseBottomY - 14f),
+                        size = Size(48f, 6f),
+                        cornerRadius = CornerRadius(3f, 3f)
+                    )
+
+                    // Pillar
+                    drawLine(
+                        color = goldDark,
+                        start = Offset(cx, baseBottomY - 14f),
+                        end = Offset(cx, pivotY - 6f),
+                        strokeWidth = 5f,
+                        cap = StrokeCap.Round
+                    )
+
+                    // Pivot
+                    drawCircle(color = goldMain, radius = 7f, center = Offset(cx, pivotY))
+
+                    // Beam tilted
+                    val tiltRad = Math.toRadians(animatedTilt.toDouble()).toFloat()
+                    val dx = beamHalfWidth * cos(tiltRad)
+                    val dy = beamHalfWidth * sin(tiltRad)
+
+                    val leftEndX = cx - dx
+                    val leftEndY = pivotY - dy
+                    val rightEndX = cx + dx
+                    val rightEndY = pivotY + dy
+
+                    drawLine(
+                        color = goldMain,
+                        start = Offset(leftEndX, leftEndY),
+                        end = Offset(rightEndX, rightEndY),
+                        strokeWidth = 4f,
+                        cap = StrokeCap.Round
+                    )
+
+                    // Strings & Pans
+                    val panDrop = 34f
+                    val panWidth = 44f
+                    val panHeight = 12f
+
+                    // Left Pan (Good)
+                    drawLine(
+                        color = goldDark,
+                        start = Offset(leftEndX, leftEndY),
+                        end = Offset(leftEndX - 14f, leftEndY + panDrop),
+                        strokeWidth = 1.5f
+                    )
+                    drawLine(
+                        color = goldDark,
+                        start = Offset(leftEndX, leftEndY),
+                        end = Offset(leftEndX + 14f, leftEndY + panDrop),
+                        strokeWidth = 1.5f
+                    )
+                    val leftPanPath = Path().apply {
+                        moveTo(leftEndX - panWidth / 2f, leftEndY + panDrop)
+                        quadraticTo(leftEndX, leftEndY + panDrop + panHeight, leftEndX + panWidth / 2f, leftEndY + panDrop)
+                        close()
+                    }
+                    drawPath(leftPanPath, Color(0xFF1B6B4A))
+                    drawPath(leftPanPath, goldMain, style = Stroke(width = 1.5f))
+
+                    // Right Pan (Correction)
+                    drawLine(
+                        color = goldDark,
+                        start = Offset(rightEndX, rightEndY),
+                        end = Offset(rightEndX - 14f, rightEndY + panDrop),
+                        strokeWidth = 1.5f
+                    )
+                    drawLine(
+                        color = goldDark,
+                        start = Offset(rightEndX, rightEndY),
+                        end = Offset(rightEndX + 14f, rightEndY + panDrop),
+                        strokeWidth = 1.5f
+                    )
+                    val rightPanPath = Path().apply {
+                        moveTo(rightEndX - panWidth / 2f, rightEndY + panDrop)
+                        quadraticTo(rightEndX, rightEndY + panDrop + panHeight, rightEndX + panWidth / 2f, rightEndY + panDrop)
+                        close()
+                    }
+                    drawPath(rightPanPath, Color(0xFF944545))
+                    drawPath(rightPanPath, goldMain, style = Stroke(width = 1.5f))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Good / Correction Deed Quick Add Buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = PrimaryGreen.copy(alpha = 0.1f),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.clickable { showAddDialogType = "good" }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = PrimaryGreen, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "ভালো কাজ (${BengaliFormat.number(status.goodCount)})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PrimaryGreen,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Surface(
+                    color = DangerRed.copy(alpha = 0.1f),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.clickable { showAddDialogType = "correction" }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = DangerRed, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "সংশোধন (${BengaliFormat.number(status.correctionCount)})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DangerRed,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Humility Disclaimer (Strictly personal reflection metaphor)
+            Text(
+                text = "এটি শুধুমাত্র আপনার আত্মউন্নয়ন ও ভালো কাজের ধারাবাহিকতার ব্যক্তিগত প্রতিফলন। কোনো আধ্যাত্মিক হিসাব বা মিজানের মাপকাঠি নয়।",
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedText,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+
+    // Add Deed Dialog
+    if (showAddDialogType != null) {
+        val type = showAddDialogType!!
+        val isGood = type == "good"
+        var titleText by remember { mutableStateOf("") }
+
+        AlertDialog(
+            onDismissRequest = { showAddDialogType = null },
+            title = {
+                Text(
+                    text = if (isGood) "ভালো কাজ যুক্ত করুন" else "যা সংশোধন করতে চাই",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isGood) PrimaryGreen else DangerRed
+                )
+            },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = titleText,
+                        onValueChange = { titleText = it },
+                        label = { Text("বিবরণ") },
+                        placeholder = { Text(if (isGood) "যেমন: কাউকে হাসিমুখে সালাম দিয়েছি" else "যেমন: অহেতুক সময় নষ্ট করেছি") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val clean = titleText.trim()
+                        if (clean.isNotBlank()) {
+                            onSaveDeed(null, type, clean)
+                            showAddDialogType = null
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isGood) PrimaryGreen else DangerRed
+                    )
+                ) {
+                    Text("সংরক্ষণ করুন")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddDialogType = null }) {
+                    Text("বাতিল")
+                }
+            }
+        )
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 7. Daily Islamic Inspiration Card
+// ----------------------------------------------------------------------------
+@Composable
+private fun DailyInspirationCard(
+    quote: com.example.services.InspirationQuote,
+    onShareClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_daily_inspiration_card"),
+        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.5f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.FormatQuote,
+                        contentDescription = null,
+                        tint = SoftGold,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "আজকের অনুপ্রেরণা (${quote.category.labelBn})",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = DeepEmerald
+                    )
+                }
+
+                Surface(
+                    color = SoftGold.copy(alpha = 0.15f),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.clickable { onShareClick() }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = null,
+                            tint = DeepEmerald,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "শেয়ার",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = DeepEmerald
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (!quote.arabicText.isNullOrBlank()) {
+                Text(
+                    text = quote.arabicText,
+                    fontFamily = QuranArabicFontFamily,
+                    fontSize = 20.sp,
+                    lineHeight = 38.sp,
+                    color = DeepEmerald,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+
+            Text(
+                text = "“${quote.bengaliText}”",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = DarkText,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "— ${quote.sourceBn}",
+                style = MaterialTheme.typography.labelSmall,
+                color = SoftGold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// District Selector Dialog Helper
+// ----------------------------------------------------------------------------
+@Composable
+fun DistrictSelectorDialog(
+    currentDistrictId: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    val districts = remember { PrayerTimesService.districts }
+    val filtered = remember(searchQuery) {
+        if (searchQuery.isBlank()) districts
+        else {
+            val q = searchQuery.trim().lowercase()
+            districts.filter { it.nameBn.contains(q) || it.divisionBn.contains(q) }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "জেলা নির্বাচন করুন",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = DeepEmerald
+            )
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("খুঁজুন (যেমন: ঢাকা, সিলেট)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                LazyColumn(modifier = Modifier.height(240.dp)) {
+                    items(filtered.size) { idx ->
+                        val d = filtered[idx]
+                        val isSelected = d.id == currentDistrictId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(d.id) }
+                                .background(
+                                    if (isSelected) PrimaryGreen.copy(alpha = 0.15f) else Color.Transparent,
+                                    RoundedCornerShape(6.dp)
+                                )
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${d.nameBn} (${d.divisionBn})",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected) PrimaryGreen else DarkText
+                            )
+                            if (isSelected) {
+                                Text("✓", color = PrimaryGreen, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("বন্ধ করুন")
+            }
+        }
+    )
+}
+
+// ----------------------------------------------------------------------------
+// Full Prayer Times Card (Reusable by AmalScreen Islamic Corner)
+// ----------------------------------------------------------------------------
 @Composable
 fun PrayerTimesHomeCard(
     schedule: DailyPrayerSchedule,
-    prayerRecords: List<PrayerRecordEntity> = emptyList(),
+    prayerRecords: List<com.example.data.PrayerRecordEntity> = emptyList(),
     todayDate: String = "",
     onOpenDistrictPicker: () -> Unit,
     onGoToPrayerTracker: () -> Unit = {}
@@ -508,7 +1320,7 @@ fun PrayerTimesHomeCard(
                 }
 
                 Surface(
-                    color = LightGreen,
+                    color = PrimaryGreen.copy(alpha = 0.15f),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .clickable { onOpenDistrictPicker() }
@@ -534,497 +1346,42 @@ fun PrayerTimesHomeCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Next Prayer + Live Countdown Banner
-            Surface(
-                color = DeepEmerald,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            // Prayers list
+            schedule.prayers.forEach { prayer ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = "পরবর্তী ওয়াক্ত: ${schedule.nextPrayerNameBn}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = SoftGold,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "সময়: ${schedule.nextPrayerTimeBn12}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OffWhite.copy(alpha = 0.85f)
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "বাকি সময়",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = OffWhite.copy(alpha = 0.75f)
-                        )
-                        Text(
-                            text = BengaliFormat.formatCountdownBn(schedule.countdownSeconds),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = SoftGold,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Sunrise row
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "পাঁচ ওয়াক্ত ফরজ নামাজ",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = DarkText
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Filled.WbSunny,
-                        contentDescription = null,
-                        tint = SoftGold,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "সূর্যোদয়: ${schedule.sunriseTimeBn12}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MutedText
+                        text = prayer.nameBn,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (prayer.isNext) FontWeight.Bold else FontWeight.Normal,
+                        color = if (prayer.isNext) PrimaryGreen else DarkText
+                    )
+                    Text(
+                        text = prayer.timeBn12,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (prayer.isNext) FontWeight.Bold else FontWeight.Normal,
+                        color = if (prayer.isNext) PrimaryGreen else DarkText
                     )
                 }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // 5 Daily Prayers List
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                schedule.prayers.forEach { prayer ->
-                    val bgColor = when {
-                        prayer.isNext -> LightGreen
-                        else -> OffWhite
-                    }
-                    val textColor = when {
-                        prayer.isNext -> DeepEmerald
-                        prayer.isPassed -> MutedText.copy(alpha = 0.65f)
-                        else -> DarkText
-                    }
-                    Surface(
-                        color = bgColor,
-                        shape = RoundedCornerShape(12.dp),
-                        border = if (prayer.isNext) BorderStroke(1.5.dp, PrimaryGreen) else null,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            when {
-                                                prayer.isNext -> PrimaryGreen
-                                                prayer.isPassed -> LightGreenBorder
-                                                else -> SoftGold
-                                            }
-                                        )
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = prayer.nameBn,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = textColor,
-                                    fontWeight = if (prayer.isNext) FontWeight.Bold else FontWeight.Medium
-                                )
-                                if (prayer.isNext) {
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Surface(
-                                        color = PrimaryGreen,
-                                        shape = RoundedCornerShape(6.dp)
-                                    ) {
-                                        Text(
-                                            text = "পরবর্তী",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = OffWhite,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                                val existingRecord = prayerRecords.find { it.date == todayDate && it.prayerKey == prayer.key }
-                                if (existingRecord != null) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Surface(
-                                        color = when (existingRecord.status) {
-                                            "COMPLETED" -> PrimaryGreen
-                                            "QADA" -> SupportAmber
-                                            else -> DangerRed
-                                        },
-                                        shape = RoundedCornerShape(6.dp)
-                                    ) {
-                                        Text(
-                                            text = when (existingRecord.status) {
-                                                "COMPLETED" -> if (existingRecord.isJamaat) "জামাতে" else "আদায়"
-                                                "QADA" -> "কাজা"
-                                                else -> "ছুটেছে"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = CardWhite,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            Text(
-                                text = prayer.timeBn12,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = textColor,
-                                fontWeight = if (prayer.isNext) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Button(
-                onClick = onGoToPrayerTracker,
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "নামাজ ট্র্যাকার খুলুন ও ওয়াক্ত রেকর্ড করুন →",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = CardWhite
-                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = LightGreenBorder)
+            HorizontalDivider(color = PrimaryGreen.copy(alpha = 0.15f))
             Spacer(modifier = Modifier.height(8.dp))
 
-            Text(
-                text = AppConfig.PRAYER_DISCLAIMER,
-                style = MaterialTheme.typography.labelSmall,
-                color = MutedText
-            )
-        }
-    }
-}
-
-@Composable
-private fun TodaySummaryCard(
-    state: DinlipiUiState,
-    onToggleTaskDone: (TaskEntity) -> Unit,
-    onGoToTasks: () -> Unit
-) {
-    // Top 3 important tasks for today (Must Do first)
-    val topTasks = state.tasks
-        .filter { it.deadline <= state.todayDate || !it.done }
-        .sortedWith(
-            compareBy<TaskEntity> { it.done }
-                .thenBy {
-                    when (it.priority) {
-                        "MUST_DO" -> 0
-                        "SHOULD_DO" -> 1
-                        else -> 2
-                    }
-                }
-                .thenBy { it.deadline }
-        )
-        .take(3)
-
-    val todayRoutineCompleted = state.routineLogs.count { it.date == state.todayDate && it.completed }
-    val totalRoutines = state.routines.size
-    val routineRatio = if (totalRoutines == 0) 0f else (todayRoutineCompleted.toFloat() / totalRoutines.toFloat()).coerceIn(0f, 1f)
-
-    val todayLogsByHabit = state.habitLogs.filter { it.date == state.todayDate }.associateBy { it.habitId }
-    val todayHabitsCompleted = state.habits.count { h ->
-        (todayLogsByHabit[h.id]?.count ?: 0) >= h.dailyTarget
-    }
-    val totalHabits = state.habits.size
-    val amalRatio = if (totalHabits == 0) 0f else (todayHabitsCompleted.toFloat() / totalHabits.toFloat()).coerceIn(0f, 1f)
-
-    val nextRoutine = state.routines
-        .sortedBy { it.startTime }
-        .firstOrNull { it.startTime >= state.currentTime24 }
-        ?: state.routines.minByOrNull { it.startTime }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("today_summary_card"),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            TextButton(
+                onClick = onGoToPrayerTracker,
+                modifier = Modifier.align(Alignment.End)
             ) {
-                Text(
-                    text = "আজকের সারসংক্ষেপ",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = DeepEmerald,
-                    fontWeight = FontWeight.Bold
-                )
-                TextButton(onClick = onGoToTasks) {
-                    Text("সব দেখুন", color = PrimaryGreen)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Routine & Amal Progress Bars
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("রুটিন অগ্রগতি", style = MaterialTheme.typography.labelMedium, color = DarkText)
-                        Text(
-                            "${BengaliFormat.number(todayRoutineCompleted)}/${BengaliFormat.number(totalRoutines)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = PrimaryGreen,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    LinearProgressIndicator(
-                        progress = { routineRatio },
-                        color = PrimaryGreen,
-                        trackColor = LightGreen,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("আমল অগ্রগতি", style = MaterialTheme.typography.labelMedium, color = DarkText)
-                        Text(
-                            "${BengaliFormat.number(todayHabitsCompleted)}/${BengaliFormat.number(totalHabits)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = PrimaryGreen,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    LinearProgressIndicator(
-                        progress = { amalRatio },
-                        color = SoftGold,
-                        trackColor = LightGreen,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Next Scheduled Routine Activity
-            Surface(
-                color = LightGreen,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.AccessTime,
-                        contentDescription = null,
-                        tint = PrimaryGreen,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    if (nextRoutine != null) {
-                        Column {
-                            Text(
-                                text = "পরবর্তী নির্ধারিত রুটিন: ${nextRoutine.title}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = DeepEmerald,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "${BengaliFormat.formatTime24ToBn12(nextRoutine.startTime)} – ${BengaliFormat.formatTime24ToBn12(nextRoutine.endTime)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MutedText
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = "রুটিন যুক্ত করা হয়নি — 'আমার জীবন' ট্যাব থেকে রুটিন তৈরি করুন",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedText
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Text(
-                text = "আজকের প্রধান ৩টি কাজ",
-                style = MaterialTheme.typography.titleSmall,
-                color = DeepEmerald,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-
-            if (topTasks.isEmpty()) {
-                Surface(
-                    color = OffWhite,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "আজকের জন্য কোনো কাজ তালিকাভুক্ত নেই। একটি ছোট কাজ যুক্ত করে শুরু করুন!",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MutedText,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    topTasks.forEach { task ->
-                        Surface(
-                            color = OffWhite,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(
-                                    checked = task.done,
-                                    onCheckedChange = { onToggleTaskDone(task) },
-                                    colors = CheckboxDefaults.colors(checkedColor = PrimaryGreen)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = task.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (task.done) MutedText else DarkText,
-                                        textDecoration = if (task.done) TextDecoration.LineThrough else null
-                                    )
-                                    Text(
-                                        text = priorityNameBn(task.priority),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (task.priority == "MUST_DO") SupportAmber else PrimaryGreen
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                Text("নামাজ ট্র্যাকার খুলুন →", color = PrimaryGreen, fontWeight = FontWeight.Bold)
             }
         }
     }
-}
-
-fun priorityNameBn(priority: String): String = when (priority) {
-    "MUST_DO" -> "অবশ্যই করণীয়"
-    "SHOULD_DO" -> "করা উচিত"
-    else -> "ঐচ্ছিক"
-}
-
-@Composable
-fun DistrictSelectorDialog(
-    currentDistrictId: String,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text("বাংলাদেশের জেলা নির্বাচন করুন", style = MaterialTheme.typography.titleMedium)
-        },
-        text = {
-            LazyColumn(modifier = Modifier.height(360.dp)) {
-                items(PrayerTimesService.districts.size) { idx ->
-                    val d = PrayerTimesService.districts[idx]
-                    val isSelected = d.id == currentDistrictId
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(d.id) }
-                            .padding(vertical = 10.dp, horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                            contentDescription = null,
-                            tint = if (isSelected) PrimaryGreen else MutedText
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = d.nameBn,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = DarkText
-                            )
-                            Text(
-                                text = "${d.divisionBn} বিভাগ",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MutedText
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("বন্ধ করুন")
-            }
-        }
-    )
 }

@@ -4,10 +4,12 @@ import com.example.config.BengaliFormat
 import com.example.data.AfterPrayerAmalLogEntity
 import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
+import com.example.data.DhikrEntity
 import com.example.data.DinlipiDatabase
 import com.example.data.GoalEntity
 import com.example.data.HabitEntity
 import com.example.data.HabitLogEntity
+import com.example.data.MorningEveningAdhkarLogEntity
 import com.example.data.PrayerRecordEntity
 import com.example.data.QuranBookmarkEntity
 import com.example.data.QuranGoalEntity
@@ -15,16 +17,21 @@ import com.example.data.QuranHistoryEntity
 import com.example.data.QuranLastReadEntity
 import com.example.data.RoutineEntity
 import com.example.data.SunnahRecordEntity
+import com.example.data.TasbihSessionEntity
 import com.example.data.TaskEntity
 import com.example.services.AfterPrayerAmalService
+import com.example.services.AmalAvailabilityService
 import com.example.services.Ayah
 import com.example.services.BackupRestoreService
 import com.example.services.DinlipiBackupPayload
+import com.example.services.IslamicInspirationShareService
 import com.example.services.JuzMeta
 import com.example.services.PrayerAnalyticsService
 import com.example.services.PrayerTimesService
+import com.example.services.QuoteCategory
 import com.example.services.QuranService
 import com.example.services.ReminderService
+import com.example.services.ShareCardTemplate
 import com.example.services.StreakAndProgressService
 import com.example.services.SurahDetail
 import com.example.services.SurahMeta
@@ -832,5 +839,176 @@ class ExampleUnitTest {
         assertTrue("Old backup without afterPrayerAmalLogs must validate", oldResult.isSuccess)
         val oldSummary = oldResult.getOrThrow()
         assertTrue("After-prayer amal logs must default to empty", oldSummary.payload.afterPrayerAmalLogs.isEmpty())
+    }
+
+    // --- Sprint 2.4 Tests ---
+
+    @Test
+    fun amalAvailabilityService_morningAdhkarWindowRules() {
+        val cal = Calendar.getInstance(BengaliFormat.dhakaTimeZone)
+
+        // 06:00 AM - inside morning window (04:00 - 13:00)
+        cal.set(Calendar.HOUR_OF_DAY, 6)
+        cal.set(Calendar.MINUTE, 30)
+        val morningResult = AmalAvailabilityService.isMorningAdhkarAvailable(cal.timeInMillis)
+        assertTrue("Morning adhkar should be available at 06:30", morningResult.isAvailable)
+
+        // 14:00 (02:00 PM) - outside morning window
+        cal.set(Calendar.HOUR_OF_DAY, 14)
+        val afternoonResult = AmalAvailabilityService.isMorningAdhkarAvailable(cal.timeInMillis)
+        assertFalse("Morning adhkar should NOT be available at 14:00", afternoonResult.isAvailable)
+        assertEquals(AmalAvailabilityService.UNAVAILABLE_MESSAGE_BN, afternoonResult.reasonBn)
+    }
+
+    @Test
+    fun amalAvailabilityService_eveningAdhkarWindowRules() {
+        val cal = Calendar.getInstance(BengaliFormat.dhakaTimeZone)
+
+        // 17:00 (05:00 PM) - inside evening window (15:00 - 24:00)
+        cal.set(Calendar.HOUR_OF_DAY, 17)
+        val eveningResult = AmalAvailabilityService.isEveningAdhkarAvailable(cal.timeInMillis)
+        assertTrue("Evening adhkar should be available at 17:00", eveningResult.isAvailable)
+
+        // 10:00 AM - outside evening window
+        cal.set(Calendar.HOUR_OF_DAY, 10)
+        val morningResult = AmalAvailabilityService.isEveningAdhkarAvailable(cal.timeInMillis)
+        assertFalse("Evening adhkar should NOT be available at 10:00", morningResult.isAvailable)
+        assertEquals(AmalAvailabilityService.UNAVAILABLE_MESSAGE_BN, morningResult.reasonBn)
+    }
+
+    @Test
+    fun digitalTasbih2_switchingDhikrsMaintainsIndependentSessions() {
+        // Dhikr 1: Subhanallah
+        val dhikr1 = DhikrEntity(
+            id = "d1",
+            nameBn = "সুবহানাল্লাহ",
+            currentCount = 33,
+            targetCount = 33
+        )
+        // Dhikr 2: Alhamdulillah
+        val dhikr2 = DhikrEntity(
+            id = "d2",
+            nameBn = "আলহামদুলিল্লাহ",
+            currentCount = 0,
+            targetCount = 33
+        )
+
+        // Verify independent counts
+        assertEquals(33, dhikr1.currentCount)
+        assertEquals(0, dhikr2.currentCount)
+
+        // Increment Dhikr 2
+        val updatedDhikr2 = dhikr2.copy(currentCount = dhikr2.currentCount + 1)
+        assertEquals(1, updatedDhikr2.currentCount)
+        assertEquals(33, dhikr1.currentCount) // Dhikr 1 is untouched
+
+        // Decrement (undo) Dhikr 2
+        val undoneDhikr2 = updatedDhikr2.copy(currentCount = (updatedDhikr2.currentCount - 1).coerceAtLeast(0))
+        assertEquals(0, undoneDhikr2.currentCount)
+
+        // Undo cannot go below 0
+        val minZeroDhikr2 = undoneDhikr2.copy(currentCount = (undoneDhikr2.currentCount - 1).coerceAtLeast(0))
+        assertEquals(0, minZeroDhikr2.currentCount)
+    }
+
+    @Test
+    fun tasbihSessionEntity_recordsCompletedTargetAccurately() {
+        val session = TasbihSessionEntity(
+            id = "sess_1",
+            dhikrId = "d1",
+            dhikrNameBn = "সুবহানাল্লাহ",
+            date = "2026-11-11",
+            count = 33,
+            target = 33
+        )
+        assertEquals("d1", session.dhikrId)
+        assertEquals(33, session.count)
+        assertEquals(33, session.target)
+        assertEquals("2026-11-11", session.date)
+    }
+
+    @Test
+    fun islamicInspirationShareService_quotesIntegrityAndTemplates() {
+        val quotes = IslamicInspirationShareService.curatedQuotes
+        assertTrue("Curated quotes list must not be empty", quotes.isNotEmpty())
+
+        // Every quote must have non-blank bengali text and source
+        for (q in quotes) {
+            assertTrue("Quote text must not be blank", q.bengaliText.isNotBlank())
+            assertTrue("Quote source must not be blank", q.sourceBn.isNotBlank())
+            assertNotNull("Category must be defined", q.category)
+
+            if (q.category == QuoteCategory.QURAN) {
+                assertTrue("Quran quote source must cite Surah", q.sourceBn.contains("সূরা"))
+            } else if (q.category == QuoteCategory.HADITH) {
+                assertTrue("Hadith quote source must cite Hadith collection",
+                    q.sourceBn.contains("বুখারী") || q.sourceBn.contains("মুসলিম") || q.sourceBn.contains("দাউদ") || q.sourceBn.contains("তিরমিযী")
+                )
+            } else if (q.category == QuoteCategory.REFLECTION) {
+                assertTrue("Reflection must be clearly labeled as Dinlipi thought", q.sourceBn.contains("দিনলিপি"))
+            }
+        }
+
+        // Must have all 5 design templates
+        val templates = ShareCardTemplate.values()
+        assertEquals(5, templates.size)
+        assertTrue(templates.any { it == ShareCardTemplate.EMERALD_GOLD })
+        assertTrue(templates.any { it == ShareCardTemplate.WARM_CREAM })
+        assertTrue(templates.any { it == ShareCardTemplate.DARK_CALLIGRAPHY })
+        assertTrue(templates.any { it == ShareCardTemplate.GEOMETRIC })
+        assertTrue(templates.any { it == ShareCardTemplate.DAWN_GRADIENT })
+    }
+
+    @Test
+    fun backupRestore_v6BackwardCompatibility() {
+        // v6 Backup JSON with dhikrs, tasbihSessions, and morningEveningAdhkarLogs
+        val v6Json = """
+            {
+              "appName": "Dinlipi",
+              "appVersion": "2.4.0",
+              "schemaVersion": 6,
+              "exportedAtMillis": 1700000000000,
+              "exportedDateBn": "১১ নভেম্বর, ২০২৬",
+              "settings": { "id": "default_settings" },
+              "dhikrs": [
+                {
+                  "id": "dhikr_1",
+                  "nameBn": "সুবহানাল্লাহ",
+                  "arabicText": "سُبْحَانَ اللَّهِ",
+                  "targetCount": 33,
+                  "currentCount": 10
+                }
+              ],
+              "tasbihSessions": [
+                {
+                  "id": "sess_1",
+                  "dhikrId": "dhikr_1",
+                  "dhikrNameBn": "সুবহানাল্লাহ",
+                  "date": "2026-11-11",
+                  "count": 33,
+                  "target": 33
+                }
+              ],
+              "morningEveningAdhkarLogs": [
+                {
+                  "id": "log_1",
+                  "date": "2026-11-11",
+                  "period": "MORNING",
+                  "adhkarId": "sayyidul_istighfar",
+                  "completed": true
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val result = BackupRestoreService.validateAndPreviewBackup(v6Json)
+        assertTrue("v6 backup must validate successfully", result.isSuccess)
+        val summary = result.getOrThrow()
+        assertEquals(1, summary.payload.dhikrs.size)
+        assertEquals("সুবহানাল্লাহ", summary.payload.dhikrs[0].nameBn)
+        assertEquals(1, summary.payload.tasbihSessions.size)
+        assertEquals(33, summary.payload.tasbihSessions[0].count)
+        assertEquals(1, summary.payload.morningEveningAdhkarLogs.size)
+        assertEquals("MORNING", summary.payload.morningEveningAdhkarLogs[0].period)
     }
 }

@@ -4,10 +4,12 @@ import com.example.config.BengaliFormat
 import com.example.data.AfterPrayerAmalLogEntity
 import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
+import com.example.data.DhikrEntity
 import com.example.data.DinlipiDao
 import com.example.data.GoalEntity
 import com.example.data.HabitEntity
 import com.example.data.HabitLogEntity
+import com.example.data.MorningEveningAdhkarLogEntity
 import com.example.data.PrayerRecordEntity
 import com.example.data.QuranBookmarkEntity
 import com.example.data.QuranGoalEntity
@@ -19,6 +21,7 @@ import com.example.data.RoutineLogEntity
 import com.example.data.SavingsDepositEntity
 import com.example.data.SavingsGoalEntity
 import com.example.data.SunnahRecordEntity
+import com.example.data.TasbihSessionEntity
 import com.example.data.TaskEntity
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
@@ -47,6 +50,9 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     val quranLastReadFlow: Flow<QuranLastReadEntity?> = dao.observeQuranLastRead()
     val quranGoalFlow: Flow<QuranGoalEntity?> = dao.observeQuranGoal()
     val afterPrayerAmalLogsFlow: Flow<List<AfterPrayerAmalLogEntity>> = dao.observeAllAmalLogs()
+    val dhikrsFlow: Flow<List<DhikrEntity>> = dao.observeAllDhikrs()
+    val tasbihSessionsFlow: Flow<List<TasbihSessionEntity>> = dao.observeAllTasbihSessions()
+    val morningEveningAdhkarLogsFlow: Flow<List<MorningEveningAdhkarLogEntity>> = dao.observeAllMorningEveningAdhkarLogs()
 
     /**
      * Ensures initial settings and exactly ONE default habit ("ফজরের নামাজ") exist on a brand-new database.
@@ -71,6 +77,20 @@ class DinlipiRepository(private val dao: DinlipiDao) {
                         sortOrder = 0
                     )
                 )
+            }
+            val existingDhikrs = dao.getAllDhikrsOnce()
+            if (existingDhikrs.isEmpty()) {
+                val defaults = listOf(
+                    DhikrEntity(id = "default_subhanallah", nameBn = "সুবহানাল্লাহ", arabicText = "سُبْحَانَ اللَّهِ", pronunciationBn = "সুবহানাল্লাহ", meaningBn = "আল্লাহ মহাপবিত্র", targetCount = 33),
+                    DhikrEntity(id = "default_alhamdulillah", nameBn = "আলহামদুলিল্লাহ", arabicText = "الْحَمْدُ لِلَّهِ", pronunciationBn = "আলহামদুলিল্লাহ", meaningBn = "সকল প্রশংসা কেবল আল্লাহর", targetCount = 33),
+                    DhikrEntity(id = "default_allahuakbar", nameBn = "আল্লাহু আকবার", arabicText = "اللَّهُ أَكْبَرُ", pronunciationBn = "আল্লাহু আকবার", meaningBn = "আল্লাহ সর্বশ্রেষ্ঠ", targetCount = 34),
+                    DhikrEntity(id = "default_tahlil", nameBn = "লা ইলাহা ইল্লাল্লাহ", arabicText = "لَا إِلَٰهَ إِلَّا اللَّهُ", pronunciationBn = "লা ইলাহা ইল্লাল্লাহ", meaningBn = "আল্লাহ ছাড়া সত্য কোনো উপাস্য নেই", targetCount = 100),
+                    DhikrEntity(id = "default_istighfar", nameBn = "আস্তাগফিরুল্লাহ", arabicText = "أَسْتَغْفِرُ اللَّهَ", pronunciationBn = "আস্তাগফিরুল্লাহ", meaningBn = "আমি আল্লাহর নিকট ক্ষমা প্রার্থনা করছি", targetCount = 100),
+                    DhikrEntity(id = "default_subhanallahi_bihamdihi", nameBn = "সুবহানাল্লাহি ওয়া বিহামদিহি", arabicText = "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", pronunciationBn = "সুবহানাল্লাহি ওয়া বিহামদিহি", meaningBn = "আল্লাহর প্রশংসাসহ তাঁর পবিত্রতা ঘোষণা করছি", targetCount = 100),
+                    DhikrEntity(id = "default_durood", nameBn = "দরূদ শরীফ", arabicText = "اللَّهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ", pronunciationBn = "আল্লাহুম্মা সাল্লি আলা মুহাম্মাদ", meaningBn = "হে আল্লাহ, মুহাম্মাদের ওপর শান্তি বর্ষণ করুন", targetCount = 100),
+                    DhikrEntity(id = "default_hawqala", nameBn = "লা হাওলা ওয়ালা কুওয়াতা ইল্লা বিল্লাহ", arabicText = "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ", pronunciationBn = "লা হাওলা ওয়ালা কুওয়াতা ইল্লা বিল্লাহ", meaningBn = "আল্লাহর সাহায্য ছাড়া পাপ থেকে বাঁচার বা পুণ্য করার কোনো শক্তি নেই", targetCount = 100)
+                )
+                dao.insertDhikrs(defaults)
             }
         }
     }
@@ -744,6 +764,99 @@ class DinlipiRepository(private val dao: DinlipiDao) {
             updatedAt = System.currentTimeMillis()
         )
         dao.upsertQuranGoal(updated)
+    }
+
+    // --- Digital Tasbih 2.0 & Dhikrs ---
+    suspend fun saveDhikr(
+        id: String?,
+        nameBn: String,
+        arabicText: String,
+        pronunciationBn: String,
+        meaningBn: String,
+        targetCount: Int
+    ) {
+        val cleanName = nameBn.trim()
+        require(cleanName.isNotBlank()) { "যিকিরের নাম লিখুন" }
+        val now = System.currentTimeMillis()
+        val existing = id?.let { dao.getDhikrById(it) }
+        val entity = DhikrEntity(
+            id = id ?: UUID.randomUUID().toString(),
+            nameBn = cleanName,
+            arabicText = arabicText.trim(),
+            pronunciationBn = pronunciationBn.trim(),
+            meaningBn = meaningBn.trim(),
+            targetCount = targetCount.coerceAtLeast(1),
+            currentCount = existing?.currentCount ?: 0,
+            isCustom = existing?.isCustom ?: true,
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now
+        )
+        dao.upsertDhikr(entity)
+    }
+
+    suspend fun updateDhikrCount(id: String, count: Int) {
+        val existing = dao.getDhikrById(id) ?: return
+        dao.upsertDhikr(
+            existing.copy(
+                currentCount = count.coerceAtLeast(0),
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun resetDhikrSession(id: String) {
+        val existing = dao.getDhikrById(id) ?: return
+        dao.upsertDhikr(
+            existing.copy(
+                currentCount = 0,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun recordTasbihSession(
+        dhikrId: String,
+        dhikrNameBn: String,
+        date: String,
+        count: Int,
+        target: Int
+    ) {
+        if (count <= 0) return
+        val session = TasbihSessionEntity(
+            dhikrId = dhikrId,
+            dhikrNameBn = dhikrNameBn,
+            date = date,
+            count = count,
+            target = target,
+            timestamp = System.currentTimeMillis()
+        )
+        dao.upsertTasbihSession(session)
+    }
+
+    suspend fun deleteDhikr(id: String) {
+        dao.deleteDhikr(id)
+    }
+
+    // --- Morning & Evening Adhkar Logs ---
+    suspend fun toggleMorningEveningAdhkar(
+        date: String,
+        period: String,
+        adhkarId: String,
+        completed: Boolean
+    ) {
+        if (completed) {
+            val log = MorningEveningAdhkarLogEntity(
+                id = "${period.lowercase()}_${adhkarId}_$date",
+                date = date,
+                period = period,
+                adhkarId = adhkarId,
+                completed = true,
+                completedAt = System.currentTimeMillis()
+            )
+            dao.upsertMorningEveningAdhkarLog(log)
+        } else {
+            dao.deleteMorningEveningAdhkarLog(date, period, adhkarId)
+        }
     }
 
     suspend fun getDaoForBackup(): DinlipiDao = dao

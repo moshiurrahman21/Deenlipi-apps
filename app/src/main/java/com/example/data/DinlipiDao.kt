@@ -375,6 +375,75 @@ interface DinlipiDao {
     @Query("DELETE FROM after_prayer_amal_logs")
     suspend fun clearAfterPrayerAmalLogs()
 
+    // --- Dhikrs (Digital Tasbih 2.0) ---
+    @Query("SELECT * FROM dhikrs ORDER BY isCustom ASC, createdAt ASC")
+    fun observeAllDhikrs(): Flow<List<DhikrEntity>>
+
+    @Query("SELECT * FROM dhikrs ORDER BY isCustom ASC, createdAt ASC")
+    suspend fun getAllDhikrsOnce(): List<DhikrEntity>
+
+    @Query("SELECT * FROM dhikrs WHERE id = :id LIMIT 1")
+    suspend fun getDhikrById(id: String): DhikrEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDhikr(dhikr: DhikrEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDhikrs(dhikrs: List<DhikrEntity>)
+
+    @Query("DELETE FROM dhikrs WHERE id = :id")
+    suspend fun deleteDhikr(id: String)
+
+    @Query("DELETE FROM dhikrs")
+    suspend fun clearDhikrs()
+
+    // --- Tasbih Sessions ---
+    @Query("SELECT * FROM tasbih_sessions ORDER BY timestamp DESC")
+    fun observeAllTasbihSessions(): Flow<List<TasbihSessionEntity>>
+
+    @Query("SELECT * FROM tasbih_sessions WHERE dhikrId = :dhikrId ORDER BY timestamp DESC")
+    fun observeTasbihSessionsForDhikr(dhikrId: String): Flow<List<TasbihSessionEntity>>
+
+    @Query("SELECT * FROM tasbih_sessions WHERE date = :date ORDER BY timestamp DESC")
+    fun observeTasbihSessionsForDate(date: String): Flow<List<TasbihSessionEntity>>
+
+    @Query("SELECT * FROM tasbih_sessions")
+    suspend fun getAllTasbihSessionsOnce(): List<TasbihSessionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTasbihSession(session: TasbihSessionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTasbihSessions(sessions: List<TasbihSessionEntity>)
+
+    @Query("DELETE FROM tasbih_sessions")
+    suspend fun clearTasbihSessions()
+
+    // --- Morning & Evening Adhkar Logs ---
+    @Query("SELECT * FROM morning_evening_adhkar_logs WHERE date = :date AND period = :period")
+    fun observeMorningEveningAdhkarLogs(date: String, period: String): Flow<List<MorningEveningAdhkarLogEntity>>
+
+    @Query("SELECT * FROM morning_evening_adhkar_logs WHERE date = :date")
+    fun observeAllMorningEveningAdhkarLogsForDate(date: String): Flow<List<MorningEveningAdhkarLogEntity>>
+
+    @Query("SELECT * FROM morning_evening_adhkar_logs ORDER BY completedAt DESC")
+    fun observeAllMorningEveningAdhkarLogs(): Flow<List<MorningEveningAdhkarLogEntity>>
+
+    @Query("SELECT * FROM morning_evening_adhkar_logs")
+    suspend fun getAllMorningEveningAdhkarLogsOnce(): List<MorningEveningAdhkarLogEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMorningEveningAdhkarLog(log: MorningEveningAdhkarLogEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMorningEveningAdhkarLogs(logs: List<MorningEveningAdhkarLogEntity>)
+
+    @Query("DELETE FROM morning_evening_adhkar_logs WHERE date = :date AND period = :period AND adhkarId = :adhkarId")
+    suspend fun deleteMorningEveningAdhkarLog(date: String, period: String, adhkarId: String)
+
+    @Query("DELETE FROM morning_evening_adhkar_logs")
+    suspend fun clearMorningEveningAdhkarLogs()
+
     @Transaction
     suspend fun clearAllUserDataAndSeedDefaultHabit(defaultHabit: HabitEntity, resetSettings: AppSettingsEntity) {
         clearDeeds()
@@ -394,6 +463,9 @@ interface DinlipiDao {
         clearQuranLastRead()
         clearQuranGoal()
         clearAfterPrayerAmalLogs()
+        clearDhikrs()
+        clearTasbihSessions()
+        clearMorningEveningAdhkarLogs()
         upsertSettings(resetSettings)
         upsertHabit(defaultHabit)
     }
@@ -417,7 +489,10 @@ interface DinlipiDao {
         quranHistory: List<QuranHistoryEntity> = emptyList(),
         quranLastRead: QuranLastReadEntity? = null,
         quranGoal: QuranGoalEntity? = null,
-        afterPrayerAmalLogs: List<AfterPrayerAmalLogEntity> = emptyList()
+        afterPrayerAmalLogs: List<AfterPrayerAmalLogEntity> = emptyList(),
+        dhikrs: List<DhikrEntity> = emptyList(),
+        tasbihSessions: List<TasbihSessionEntity> = emptyList(),
+        morningEveningAdhkarLogs: List<MorningEveningAdhkarLogEntity> = emptyList()
     ) {
         clearDeeds()
         clearHabitLogs()
@@ -436,6 +511,9 @@ interface DinlipiDao {
         clearQuranLastRead()
         clearQuranGoal()
         clearAfterPrayerAmalLogs()
+        clearDhikrs()
+        clearTasbihSessions()
+        clearMorningEveningAdhkarLogs()
 
         upsertSettings(settings)
         insertDeeds(deeds)
@@ -459,5 +537,8 @@ interface DinlipiDao {
             upsertQuranGoal(quranGoal)
         }
         insertAmalLogs(afterPrayerAmalLogs)
+        insertDhikrs(dhikrs)
+        insertTasbihSessions(tasbihSessions)
+        insertMorningEveningAdhkarLogs(morningEveningAdhkarLogs)
     }
 }

@@ -15,8 +15,12 @@ val HindSiliguriFontFamily = FontFamily(
     Font(R.font.hind_siliguri, FontWeight.Bold)
 )
 
-// Arabic Font Family fallback for Quran/Dua text
-val ArabicFontFamily: FontFamily = FontFamily.Default
+// Authentic Uthmani/Hafs Quran Arabic Font Family
+val QuranArabicFontFamily = FontFamily(
+    Font(R.font.amiri_quran, FontWeight.Normal)
+)
+
+val ArabicFontFamily: FontFamily = QuranArabicFontFamily
 
 val Typography = Typography(
     headlineLarge = TextStyle(

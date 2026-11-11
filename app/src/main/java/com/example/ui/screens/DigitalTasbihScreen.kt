@@ -1,0 +1,713 @@
+package com.example.ui.screens
+
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.config.BengaliFormat
+import com.example.data.DhikrEntity
+import com.example.data.TasbihSessionEntity
+import com.example.ui.theme.CardWhite
+import com.example.ui.theme.DeepEmerald
+import com.example.ui.theme.MutedText
+import com.example.ui.theme.OffWhite
+import com.example.ui.theme.PrimaryGreen
+import com.example.ui.theme.QuranArabicFontFamily
+import com.example.ui.theme.SoftGold
+
+@Composable
+fun DigitalTasbihScreen(
+    dhikrs: List<DhikrEntity>,
+    activeDhikrId: String?,
+    tasbihSessions: List<TasbihSessionEntity>,
+    onSelectDhikr: (String) -> Unit,
+    onIncrementDhikr: (DhikrEntity, Int) -> Unit,
+    onDecrementDhikr: (DhikrEntity) -> Unit,
+    onResetDhikr: (DhikrEntity, Int) -> Unit,
+    onSaveCustomDhikr: (nameBn: String, arabicText: String, pronunciationBn: String, meaningBn: String, targetCount: Int) -> Unit,
+    onDeleteCustomDhikr: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    val view = LocalView.current
+    var isHapticEnabled by remember { mutableStateOf(true) }
+    var isSoundEnabled by remember { mutableStateOf(false) }
+    var showResetDialog by remember { mutableStateOf(false) }
+    var showAddCustomDialog by remember { mutableStateOf(false) }
+    var showHistoryDialog by remember { mutableStateOf(false) }
+
+    val activeDhikr = dhikrs.firstOrNull { it.id == activeDhikrId }
+        ?: dhikrs.firstOrNull()
+        ?: DhikrEntity(id = "default", nameBn = "সুবহানাল্লাহ", arabicText = "سُبْحَانَ اللَّهِ", targetCount = 33)
+
+    var currentTarget by remember(activeDhikr.id) { mutableIntStateOf(activeDhikr.targetCount) }
+    val progress = if (currentTarget > 0) {
+        (activeDhikr.currentCount.toFloat() / currentTarget).coerceIn(0f, 1f)
+    } else 0f
+
+    var tapTrigger by remember { mutableStateOf(false) }
+    val buttonScale by animateFloatAsState(
+        targetValue = if (tapTrigger) 0.94f else 1f,
+        animationSpec = tween(durationMillis = 80),
+        label = "tasbihTapAnimation",
+        finishedListener = { tapTrigger = false }
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OffWhite)
+    ) {
+        // --- Top Bar ---
+        Surface(
+            color = DeepEmerald,
+            shadowElevation = 4.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "ফিরে যান",
+                        tint = Color.White
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "ডিজিটাল তাসবীহ",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "দৈনিক জিকির ও আল্লাহর স্মরণ",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SoftGold
+                    )
+                }
+
+                // History button
+                IconButton(onClick = { showHistoryDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Default.History,
+                        contentDescription = "তাসবীহ হিস্ট্রি",
+                        tint = SoftGold
+                    )
+                }
+
+                // Add Custom Dhikr button
+                IconButton(onClick = { showAddCustomDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "নতুন জিকির যোগ করুন",
+                        tint = Color.White
+                    )
+                }
+            }
+        }
+
+        // --- Body Content ---
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Dhikr Selector Bar (Horizontal chips)
+            Text(
+                text = "জিকির নির্বাচন করুন:",
+                style = MaterialTheme.typography.labelMedium,
+                color = MutedText,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            )
+
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(dhikrs) { dhikr ->
+                    val isSelected = dhikr.id == activeDhikr.id
+                    Surface(
+                        color = if (isSelected) DeepEmerald else CardWhite,
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(1.dp, if (isSelected) SoftGold else PrimaryGreen.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .clickable {
+                                if (dhikr.id != activeDhikr.id) {
+                                    onSelectDhikr(dhikr.id)
+                                    currentTarget = dhikr.targetCount
+                                }
+                            }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = dhikr.nameBn,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected) SoftGold else DeepEmerald
+                            )
+                            if (dhikr.isCustom) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "মুছে ফেলুন",
+                                    tint = if (isSelected) Color.White.copy(alpha = 0.7f) else Color.Gray,
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable { onDeleteCustomDhikr(dhikr.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Active Dhikr Details Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.2f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (activeDhikr.arabicText.isNotBlank()) {
+                        Text(
+                            text = activeDhikr.arabicText,
+                            fontFamily = QuranArabicFontFamily,
+                            fontSize = 24.sp,
+                            lineHeight = 44.sp,
+                            color = DeepEmerald,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+
+                    Text(
+                        text = activeDhikr.nameBn,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = DeepEmerald
+                    )
+
+                    if (activeDhikr.meaningBn.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = activeDhikr.meaningBn,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedText,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Target Count Selector (33, 99, 100, Unlimited)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(33, 99, 100, 0).forEach { target ->
+                    val isSelected = currentTarget == target
+                    val label = if (target == 0) "সীমাহীন" else BengaliFormat.number(target)
+                    Surface(
+                        color = if (isSelected) PrimaryGreen else CardWhite,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, if (isSelected) SoftGold else PrimaryGreen.copy(alpha = 0.2f)),
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .clickable { currentTarget = target }
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isSelected) Color.White else DeepEmerald,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // --- Large Central Interactive Counter Button ---
+            Box(
+                modifier = Modifier
+                    .size(240.dp)
+                    .scale(buttonScale)
+                    .background(
+                        color = DeepEmerald,
+                        shape = CircleShape
+                    )
+                    .border(
+                        border = BorderStroke(6.dp, SoftGold.copy(alpha = 0.85f)),
+                        shape = CircleShape
+                    )
+                    .clickable {
+                        tapTrigger = true
+                        if (isHapticEnabled) {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                        onIncrementDhikr(activeDhikr, currentTarget)
+                    }
+                    .testTag("tasbih_large_counter_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = BengaliFormat.number(activeDhikr.currentCount),
+                        fontSize = 58.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SoftGold
+                    )
+                    if (currentTarget > 0) {
+                        Text(
+                            text = "লক্ষ্য: ${BengaliFormat.number(currentTarget)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.8f)
+                        )
+                    } else {
+                        Text(
+                            text = "গণনা চলছে",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.6f)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "চাপুন",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SoftGold.copy(alpha = 0.9f)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Control Action Buttons: Reset, Undo
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Undo Button
+                OutlinedButton(
+                    onClick = {
+                        if (isHapticEnabled) {
+                            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        }
+                        onDecrementDhikr(activeDhikr)
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.4f))
+                ) {
+                    Icon(imageVector = Icons.Default.Undo, contentDescription = null, tint = PrimaryGreen)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("পূর্ববর্তী (-১)", color = PrimaryGreen)
+                }
+
+                // Reset Button
+                OutlinedButton(
+                    onClick = { showResetDialog = true },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Color(0xFFC44D4D).copy(alpha = 0.5f))
+                ) {
+                    Icon(imageVector = Icons.Default.Refresh, contentDescription = null, tint = Color(0xFFC44D4D))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("রিসেট (০)", color = Color(0xFFC44D4D))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Feedback Toggles: Haptics & Sound
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(0.5.dp, PrimaryGreen.copy(alpha = 0.2f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Vibration,
+                            contentDescription = null,
+                            tint = PrimaryGreen,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "কম্পন (হ্যাপটিক ফিডব্যাক)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DeepEmerald
+                        )
+                    }
+                    Switch(
+                        checked = isHapticEnabled,
+                        onCheckedChange = { isHapticEnabled = it },
+                        colors = SwitchDefaults.colors(checkedThumbColor = PrimaryGreen)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Personal Reflection Disclaimer
+            Text(
+                text = "দিনলিপি তাসবীহ ব্যক্তিগত মনঃসংযোগ ও অভ্যাসের সহায়ক। কোনো আধ্যাত্মিক হিসাব বা মর্যাদার দাবি করে না।",
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedText,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+    }
+
+    // --- Reset Confirmation Dialog ---
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            title = {
+                Text(
+                    text = "গণনা রিসেট করবেন?",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = DeepEmerald
+                )
+            },
+            text = {
+                Text(
+                    text = "বর্তমান সেশনের গণনা (${BengaliFormat.number(activeDhikr.currentCount)}) সংরক্ষিত হয়ে ০ তে ফিরে যাবে।",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onResetDhikr(activeDhikr, currentTarget)
+                        showResetDialog = false
+                    }
+                ) {
+                    Text("হ্যাঁ, রিসেট করুন", color = Color(0xFFC44D4D), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) {
+                    Text("বাতিল")
+                }
+            }
+        )
+    }
+
+    // --- Add Custom Dhikr Dialog ---
+    if (showAddCustomDialog) {
+        var nameInput by remember { mutableStateOf("") }
+        var arabicInput by remember { mutableStateOf("") }
+        var pronunciationInput by remember { mutableStateOf("") }
+        var meaningInput by remember { mutableStateOf("") }
+        var targetInput by remember { mutableStateOf("33") }
+        var customError by remember { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { showAddCustomDialog = false },
+            title = {
+                Text(
+                    text = "নতুন জিকির যোগ করুন",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = DeepEmerald
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    OutlinedTextField(
+                        value = nameInput,
+                        onValueChange = { nameInput = it },
+                        label = { Text("জিকিরের নাম *") },
+                        placeholder = { Text("যেমন: সুবহানাল্লাহ") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = arabicInput,
+                        onValueChange = { arabicInput = it },
+                        label = { Text("আরবি টেক্সট (ঐচ্ছিক)") },
+                        placeholder = { Text("سُبْحَانَ اللَّهِ") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = pronunciationInput,
+                        onValueChange = { pronunciationInput = it },
+                        label = { Text("বাংলা উচ্চারণ (ঐচ্ছিক)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = meaningInput,
+                        onValueChange = { meaningInput = it },
+                        label = { Text("বাংলা অর্থ (ঐচ্ছিক)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = targetInput,
+                        onValueChange = { targetInput = it },
+                        label = { Text("লক্ষ্য সংখ্যা (যেমন: ৩৩ বা ১০০)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (customError != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = customError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val cleanName = nameInput.trim()
+                        if (cleanName.isBlank()) {
+                            customError = "দয়া করে জিকিরের নাম লিখুন।"
+                            return@Button
+                        }
+                        val target = targetInput.trim().toIntOrNull() ?: 33
+                        onSaveCustomDhikr(cleanName, arabicInput.trim(), pronunciationInput.trim(), meaningInput.trim(), target)
+                        showAddCustomDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                ) {
+                    Text("সংরক্ষণ করুন")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddCustomDialog = false }) {
+                    Text("বাতিল")
+                }
+            }
+        )
+    }
+
+    // --- Tasbih History Dialog ---
+    if (showHistoryDialog) {
+        val today = BengaliFormat.todayDateKey()
+        val todaySessions = tasbihSessions.filter { it.date == today }
+        val todayTotal = todaySessions.sumOf { it.count }
+        val allTimeTotal = tasbihSessions.sumOf { it.count }
+
+        AlertDialog(
+            onDismissRequest = { showHistoryDialog = false },
+            title = {
+                Text(
+                    text = "তাসবীহ হিস্ট্রি ও সারসংক্ষেপ",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = DeepEmerald
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    // Summary Card
+                    Surface(
+                        color = PrimaryGreen.copy(alpha = 0.1f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceAround
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("আজকের মোট", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                                Text(
+                                    text = "${BengaliFormat.number(todayTotal)} বার",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryGreen
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("সর্বমোট গণনা", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                                Text(
+                                    text = "${BengaliFormat.number(allTimeTotal)} বার",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = DeepEmerald
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "সাম্প্রতিক সেশনসমূহ:",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = DeepEmerald
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    if (tasbihSessions.isEmpty()) {
+                        Text(
+                            text = "এখনো কোনো সেশন সংরক্ষিত হয়নি।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedText,
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
+                    } else {
+                        tasbihSessions.take(15).forEach { session ->
+                            Surface(
+                                color = CardWhite,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(0.5.dp, PrimaryGreen.copy(alpha = 0.2f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = session.dhikrNameBn,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = DeepEmerald
+                                        )
+                                        Text(
+                                            text = session.date,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MutedText
+                                        )
+                                    }
+                                    Text(
+                                        text = "+${BengaliFormat.number(session.count)}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PrimaryGreen
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHistoryDialog = false }) {
+                    Text("বন্ধ করুন", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+}

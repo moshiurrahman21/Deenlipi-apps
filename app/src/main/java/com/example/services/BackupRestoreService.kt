@@ -6,9 +6,11 @@ import com.example.data.AfterPrayerAmalLogEntity
 import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
 import com.example.data.DinlipiDao
+import com.example.data.DhikrEntity
 import com.example.data.GoalEntity
 import com.example.data.HabitEntity
 import com.example.data.HabitLogEntity
+import com.example.data.MorningEveningAdhkarLogEntity
 import com.example.data.PrayerRecordEntity
 import com.example.data.QuranBookmarkEntity
 import com.example.data.QuranGoalEntity
@@ -21,6 +23,7 @@ import com.example.data.SavingsDepositEntity
 import com.example.data.SavingsGoalEntity
 import com.example.data.SunnahRecordEntity
 import com.example.data.TaskEntity
+import com.example.data.TasbihSessionEntity
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -49,7 +52,10 @@ data class DinlipiBackupPayload(
     val quranHistory: List<QuranHistoryEntity> = emptyList(),
     val quranLastRead: QuranLastReadEntity? = null,
     val quranGoal: QuranGoalEntity? = null,
-    val afterPrayerAmalLogs: List<AfterPrayerAmalLogEntity> = emptyList()
+    val afterPrayerAmalLogs: List<AfterPrayerAmalLogEntity> = emptyList(),
+    val dhikrs: List<DhikrEntity> = emptyList(),
+    val tasbihSessions: List<TasbihSessionEntity> = emptyList(),
+    val morningEveningAdhkarLogs: List<MorningEveningAdhkarLogEntity> = emptyList()
 )
 
 data class BackupPreviewSummary(
@@ -91,7 +97,10 @@ object BackupRestoreService {
             quranHistory = dao.getAllQuranHistoryOnce(),
             quranLastRead = dao.getQuranLastReadOnce(),
             quranGoal = dao.getQuranGoalOnce(),
-            afterPrayerAmalLogs = dao.getAllAmalLogsOnce()
+            afterPrayerAmalLogs = dao.getAllAmalLogsOnce(),
+            dhikrs = dao.getAllDhikrsOnce(),
+            tasbihSessions = dao.getAllTasbihSessionsOnce(),
+            morningEveningAdhkarLogs = dao.getAllMorningEveningAdhkarLogsOnce()
         )
         return adapter.toJson(payload)
     }
@@ -111,7 +120,7 @@ object BackupRestoreService {
             val payload = adapter.fromJson(trimmed)
                 ?: return Result.failure(IllegalArgumentException("অকার্যকর ব্যাকআপ ফরম্যাট।"))
 
-            if (payload.schemaVersion != AppConfig.BACKUP_SCHEMA_VERSION) {
+            if (payload.schemaVersion !in 1..6) {
                 return Result.failure(
                     IllegalArgumentException("ব্যাকআপ স্কিমা ভার্সন (${payload.schemaVersion}) সমর্থিত নয়।")
                 )
@@ -177,7 +186,10 @@ object BackupRestoreService {
             quranHistory = payload.quranHistory,
             quranLastRead = payload.quranLastRead,
             quranGoal = payload.quranGoal,
-            afterPrayerAmalLogs = payload.afterPrayerAmalLogs
+            afterPrayerAmalLogs = payload.afterPrayerAmalLogs,
+            dhikrs = payload.dhikrs,
+            tasbihSessions = payload.tasbihSessions,
+            morningEveningAdhkarLogs = payload.morningEveningAdhkarLogs
         )
     }
 }

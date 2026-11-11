@@ -8,9 +8,11 @@ import com.example.config.BengaliFormat
 import com.example.data.AfterPrayerAmalLogEntity
 import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
+import com.example.data.DhikrEntity
 import com.example.data.GoalEntity
 import com.example.data.HabitEntity
 import com.example.data.HabitLogEntity
+import com.example.data.MorningEveningAdhkarLogEntity
 import com.example.data.PrayerRecordEntity
 import com.example.data.QuranBookmarkEntity
 import com.example.data.QuranGoalEntity
@@ -22,6 +24,7 @@ import com.example.data.RoutineLogEntity
 import com.example.data.SavingsDepositEntity
 import com.example.data.SavingsGoalEntity
 import com.example.data.SunnahRecordEntity
+import com.example.data.TasbihSessionEntity
 import com.example.data.TaskEntity
 import com.example.data.repositories.DinlipiRepository
 import com.example.services.BackupPreviewSummary
@@ -76,6 +79,10 @@ data class DinlipiUiState(
     val prayerRecords: List<PrayerRecordEntity> = emptyList(),
     val sunnahRecords: List<SunnahRecordEntity> = emptyList(),
     val afterPrayerAmalLogs: List<AfterPrayerAmalLogEntity> = emptyList(),
+    val dhikrs: List<DhikrEntity> = emptyList(),
+    val tasbihSessions: List<TasbihSessionEntity> = emptyList(),
+    val morningEveningAdhkarLogs: List<MorningEveningAdhkarLogEntity> = emptyList(),
+    val activeDhikrId: String? = null,
     val chart7Days: List<DayChartMetric> = emptyList(),
     val topPendingItem: PendingNudgeItem? = null
 )
@@ -123,6 +130,9 @@ class DinlipiViewModel(
     val afterPrayerAmalLogs: StateFlow<List<AfterPrayerAmalLogEntity>> = repository.afterPrayerAmalLogsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val _activeDhikrId = MutableStateFlow<String?>(null)
+    val activeDhikrId: StateFlow<String?> = _activeDhikrId.asStateFlow()
+
     private val _clockTickMillis = MutableStateFlow(System.currentTimeMillis())
 
     init {
@@ -164,8 +174,11 @@ class DinlipiViewModel(
         },
         combine(repository.prayerRecordsFlow, repository.sunnahRecordsFlow, repository.afterPrayerAmalLogsFlow) { p, s, a ->
             Triple(p, s, a)
+        },
+        combine(repository.dhikrsFlow, repository.tasbihSessionsFlow, repository.morningEveningAdhkarLogsFlow) { d, ts, m ->
+            Triple(d, ts, m)
         }
-    ) { (tasks, routines, routineLogs), (reviews, savingsGoals, savingsDeposits), (prayerRecords, sunnahRecords, afterPrayerAmalLogs) ->
+    ) { (tasks, routines, routineLogs), (reviews, savingsGoals, savingsDeposits), (prayerRecords, sunnahRecords, afterPrayerAmalLogs), (dhikrs, tasbihSessions, morningEveningAdhkarLogs) ->
         CoreDataPart2(
             tasks = tasks,
             routines = routines,
@@ -175,7 +188,10 @@ class DinlipiViewModel(
             savingsDeposits = savingsDeposits,
             prayerRecords = prayerRecords,
             sunnahRecords = sunnahRecords,
-            afterPrayerAmalLogs = afterPrayerAmalLogs
+            afterPrayerAmalLogs = afterPrayerAmalLogs,
+            dhikrs = dhikrs,
+            tasbihSessions = tasbihSessions,
+            morningEveningAdhkarLogs = morningEveningAdhkarLogs
         )
     }
 
@@ -304,6 +320,10 @@ class DinlipiViewModel(
             prayerRecords = effectiveMetrics.p2.prayerRecords,
             sunnahRecords = effectiveMetrics.p2.sunnahRecords,
             afterPrayerAmalLogs = effectiveMetrics.p2.afterPrayerAmalLogs,
+            dhikrs = effectiveMetrics.p2.dhikrs,
+            tasbihSessions = effectiveMetrics.p2.tasbihSessions,
+            morningEveningAdhkarLogs = effectiveMetrics.p2.morningEveningAdhkarLogs,
+            activeDhikrId = _activeDhikrId.value ?: effectiveMetrics.p2.dhikrs.firstOrNull()?.id,
             chart7Days = effectiveMetrics.chart7Days,
             topPendingItem = effectiveMetrics.topPendingItem
         )
@@ -352,6 +372,87 @@ class DinlipiViewModel(
     fun toggleSunnah(date: String, sunnahKey: String, completed: Boolean) {
         viewModelScope.launch {
             repository.toggleSunnah(date, sunnahKey, completed)
+        }
+    }
+
+    fun selectDhikr(id: String) {
+        _activeDhikrId.value = id
+    }
+
+    fun incrementDhikrCount(dhikr: DhikrEntity, targetCount: Int = dhikr.targetCount) {
+        viewModelScope.launch {
+            val newCount = dhikr.currentCount + 1
+            repository.updateDhikrCount(dhikr.id, newCount)
+            if (targetCount > 0 && newCount % targetCount == 0) {
+                // Record completed lap / target session
+                repository.recordTasbihSession(
+                    dhikrId = dhikr.id,
+                    dhikrNameBn = dhikr.nameBn,
+                    date = BengaliFormat.todayDateKey(),
+                    count = targetCount,
+                    target = targetCount
+                )
+            }
+        }
+    }
+
+    fun decrementDhikrCount(dhikr: DhikrEntity) {
+        viewModelScope.launch {
+            val newCount = (dhikr.currentCount - 1).coerceAtLeast(0)
+            repository.updateDhikrCount(dhikr.id, newCount)
+        }
+    }
+
+    fun resetDhikrSession(dhikr: DhikrEntity, targetCount: Int = dhikr.targetCount) {
+        viewModelScope.launch {
+            if (dhikr.currentCount > 0) {
+                repository.recordTasbihSession(
+                    dhikrId = dhikr.id,
+                    dhikrNameBn = dhikr.nameBn,
+                    date = BengaliFormat.todayDateKey(),
+                    count = dhikr.currentCount,
+                    target = targetCount
+                )
+            }
+            repository.resetDhikrSession(dhikr.id)
+        }
+    }
+
+    fun saveCustomDhikr(
+        nameBn: String,
+        arabicText: String,
+        pronunciationBn: String,
+        meaningBn: String,
+        targetCount: Int = 33
+    ) {
+        viewModelScope.launch {
+            repository.saveDhikr(
+                id = null,
+                nameBn = nameBn,
+                arabicText = arabicText,
+                pronunciationBn = pronunciationBn,
+                meaningBn = meaningBn,
+                targetCount = targetCount
+            )
+            _toastMessage.value = "নতুন জিকির যোগ করা হয়েছে"
+        }
+    }
+
+    fun deleteCustomDhikr(dhikrId: String) {
+        viewModelScope.launch {
+            repository.deleteDhikr(dhikrId)
+            _toastMessage.value = "জিকিরটি মুছে ফেলা হয়েছে"
+        }
+    }
+
+    fun toggleMorningEveningAdhkar(
+        date: String,
+        period: String,
+        adhkarId: String,
+        completed: Boolean
+    ) {
+        viewModelScope.launch {
+            repository.toggleMorningEveningAdhkar(date, period, adhkarId, completed)
         }
     }
 
@@ -838,7 +939,10 @@ private data class CoreDataPart2(
     val savingsDeposits: List<SavingsDepositEntity>,
     val prayerRecords: List<PrayerRecordEntity>,
     val sunnahRecords: List<SunnahRecordEntity>,
-    val afterPrayerAmalLogs: List<AfterPrayerAmalLogEntity>
+    val afterPrayerAmalLogs: List<AfterPrayerAmalLogEntity>,
+    val dhikrs: List<DhikrEntity>,
+    val tasbihSessions: List<TasbihSessionEntity>,
+    val morningEveningAdhkarLogs: List<MorningEveningAdhkarLogEntity>
 )
 
 private data class DatabaseDerivedMetrics(

@@ -1,0 +1,276 @@
+package com.example.ui.dialogs
+
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.services.InspirationQuote
+import com.example.services.IslamicInspirationShareService
+import com.example.services.ShareCardRenderer
+import com.example.services.ShareCardTemplate
+import com.example.ui.theme.CardWhite
+import com.example.ui.theme.DeepEmerald
+import com.example.ui.theme.MutedText
+import com.example.ui.theme.OffWhite
+import com.example.ui.theme.PrimaryGreen
+import com.example.ui.theme.SoftGold
+
+@Composable
+fun ShareCardDialog(
+    initialQuote: InspirationQuote? = null,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var selectedTemplate by remember { mutableStateOf(ShareCardTemplate.EMERALD_GOLD) }
+    var selectedQuote by remember {
+        mutableStateOf(initialQuote ?: IslamicInspirationShareService.curatedQuotes.first())
+    }
+    var customNote by remember { mutableStateOf("") }
+    var isSaving by remember { mutableStateOf(false) }
+
+    // Live preview bitmap
+    val previewBitmap = remember(selectedTemplate, selectedQuote, customNote) {
+        IslamicInspirationShareService.renderInspirationBitmap(
+            context = context,
+            quote = selectedQuote,
+            template = selectedTemplate,
+            customNote = customNote.ifBlank { null }
+        )
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.95f)
+                .padding(vertical = 20.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = OffWhite,
+            shadowElevation = 8.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp)
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.FormatQuote,
+                            contentDescription = null,
+                            tint = SoftGold,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "ইসলামিক কার্ড শেয়ার",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = DeepEmerald
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "বন্ধ করুন")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Card Preview (Square 1:1 aspect ratio)
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                ) {
+                    Image(
+                        bitmap = previewBitmap.asImageBitmap(),
+                        contentDescription = "শেয়ার কার্ড প্রিভিউ",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Template Selector (5 Templates)
+                Text(
+                    text = "ডিজাইন টেমপ্লেট নির্বাচন করুন:",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = DeepEmerald
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(ShareCardTemplate.values()) { tmpl ->
+                        val isSelected = tmpl == selectedTemplate
+                        Surface(
+                            color = if (isSelected) DeepEmerald else CardWhite,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, if (isSelected) SoftGold else PrimaryGreen.copy(alpha = 0.25f)),
+                            modifier = Modifier.clickable { selectedTemplate = tmpl }
+                        ) {
+                            Text(
+                                text = tmpl.titleBn,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected) SoftGold else DeepEmerald,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Quote Selector (Curated list)
+                Text(
+                    text = "বাণী নির্বাচন করুন:",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = DeepEmerald
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(IslamicInspirationShareService.curatedQuotes) { q ->
+                        val isSelected = q.id == selectedQuote.id
+                        Surface(
+                            color = if (isSelected) PrimaryGreen else CardWhite,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, if (isSelected) SoftGold else PrimaryGreen.copy(alpha = 0.25f)),
+                            modifier = Modifier.clickable { selectedQuote = q }
+                        ) {
+                            Text(
+                                text = "${q.category.labelBn} (${q.sourceBn})",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected) Color.White else DeepEmerald,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Optional Custom Reflection Note
+                OutlinedTextField(
+                    value = customNote,
+                    onValueChange = { customNote = it },
+                    label = { Text("ব্যক্তিগত নোট বা অনুভূতি (ঐচ্ছিক)") },
+                    placeholder = { Text("যেমন: আলহামদুলিল্লাহ, আজকের দিনটি প্রশান্তিতে কাটুক।") },
+                    maxLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Action Buttons: Share & Save
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Save to Gallery
+                    OutlinedButton(
+                        onClick = {
+                            isSaving = true
+                            val result = ShareCardRenderer.saveBitmapToGallery(context, previewBitmap)
+                            isSaving = false
+                            result.fold(
+                                onSuccess = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
+                                onFailure = { Toast.makeText(context, "সংরক্ষণ করা যায়নি", Toast.LENGTH_SHORT).show() }
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, PrimaryGreen)
+                    ) {
+                        Icon(imageVector = Icons.Default.Download, contentDescription = null, tint = PrimaryGreen)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("গ্যালারিতে সংরক্ষণ", color = PrimaryGreen, style = MaterialTheme.typography.labelMedium)
+                    }
+
+                    // Share
+                    Button(
+                        onClick = {
+                            ShareCardRenderer.shareBitmapCard(context, previewBitmap)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("share_card_confirm_button"),
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(imageVector = Icons.Default.Share, contentDescription = null, tint = Color.White)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("ছবি শেয়ার করুন", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+    }
+}

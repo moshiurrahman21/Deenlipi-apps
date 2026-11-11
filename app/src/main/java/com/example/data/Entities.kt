@@ -310,3 +310,52 @@ data class QuranGoalEntity(
     val showTranslation: Boolean = true,
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+@JsonClass(generateAdapter = true)
+@Entity(tableName = "dhikrs")
+data class DhikrEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val nameBn: String,
+    val arabicText: String = "",
+    val pronunciationBn: String = "",
+    val meaningBn: String = "",
+    val targetCount: Int = 33,
+    val currentCount: Int = 0,
+    val isCustom: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "tasbih_sessions",
+    indices = [
+        Index(value = ["dhikrId"]),
+        Index(value = ["date"])
+    ]
+)
+data class TasbihSessionEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val dhikrId: String,
+    val dhikrNameBn: String,
+    val date: String, // yyyy-MM-dd
+    val count: Int,
+    val target: Int,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "morning_evening_adhkar_logs",
+    indices = [
+        Index(value = ["date", "period", "adhkarId"], unique = true)
+    ]
+)
+data class MorningEveningAdhkarLogEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val date: String, // yyyy-MM-dd
+    val period: String, // "MORNING" or "EVENING"
+    val adhkarId: String,
+    val completed: Boolean = true,
+    val completedAt: Long = System.currentTimeMillis()
+)

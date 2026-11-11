@@ -119,7 +119,9 @@ fun AmalScreen(
     onDeleteQuranBookmark: (surahNumber: Int, ayahNumber: Int) -> Unit = { _, _ -> },
     onRecordQuranRead: (surahNumber: Int, ayahNumber: Int, surahNameBn: String, surahNameAr: String) -> Unit = { _, _, _, _ -> },
     onUpdateQuranGoal: (dailyTargetAyahs: Int, khatamTargetDays: Int, khatamStartDate: String) -> Unit = { _, _, _ -> },
-    onUpdateQuranDisplaySettings: (arabicFontSize: Float, bengaliFontSize: Float, showTranslation: Boolean) -> Unit = { _, _, _ -> }
+    onUpdateQuranDisplaySettings: (arabicFontSize: Float, bengaliFontSize: Float, showTranslation: Boolean) -> Unit = { _, _, _ -> },
+    onGoToMorningEveningAdhkar: (String) -> Unit = {},
+    onGoToTasbih: () -> Unit = {}
 ) {
     val subTabs = listOf("নামাজ", "কুরআন", "অভ্যাস", "ইসলামিক কর্নার", "সদকা সঞ্চয়")
 
@@ -209,7 +211,9 @@ fun AmalScreen(
                 onResetTasbih = onResetTasbih,
                 onUpdateTasbihConfig = onUpdateTasbihConfig,
                 onOpenPrayerTracker = { onSelectSubTab(0) },
-                onOpenQuran = { onSelectSubTab(1) }
+                onOpenQuran = { onSelectSubTab(1) },
+                onGoToMorningEveningAdhkar = onGoToMorningEveningAdhkar,
+                onGoToTasbih = onGoToTasbih
             )
             else -> SadaqahSavingsSubScreen(
                 state = state,
@@ -500,7 +504,9 @@ private fun IslamicCornerSubScreen(
     onResetTasbih: () -> Unit,
     onUpdateTasbihConfig: (phrase: String, target: Int, vibrate: Boolean) -> Unit,
     onOpenPrayerTracker: () -> Unit = {},
-    onOpenQuran: () -> Unit = {}
+    onOpenQuran: () -> Unit = {},
+    onGoToMorningEveningAdhkar: (String) -> Unit = {},
+    onGoToTasbih: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showDistrictPicker by remember { mutableStateOf(false) }
@@ -520,6 +526,78 @@ private fun IslamicCornerSubScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // 0. Quick Hub: Morning & Evening Adhkar and Smart Tasbih 2.0
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "আমল ও জিকির হাব",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = DeepEmerald
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            color = PrimaryGreen.copy(alpha = 0.1f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.3f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onGoToMorningEveningAdhkar("MORNING") }
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = "সকাল-সন্ধ্যার জিকির",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = DeepEmerald
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "সহীহ দোয়া ও আমল",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PrimaryGreen
+                                )
+                            }
+                        }
+
+                        Surface(
+                            color = DeepEmerald,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onGoToTasbih() }
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = "স্মার্ট তাসবীহ ২.০",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SoftGold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "মাল্টি-জিকির ও ইতিহাস",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 1. Interactive Tasbih Counter
         item {
             Card(

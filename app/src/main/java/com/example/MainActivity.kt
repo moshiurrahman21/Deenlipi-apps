@@ -35,7 +35,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -51,7 +53,9 @@ import com.example.state.DinlipiViewModel
 import com.example.ui.components.FirstLaunchOnboardingDialog
 import com.example.ui.components.InAppReminderOverlayDialog
 import com.example.ui.screens.AmalScreen
+import com.example.ui.screens.DigitalTasbihScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.MorningEveningAdhkarScreen
 import com.example.ui.screens.MyLifeScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ProgressScreen
@@ -116,8 +120,14 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
         }
     }
 
-    // Handle system Back button on non-Home tabs
-    BackHandler(enabled = selectedTab != 0) {
+    var activeFullScreen by remember { mutableStateOf<String?>(null) }
+
+    // Handle system Back button on full-screen modals or non-Home tabs
+    BackHandler(enabled = activeFullScreen != null) {
+        activeFullScreen = null
+    }
+
+    BackHandler(enabled = activeFullScreen == null && selectedTab != 0) {
         viewModel.selectTab(0)
     }
 
@@ -184,29 +194,70 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
             ) {
-                when (selectedTab) {
-                    0 -> HomeScreen(
-                        state = state,
-                        onBellClick = { viewModel.triggerInAppOverlayCheck() },
-                        onSettingsClick = { viewModel.selectTab(4) },
-                        onDismissBannerToday = { viewModel.dismissBannerForToday() },
-                        onNavigateToPendingItem = { tabIdx -> viewModel.selectTab(tabIdx) },
-                        onSaveDeed = { id, type, title -> viewModel.saveDeed(id, type, title) },
-                        onDeleteDeed = { id -> viewModel.deleteDeed(id) },
-                        onOpenShareCard = { viewModel.navigateToShare30DayCard() },
-                        onSelectDistrict = { distId ->
-                            viewModel.updateSettings(context) { it.copy(districtId = distId) }
-                        },
-                        onToggleTaskDone = { task -> viewModel.toggleTaskDone(task) },
-                        onGoToTasks = {
-                            viewModel.selectTab(1)
-                            viewModel.selectLifeSubTab(1)
-                        },
-                        onGoToPrayerTracker = {
-                            viewModel.selectTab(2)
-                            viewModel.selectAmalSubTab(0)
+                if (activeFullScreen != null) {
+                    when {
+                        activeFullScreen!!.startsWith("adhkar") -> {
+                            val period = if (activeFullScreen == "adhkar_EVENING") "EVENING" else "MORNING"
+                            MorningEveningAdhkarScreen(
+                                initialPeriod = period,
+                                todayDate = state.todayDate,
+                                adhkarLogs = state.morningEveningAdhkarLogs,
+                                onToggleAdhkar = { date, p, id, comp ->
+                                    viewModel.toggleMorningEveningAdhkar(date, p, id, comp)
+                                },
+                                onBack = { activeFullScreen = null }
+                            )
                         }
-                    )
+                        activeFullScreen == "tasbih" -> {
+                            DigitalTasbihScreen(
+                                dhikrs = state.dhikrs,
+                                activeDhikrId = state.activeDhikrId,
+                                tasbihSessions = state.tasbihSessions,
+                                onSelectDhikr = { viewModel.selectDhikr(it) },
+                                onIncrementDhikr = { d, t -> viewModel.incrementDhikrCount(d, t) },
+                                onDecrementDhikr = { d -> viewModel.decrementDhikrCount(d) },
+                                onResetDhikr = { d, t -> viewModel.resetDhikrSession(d, t) },
+                                onSaveCustomDhikr = { n, ar, pr, m, t -> viewModel.saveCustomDhikr(n, ar, pr, m, t) },
+                                onDeleteCustomDhikr = { viewModel.deleteCustomDhikr(it) },
+                                onBack = { activeFullScreen = null }
+                            )
+                        }
+                    }
+                } else {
+                    when (selectedTab) {
+                        0 -> HomeScreen(
+                            state = state,
+                            quranLastRead = quranLastRead,
+                            onBellClick = { viewModel.triggerInAppOverlayCheck() },
+                            onSettingsClick = { viewModel.selectTab(4) },
+                            onDismissBannerToday = { viewModel.dismissBannerForToday() },
+                            onNavigateToPendingItem = { tabIdx -> viewModel.selectTab(tabIdx) },
+                            onSaveDeed = { id, type, title -> viewModel.saveDeed(id, type, title) },
+                            onDeleteDeed = { id -> viewModel.deleteDeed(id) },
+                            onOpenShareCard = { viewModel.navigateToShare30DayCard() },
+                            onSelectDistrict = { distId ->
+                                viewModel.updateSettings(context) { it.copy(districtId = distId) }
+                            },
+                            onToggleTaskDone = { task -> viewModel.toggleTaskDone(task) },
+                            onGoToTasks = {
+                                viewModel.selectTab(1)
+                                viewModel.selectLifeSubTab(1)
+                            },
+                            onGoToPrayerTracker = {
+                                viewModel.selectTab(2)
+                                viewModel.selectAmalSubTab(0)
+                            },
+                            onGoToQuran = {
+                                viewModel.selectTab(2)
+                                viewModel.selectAmalSubTab(1)
+                            },
+                            onGoToMorningEveningAdhkar = { period ->
+                                activeFullScreen = "adhkar_$period"
+                            },
+                            onGoToTasbih = {
+                                activeFullScreen = "tasbih"
+                            }
+                        )
 
                     1 -> MyLifeScreen(
                         state = state,
@@ -289,6 +340,12 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                         },
                         onUpdateQuranDisplaySettings = { ar, bn, tr ->
                             viewModel.updateQuranDisplaySettings(ar, bn, tr)
+                        },
+                        onGoToMorningEveningAdhkar = { period ->
+                            activeFullScreen = "adhkar_$period"
+                        },
+                        onGoToTasbih = {
+                            activeFullScreen = "tasbih"
                         }
                     )
 
@@ -328,6 +385,7 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                 }
             }
         }
+    }
     }
 
     // First-Launch Onboarding Modal (only shown once when onboardingCompleted == false)

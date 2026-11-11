@@ -1082,3 +1082,9 @@ private fun GoalsSubScreen(
         )
     }
 }
+
+private fun priorityNameBn(priority: String): String = when (priority) {
+    "MUST_DO" -> "অবশ্যই করণীয়"
+    "SHOULD_DO" -> "করা উচিত"
+    else -> "করলে ভালো"
+}
