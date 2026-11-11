@@ -11,6 +11,10 @@ import com.example.data.GoalEntity
 import com.example.data.HabitEntity
 import com.example.data.HabitLogEntity
 import com.example.data.PrayerRecordEntity
+import com.example.data.QuranBookmarkEntity
+import com.example.data.QuranGoalEntity
+import com.example.data.QuranHistoryEntity
+import com.example.data.QuranLastReadEntity
 import com.example.data.ReviewEntity
 import com.example.data.RoutineEntity
 import com.example.data.RoutineLogEntity
@@ -98,6 +102,21 @@ class DinlipiViewModel(
 
     private val _backupPreview = MutableStateFlow<BackupPreviewSummary?>(null)
     val backupPreview: StateFlow<BackupPreviewSummary?> = _backupPreview.asStateFlow()
+
+    val quranBookmarks: StateFlow<List<QuranBookmarkEntity>> = repository.quranBookmarksFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val quranHistory: StateFlow<List<QuranHistoryEntity>> = repository.quranHistoryFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val quranLastRead: StateFlow<QuranLastReadEntity?> = repository.quranLastReadFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val quranGoal: StateFlow<QuranGoalEntity> = repository.quranGoalFlow
+        .combine(MutableStateFlow(Unit)) { goal, _ ->
+            goal ?: QuranGoalEntity()
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), QuranGoalEntity())
 
     private val _clockTickMillis = MutableStateFlow(System.currentTimeMillis())
 
@@ -707,6 +726,68 @@ class DinlipiViewModel(
             weeklyTasksCompleted = weeklyTasksCompleted,
             dateLabelBn = s.todayReadableBn
         )
+    }
+
+    // --- Quran Operations ---
+    fun toggleQuranBookmark(
+        surahNumber: Int,
+        ayahNumber: Int,
+        surahNameBn: String,
+        note: String = ""
+    ) {
+        viewModelScope.launch {
+            repository.toggleQuranBookmark(surahNumber, ayahNumber, surahNameBn, note)
+        }
+    }
+
+    fun updateQuranBookmarkNote(
+        surahNumber: Int,
+        ayahNumber: Int,
+        note: String
+    ) {
+        viewModelScope.launch {
+            repository.updateQuranBookmarkNote(surahNumber, ayahNumber, note)
+            showToast("নোট সংরক্ষিত হয়েছে")
+        }
+    }
+
+    fun deleteQuranBookmark(surahNumber: Int, ayahNumber: Int) {
+        viewModelScope.launch {
+            repository.deleteQuranBookmark(surahNumber, ayahNumber)
+            showToast("বুকমার্ক সরানো হয়েছে")
+        }
+    }
+
+    fun recordQuranRead(
+        surahNumber: Int,
+        ayahNumber: Int,
+        surahNameBn: String,
+        surahNameAr: String
+    ) {
+        viewModelScope.launch {
+            repository.recordQuranRead(surahNumber, ayahNumber, surahNameBn, surahNameAr)
+        }
+    }
+
+    fun updateQuranGoal(
+        dailyTargetAyahs: Int,
+        khatamTargetDays: Int,
+        khatamStartDate: String
+    ) {
+        viewModelScope.launch {
+            repository.updateQuranGoal(dailyTargetAyahs, khatamTargetDays, khatamStartDate)
+            showToast("কুরআন পড়ার লক্ষ্য আপডেট করা হয়েছে")
+        }
+    }
+
+    fun updateQuranDisplaySettings(
+        arabicFontSize: Float,
+        bengaliFontSize: Float,
+        showTranslation: Boolean
+    ) {
+        viewModelScope.launch {
+            repository.updateQuranDisplaySettings(arabicFontSize, bengaliFontSize, showTranslation)
+        }
     }
 
     companion object {

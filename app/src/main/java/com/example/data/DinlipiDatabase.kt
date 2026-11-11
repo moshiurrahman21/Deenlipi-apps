@@ -21,9 +21,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavingsGoalEntity::class,
         SavingsDepositEntity::class,
         PrayerRecordEntity::class,
-        SunnahRecordEntity::class
+        SunnahRecordEntity::class,
+        QuranBookmarkEntity::class,
+        QuranHistoryEntity::class,
+        QuranLastReadEntity::class,
+        QuranGoalEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class DinlipiDatabase : RoomDatabase() {
@@ -101,6 +105,80 @@ abstract class DinlipiDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Migration from version 3 to 4.
+         * Safe migration adding quran_bookmarks, quran_history, quran_last_read, and quran_goals tables.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `quran_bookmarks` (
+                        `id` TEXT NOT NULL,
+                        `surahNumber` INTEGER NOT NULL,
+                        `ayahNumber` INTEGER NOT NULL,
+                        `surahNameBn` TEXT NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS `index_quran_bookmarks_surahNumber_ayahNumber` 
+                    ON `quran_bookmarks` (`surahNumber`, `ayahNumber`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `quran_history` (
+                        `id` TEXT NOT NULL,
+                        `surahNumber` INTEGER NOT NULL,
+                        `ayahNumber` INTEGER NOT NULL,
+                        `surahNameBn` TEXT NOT NULL,
+                        `readAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_quran_history_readAt` 
+                    ON `quran_history` (`readAt`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `quran_last_read` (
+                        `id` TEXT NOT NULL,
+                        `surahNumber` INTEGER NOT NULL,
+                        `ayahNumber` INTEGER NOT NULL,
+                        `surahNameBn` TEXT NOT NULL,
+                        `surahNameAr` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `quran_goals` (
+                        `id` TEXT NOT NULL,
+                        `dailyTargetAyahs` INTEGER NOT NULL,
+                        `khatamTargetDays` INTEGER NOT NULL,
+                        `khatamStartDate` TEXT NOT NULL,
+                        `arabicFontSize` REAL NOT NULL,
+                        `bengaliFontSize` REAL NOT NULL,
+                        `showTranslation` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): DinlipiDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -108,7 +186,7 @@ abstract class DinlipiDatabase : RoomDatabase() {
                     DinlipiDatabase::class.java,
                     "dinlipi_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     // Note: Destructive migration is strictly forbidden to preserve user data
                     .build()
                     .also { INSTANCE = it }

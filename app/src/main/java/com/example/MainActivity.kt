@@ -101,6 +101,11 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
     val showOverlayNudge by viewModel.showOverlayNudge.collectAsStateWithLifecycle()
     val backupPreview by viewModel.backupPreview.collectAsStateWithLifecycle()
 
+    val quranBookmarks by viewModel.quranBookmarks.collectAsStateWithLifecycle()
+    val quranHistory by viewModel.quranHistory.collectAsStateWithLifecycle()
+    val quranLastRead by viewModel.quranLastRead.collectAsStateWithLifecycle()
+    val quranGoal by viewModel.quranGoal.collectAsStateWithLifecycle()
+
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(toastMessage) {
@@ -259,7 +264,29 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                             viewModel.addSavingsDeposit(goalId, amt, note)
                         },
                         onMarkSavingsGoalDonated = { viewModel.markSavingsGoalDonated(it) },
-                        onDeleteSavingsGoal = { viewModel.deleteSavingsGoal(it) }
+                        onDeleteSavingsGoal = { viewModel.deleteSavingsGoal(it) },
+                        quranBookmarks = quranBookmarks,
+                        quranHistory = quranHistory,
+                        quranLastRead = quranLastRead,
+                        quranGoal = quranGoal,
+                        onToggleQuranBookmark = { s, a, name, note ->
+                            viewModel.toggleQuranBookmark(s, a, name, note)
+                        },
+                        onUpdateQuranBookmarkNote = { s, a, note ->
+                            viewModel.updateQuranBookmarkNote(s, a, note)
+                        },
+                        onDeleteQuranBookmark = { s, a ->
+                            viewModel.deleteQuranBookmark(s, a)
+                        },
+                        onRecordQuranRead = { s, a, nameBn, nameAr ->
+                            viewModel.recordQuranRead(s, a, nameBn, nameAr)
+                        },
+                        onUpdateQuranGoal = { d, k, start ->
+                            viewModel.updateQuranGoal(d, k, start)
+                        },
+                        onUpdateQuranDisplaySettings = { ar, bn, tr ->
+                            viewModel.updateQuranDisplaySettings(ar, bn, tr)
+                        }
                     )
 
                     3 -> ProgressScreen(

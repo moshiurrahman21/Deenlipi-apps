@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
@@ -70,6 +71,10 @@ import com.example.config.AppConfig
 import com.example.config.BengaliFormat
 import com.example.data.AppSettingsEntity
 import com.example.data.HabitEntity
+import com.example.data.QuranBookmarkEntity
+import com.example.data.QuranGoalEntity
+import com.example.data.QuranHistoryEntity
+import com.example.data.QuranLastReadEntity
 import com.example.data.SavingsGoalEntity
 import com.example.state.DinlipiUiState
 import com.example.ui.theme.CardWhite
@@ -103,20 +108,38 @@ fun AmalScreen(
     onSaveSavingsGoal: (id: String?, title: String, targetAmount: Double, deadline: String) -> Unit,
     onAddSavingsDeposit: (goalId: String, amount: Double, note: String) -> Unit,
     onMarkSavingsGoalDonated: (SavingsGoalEntity) -> Unit,
-    onDeleteSavingsGoal: (String) -> Unit
+    onDeleteSavingsGoal: (String) -> Unit,
+    quranBookmarks: List<QuranBookmarkEntity> = emptyList(),
+    quranHistory: List<QuranHistoryEntity> = emptyList(),
+    quranLastRead: QuranLastReadEntity? = null,
+    quranGoal: QuranGoalEntity = QuranGoalEntity(),
+    onToggleQuranBookmark: (surahNumber: Int, ayahNumber: Int, surahNameBn: String, note: String) -> Unit = { _, _, _, _ -> },
+    onUpdateQuranBookmarkNote: (surahNumber: Int, ayahNumber: Int, note: String) -> Unit = { _, _, _ -> },
+    onDeleteQuranBookmark: (surahNumber: Int, ayahNumber: Int) -> Unit = { _, _ -> },
+    onRecordQuranRead: (surahNumber: Int, ayahNumber: Int, surahNameBn: String, surahNameAr: String) -> Unit = { _, _, _, _ -> },
+    onUpdateQuranGoal: (dailyTargetAyahs: Int, khatamTargetDays: Int, khatamStartDate: String) -> Unit = { _, _, _ -> },
+    onUpdateQuranDisplaySettings: (arabicFontSize: Float, bengaliFontSize: Float, showTranslation: Boolean) -> Unit = { _, _, _ -> }
 ) {
-    val subTabs = listOf("নামাজ", "অভ্যাস", "ইসলামিক কর্নার", "সদকা সঞ্চয়")
+    val subTabs = listOf("নামাজ", "কুরআন", "অভ্যাস", "ইসলামিক কর্নার", "সদকা সঞ্চয়")
+
+    var activeReaderSurahNumber by remember { mutableStateOf<Int?>(null) }
+    var activeReaderAyahNumber by remember { mutableStateOf(1) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TabRow(
-            selectedTabIndex = selectedSubTab.coerceIn(0, 3),
+            selectedTabIndex = selectedSubTab.coerceIn(0, 4),
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.primary
         ) {
             subTabs.forEachIndexed { index, label ->
                 Tab(
                     selected = selectedSubTab == index,
-                    onClick = { onSelectSubTab(index) },
+                    onClick = {
+                        if (index != 1) {
+                            activeReaderSurahNumber = null
+                        }
+                        onSelectSubTab(index)
+                    },
                     modifier = Modifier.testTag("amal_subtab_$index"),
                     text = {
                         Text(
@@ -139,19 +162,52 @@ fun AmalScreen(
                 onUpdateSettings = onUpdateSettings,
                 onShowToast = onShowToast
             )
-            1 -> HabitTrackerSubScreen(
+            1 -> {
+                if (activeReaderSurahNumber != null) {
+                    QuranReaderScreen(
+                        surahNumber = activeReaderSurahNumber!!,
+                        initialAyahNumber = activeReaderAyahNumber,
+                        bookmarks = quranBookmarks,
+                        goal = quranGoal,
+                        onBack = { activeReaderSurahNumber = null },
+                        onNavigateSurah = { newSurah, newAyah ->
+                            activeReaderSurahNumber = newSurah
+                            activeReaderAyahNumber = newAyah
+                        },
+                        onToggleBookmark = onToggleQuranBookmark,
+                        onRecordRead = onRecordQuranRead,
+                        onUpdateDisplaySettings = onUpdateQuranDisplaySettings
+                    )
+                } else {
+                    QuranHomeScreen(
+                        lastRead = quranLastRead,
+                        bookmarks = quranBookmarks,
+                        history = quranHistory,
+                        goal = quranGoal,
+                        onOpenSurah = { s, a ->
+                            activeReaderSurahNumber = s
+                            activeReaderAyahNumber = a
+                        },
+                        onDeleteBookmark = onDeleteQuranBookmark,
+                        onUpdateBookmarkNote = onUpdateQuranBookmarkNote,
+                        onUpdateGoal = onUpdateQuranGoal
+                    )
+                }
+            }
+            2 -> HabitTrackerSubScreen(
                 state = state,
                 onSaveHabit = onSaveHabit,
                 onDeleteHabit = onDeleteHabit,
                 onAdjustHabitCount = onAdjustHabitCount
             )
-            2 -> IslamicCornerSubScreen(
+            3 -> IslamicCornerSubScreen(
                 state = state,
                 onSelectDistrict = onSelectDistrict,
                 onIncrementTasbih = onIncrementTasbih,
                 onResetTasbih = onResetTasbih,
                 onUpdateTasbihConfig = onUpdateTasbihConfig,
-                onOpenPrayerTracker = { onSelectSubTab(0) }
+                onOpenPrayerTracker = { onSelectSubTab(0) },
+                onOpenQuran = { onSelectSubTab(1) }
             )
             else -> SadaqahSavingsSubScreen(
                 state = state,
@@ -441,7 +497,8 @@ private fun IslamicCornerSubScreen(
     onIncrementTasbih: () -> Unit,
     onResetTasbih: () -> Unit,
     onUpdateTasbihConfig: (phrase: String, target: Int, vibrate: Boolean) -> Unit,
-    onOpenPrayerTracker: () -> Unit = {}
+    onOpenPrayerTracker: () -> Unit = {},
+    onOpenQuran: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showDistrictPicker by remember { mutableStateOf(false) }
@@ -628,12 +685,68 @@ private fun IslamicCornerSubScreen(
             )
         }
 
-        // 3. Verified Content Placeholders for Quran Reading & Daily Dua (Strict Rule: Never invent verses/Hadith)
+        // 3. Quran Card
         item {
-            VerifiedContentPlaceholderCard(
-                titleBn = "আল-কুরআন পাঠ (স্কিমা: /content/quran)",
-                descriptionBn = "কুরআনের কোনো আয়াত বা অনুবাদ অনুমান করে তৈরি করা হয়নি। ভেরিফায়েড ডেটাসেট যুক্ত করার জন্য এই মডিউলটি প্রস্তুত রাখা হয়েছে।"
-            )
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenQuran() },
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.5f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.4f)),
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        Column {
+                            Text(
+                                text = "আল-কুরআনুল কারীম",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "১১৪ সূরা • ৩০ পারা • বাংলা অনুবাদ ও অডিও",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
         }
 
         item {

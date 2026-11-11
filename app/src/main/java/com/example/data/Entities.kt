@@ -231,3 +231,58 @@ data class SunnahRecordEntity(
     val completed: Boolean = true,
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "quran_bookmarks",
+    indices = [
+        Index(value = ["surahNumber", "ayahNumber"], unique = true)
+    ]
+)
+data class QuranBookmarkEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val surahNumber: Int,
+    val ayahNumber: Int,
+    val surahNameBn: String,
+    val note: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "quran_history",
+    indices = [
+        Index(value = ["readAt"])
+    ]
+)
+data class QuranHistoryEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val surahNumber: Int,
+    val ayahNumber: Int,
+    val surahNameBn: String,
+    val readAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(tableName = "quran_last_read")
+data class QuranLastReadEntity(
+    @PrimaryKey val id: String = "last_read",
+    val surahNumber: Int,
+    val ayahNumber: Int,
+    val surahNameBn: String,
+    val surahNameAr: String,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(tableName = "quran_goals")
+data class QuranGoalEntity(
+    @PrimaryKey val id: String = "default_goal",
+    val dailyTargetAyahs: Int = 10,
+    val khatamTargetDays: Int = 30,
+    val khatamStartDate: String = "",
+    val arabicFontSize: Float = 26f,
+    val bengaliFontSize: Float = 16f,
+    val showTranslation: Boolean = true,
+    val updatedAt: Long = System.currentTimeMillis()
+)

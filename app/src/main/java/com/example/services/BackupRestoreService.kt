@@ -9,6 +9,10 @@ import com.example.data.GoalEntity
 import com.example.data.HabitEntity
 import com.example.data.HabitLogEntity
 import com.example.data.PrayerRecordEntity
+import com.example.data.QuranBookmarkEntity
+import com.example.data.QuranGoalEntity
+import com.example.data.QuranHistoryEntity
+import com.example.data.QuranLastReadEntity
 import com.example.data.ReviewEntity
 import com.example.data.RoutineEntity
 import com.example.data.RoutineLogEntity
@@ -39,7 +43,11 @@ data class DinlipiBackupPayload(
     val savingsGoals: List<SavingsGoalEntity> = emptyList(),
     val savingsDeposits: List<SavingsDepositEntity> = emptyList(),
     val prayerRecords: List<PrayerRecordEntity> = emptyList(),
-    val sunnahRecords: List<SunnahRecordEntity> = emptyList()
+    val sunnahRecords: List<SunnahRecordEntity> = emptyList(),
+    val quranBookmarks: List<QuranBookmarkEntity> = emptyList(),
+    val quranHistory: List<QuranHistoryEntity> = emptyList(),
+    val quranLastRead: QuranLastReadEntity? = null,
+    val quranGoal: QuranGoalEntity? = null
 )
 
 data class BackupPreviewSummary(
@@ -76,7 +84,11 @@ object BackupRestoreService {
             savingsGoals = dao.getAllSavingsGoalsOnce(),
             savingsDeposits = dao.getAllSavingsDepositsOnce(),
             prayerRecords = dao.getAllPrayerRecordsOnce(),
-            sunnahRecords = dao.getAllSunnahRecordsOnce()
+            sunnahRecords = dao.getAllSunnahRecordsOnce(),
+            quranBookmarks = dao.getAllQuranBookmarksOnce(),
+            quranHistory = dao.getAllQuranHistoryOnce(),
+            quranLastRead = dao.getQuranLastReadOnce(),
+            quranGoal = dao.getQuranGoalOnce()
         )
         return adapter.toJson(payload)
     }
@@ -157,7 +169,11 @@ object BackupRestoreService {
             savingsGoals = payload.savingsGoals,
             savingsDeposits = payload.savingsDeposits,
             prayerRecords = payload.prayerRecords,
-            sunnahRecords = payload.sunnahRecords
+            sunnahRecords = payload.sunnahRecords,
+            quranBookmarks = payload.quranBookmarks,
+            quranHistory = payload.quranHistory,
+            quranLastRead = payload.quranLastRead,
+            quranGoal = payload.quranGoal
         )
     }
 }

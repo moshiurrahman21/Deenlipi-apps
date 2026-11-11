@@ -8,6 +8,10 @@ import com.example.data.GoalEntity
 import com.example.data.HabitEntity
 import com.example.data.HabitLogEntity
 import com.example.data.PrayerRecordEntity
+import com.example.data.QuranBookmarkEntity
+import com.example.data.QuranGoalEntity
+import com.example.data.QuranHistoryEntity
+import com.example.data.QuranLastReadEntity
 import com.example.data.ReviewEntity
 import com.example.data.RoutineEntity
 import com.example.data.RoutineLogEntity
@@ -37,6 +41,10 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     val savingsDepositsFlow: Flow<List<SavingsDepositEntity>> = dao.observeAllSavingsDeposits()
     val prayerRecordsFlow: Flow<List<PrayerRecordEntity>> = dao.observeAllPrayerRecords()
     val sunnahRecordsFlow: Flow<List<SunnahRecordEntity>> = dao.observeAllSunnahRecords()
+    val quranBookmarksFlow: Flow<List<QuranBookmarkEntity>> = dao.observeAllQuranBookmarks()
+    val quranHistoryFlow: Flow<List<QuranHistoryEntity>> = dao.observeQuranHistory(30)
+    val quranLastReadFlow: Flow<QuranLastReadEntity?> = dao.observeQuranLastRead()
+    val quranGoalFlow: Flow<QuranGoalEntity?> = dao.observeQuranGoal()
 
     /**
      * Ensures initial settings and exactly ONE default habit ("ফজরের নামাজ") exist on a brand-new database.
@@ -611,6 +619,100 @@ class DinlipiRepository(private val dao: DinlipiDao) {
         } else {
             dao.deleteSunnahRecord(date, sunnahKey)
         }
+    }
+
+    // --- Quran Operations ---
+    suspend fun getQuranBookmark(surahNumber: Int, ayahNumber: Int): QuranBookmarkEntity? {
+        return dao.getQuranBookmark(surahNumber, ayahNumber)
+    }
+
+    suspend fun toggleQuranBookmark(
+        surahNumber: Int,
+        ayahNumber: Int,
+        surahNameBn: String,
+        note: String = ""
+    ) {
+        val existing = dao.getQuranBookmark(surahNumber, ayahNumber)
+        if (existing != null) {
+            dao.deleteQuranBookmark(surahNumber, ayahNumber)
+        } else {
+            val entity = QuranBookmarkEntity(
+                surahNumber = surahNumber,
+                ayahNumber = ayahNumber,
+                surahNameBn = surahNameBn,
+                note = note
+            )
+            dao.upsertQuranBookmark(entity)
+        }
+    }
+
+    suspend fun updateQuranBookmarkNote(
+        surahNumber: Int,
+        ayahNumber: Int,
+        note: String
+    ) {
+        val existing = dao.getQuranBookmark(surahNumber, ayahNumber)
+        if (existing != null) {
+            dao.upsertQuranBookmark(existing.copy(note = note))
+        }
+    }
+
+    suspend fun deleteQuranBookmark(surahNumber: Int, ayahNumber: Int) {
+        dao.deleteQuranBookmark(surahNumber, ayahNumber)
+    }
+
+    suspend fun recordQuranRead(
+        surahNumber: Int,
+        ayahNumber: Int,
+        surahNameBn: String,
+        surahNameAr: String
+    ) {
+        val lastRead = QuranLastReadEntity(
+            surahNumber = surahNumber,
+            ayahNumber = ayahNumber,
+            surahNameBn = surahNameBn,
+            surahNameAr = surahNameAr,
+            updatedAt = System.currentTimeMillis()
+        )
+        dao.upsertQuranLastRead(lastRead)
+
+        val history = QuranHistoryEntity(
+            surahNumber = surahNumber,
+            ayahNumber = ayahNumber,
+            surahNameBn = surahNameBn,
+            readAt = System.currentTimeMillis()
+        )
+        dao.insertQuranHistory(history)
+    }
+
+    suspend fun updateQuranGoal(
+        dailyTargetAyahs: Int,
+        khatamTargetDays: Int,
+        khatamStartDate: String
+    ) {
+        val current = dao.getQuranGoalOnce() ?: QuranGoalEntity()
+        val updated = current.copy(
+            dailyTargetAyahs = dailyTargetAyahs,
+            khatamTargetDays = khatamTargetDays,
+            khatamStartDate = khatamStartDate,
+            updatedAt = System.currentTimeMillis()
+        )
+        dao.upsertQuranGoal(updated)
+    }
+
+    suspend fun updateQuranDisplaySettings(
+        arabicFontSize: Float,
+        bengaliFontSize: Float,
+        showTranslation: Boolean
+    ) {
+        val current = dao.getQuranGoalOnce() ?: QuranGoalEntity()
+        val updated = current.copy(
+            arabicFontSize = arabicFontSize,
+            bengaliFontSize = bengaliFontSize,
+            showTranslation = showTranslation,
+            updatedAt = System.currentTimeMillis()
+        )
+        dao.upsertQuranGoal(updated)
     }
 
     suspend fun getDaoForBackup(): DinlipiDao = dao

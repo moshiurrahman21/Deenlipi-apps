@@ -8,19 +8,33 @@ import com.example.data.GoalEntity
 import com.example.data.HabitEntity
 import com.example.data.HabitLogEntity
 import com.example.data.PrayerRecordEntity
+import com.example.data.QuranBookmarkEntity
+import com.example.data.QuranGoalEntity
+import com.example.data.QuranHistoryEntity
+import com.example.data.QuranLastReadEntity
 import com.example.data.RoutineEntity
 import com.example.data.SunnahRecordEntity
 import com.example.data.TaskEntity
+import com.example.services.Ayah
 import com.example.services.BackupRestoreService
 import com.example.services.DinlipiBackupPayload
+import com.example.services.JuzMeta
 import com.example.services.PrayerAnalyticsService
 import com.example.services.PrayerTimesService
+import com.example.services.QuranService
 import com.example.services.ReminderService
 import com.example.services.StreakAndProgressService
+import com.example.services.SurahDetail
+import com.example.services.SurahMeta
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.Types
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.util.Calendar
 
 class ExampleUnitTest {
@@ -452,5 +466,217 @@ class ExampleUnitTest {
         assertEquals("fajr", summary.payload.prayerRecords[0].prayerKey)
         assertTrue(summary.payload.prayerRecords[0].isJamaat)
         assertEquals(1, summary.payload.sunnahRecords.size)
+    }
+
+    @Test
+    fun quranDataset_114Surahs_integrityAndTotalAyahsCount() {
+        val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+        val adapter = moshi.adapter<List<SurahMeta>>(
+            Types.newParameterizedType(List::class.java, SurahMeta::class.java)
+        )
+
+        val metaFile = File("src/main/assets/quran/surahs_meta.json")
+        assertTrue("surahs_meta.json must exist in assets", metaFile.exists())
+
+        val surahs = adapter.fromJson(metaFile.readText(Charsets.UTF_8))
+        assertNotNull(surahs)
+        assertEquals("Must contain exactly 114 Surahs", 114, surahs!!.size)
+
+        val totalAyahs = surahs.sumOf { it.totalAyahs }
+        assertEquals("Total Quran Ayahs must be exactly 6,236", 6236, totalAyahs)
+
+        // Verify first and last surah metadata
+        val fatiha = surahs.first()
+        assertEquals(1, fatiha.number)
+        assertEquals("আল-ফাতিহা", fatiha.nameBn)
+        assertEquals("سُورَةُ ٱلْفَاتِحَةِ", fatiha.nameAr)
+        assertEquals(7, fatiha.totalAyahs)
+        assertEquals("Meccan", fatiha.revelationType)
+
+        val naas = surahs.last()
+        assertEquals(114, naas.number)
+        assertEquals("আন-নাস", naas.nameBn)
+        assertEquals(6, naas.totalAyahs)
+    }
+
+    @Test
+    fun quranDataset_30Juz_boundaryVerification() {
+        val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+        val adapter = moshi.adapter<List<JuzMeta>>(
+            Types.newParameterizedType(List::class.java, JuzMeta::class.java)
+        )
+
+        val juzFile = File("src/main/assets/quran/juz_meta.json")
+        assertTrue("juz_meta.json must exist in assets", juzFile.exists())
+
+        val juzList = adapter.fromJson(juzFile.readText(Charsets.UTF_8))
+        assertNotNull(juzList)
+        assertEquals("Must contain exactly 30 Juz", 30, juzList!!.size)
+
+        // Juz 1 boundary: Surah 1 Ayah 1 to Surah 2 Ayah 141
+        val juz1 = juzList.first()
+        assertEquals(1, juz1.juzNumber)
+        assertEquals(1, juz1.startSurah)
+        assertEquals(1, juz1.startAyah)
+        assertEquals(2, juz1.endSurah)
+        assertEquals(141, juz1.endAyah)
+
+        // Juz 30 boundary: Surah 78 Ayah 1 to Surah 114 Ayah 6
+        val juz30 = juzList.last()
+        assertEquals(30, juz30.juzNumber)
+        assertEquals(78, juz30.startSurah)
+        assertEquals(1, juz30.startAyah)
+        assertEquals(114, juz30.endSurah)
+        assertEquals(6, juz30.endAyah)
+    }
+
+    @Test
+    fun quranDataset_surah1_and_surah114_authenticity() {
+        val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+        val adapter = moshi.adapter(SurahDetail::class.java)
+
+        val s1File = File("src/main/assets/quran/surahs/1.json")
+        assertTrue("1.json must exist", s1File.exists())
+        val s1 = adapter.fromJson(s1File.readText(Charsets.UTF_8))
+        assertNotNull(s1)
+        assertEquals("আল-ফাতিহা", s1!!.nameBn)
+        assertEquals(7, s1.ayahs.size)
+
+        // Verify Ayah 1 text authenticity
+        val a1 = s1.ayahs[0]
+        assertEquals(1, a1.numberInSurah)
+        assertEquals("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ", a1.textAr)
+        assertEquals("শুরু করছি আল্লাহর নামে যিনি পরম করুণাময়, অতি দয়ালু।", a1.textBn)
+
+        val s114File = File("src/main/assets/quran/surahs/114.json")
+        assertTrue("114.json must exist", s114File.exists())
+        val s114 = adapter.fromJson(s114File.readText(Charsets.UTF_8))
+        assertNotNull(s114)
+        assertEquals("আন-নাস", s114!!.nameBn)
+        assertEquals(6, s114.ayahs.size)
+    }
+
+    @Test
+    fun quranAudioUrl_everyAyahFormat() {
+        val urlFatiha = QuranService.getAudioUrl(1, 1)
+        assertEquals("https://everyayah.com/data/Alafasy_128kbps/001001.mp3", urlFatiha)
+
+        val urlNaas = QuranService.getAudioUrl(114, 6)
+        assertEquals("https://everyayah.com/data/Alafasy_128kbps/114006.mp3", urlNaas)
+    }
+
+    @Test
+    fun quranBookmark_creationAndEditing() {
+        val bookmark = QuranBookmarkEntity(
+            surahNumber = 2,
+            ayahNumber = 255,
+            surahNameBn = "আল-বাকারা",
+            note = "আয়াতুল কুরসী"
+        )
+        assertEquals(2, bookmark.surahNumber)
+        assertEquals(255, bookmark.ayahNumber)
+        assertEquals("আল-বাকারা", bookmark.surahNameBn)
+        assertEquals("আয়াতুল কুরসী", bookmark.note)
+
+        val updated = bookmark.copy(note = "প্রতি নামাজের পর পাঠ্য")
+        assertEquals("প্রতি নামাজের পর পাঠ্য", updated.note)
+    }
+
+    @Test
+    fun quranGoalAndKhatam_paceCalculation() {
+        val goal30 = QuranGoalEntity(dailyTargetAyahs = 10, khatamTargetDays = 30)
+        val dailyNeeded30 = (6236.0 / goal30.khatamTargetDays).toInt()
+        assertEquals(207, dailyNeeded30)
+
+        val goal365 = QuranGoalEntity(dailyTargetAyahs = 20, khatamTargetDays = 365)
+        val dailyNeeded365 = (6236.0 / goal365.khatamTargetDays).toInt()
+        assertEquals(17, dailyNeeded365)
+    }
+
+    @Test
+    fun backupRestore_includesQuranDataAndMaintainsBackwardCompatibility() {
+        // 1. Full payload with Quran data
+        val fullJson = """
+            {
+              "appName": "Dinlipi",
+              "appVersion": "1.0.0",
+              "schemaVersion": 1,
+              "exportedAtMillis": 1700000000000,
+              "exportedDateBn": "১০ নভেম্বর, ২০২৬",
+              "settings": { "id": "default_settings" },
+              "quranBookmarks": [
+                {
+                  "id": "b1",
+                  "surahNumber": 18,
+                  "ayahNumber": 1,
+                  "surahNameBn": "আল-কাহফ",
+                  "note": "শুক্রবার পাঠ্য",
+                  "createdAt": 1700000000000
+                }
+              ],
+              "quranHistory": [
+                {
+                  "id": "h1",
+                  "surahNumber": 36,
+                  "ayahNumber": 1,
+                  "surahNameBn": "ইয়াসীন",
+                  "readAt": 1700000000000
+                }
+              ],
+              "quranLastRead": {
+                "id": "last_read",
+                "surahNumber": 36,
+                "ayahNumber": 12,
+                "surahNameBn": "ইয়াসীন",
+                "surahNameAr": "يس",
+                "updatedAt": 1700000000000
+              },
+              "quranGoal": {
+                "id": "default_goal",
+                "dailyTargetAyahs": 15,
+                "khatamTargetDays": 60,
+                "khatamStartDate": "2026-11-10",
+                "arabicFontSize": 28.0,
+                "bengaliFontSize": 17.0,
+                "showTranslation": true,
+                "updatedAt": 1700000000000
+              }
+            }
+        """.trimIndent()
+
+        val result = BackupRestoreService.validateAndPreviewBackup(fullJson)
+        assertTrue("Full backup with Quran data must validate", result.isSuccess)
+        val summary = result.getOrThrow()
+        assertEquals(1, summary.payload.quranBookmarks.size)
+        assertEquals("আল-কাহফ", summary.payload.quranBookmarks[0].surahNameBn)
+        assertEquals("শুক্রবার পাঠ্য", summary.payload.quranBookmarks[0].note)
+        assertEquals(1, summary.payload.quranHistory.size)
+        assertNotNull(summary.payload.quranLastRead)
+        assertEquals(36, summary.payload.quranLastRead?.surahNumber)
+        assertNotNull(summary.payload.quranGoal)
+        assertEquals(15, summary.payload.quranGoal?.dailyTargetAyahs)
+
+        // 2. Backward compatibility: Old Phase 1 backup without Quran fields must still validate
+        val oldJson = """
+            {
+              "appName": "Dinlipi",
+              "appVersion": "1.0.0",
+              "schemaVersion": 1,
+              "exportedAtMillis": 1700000000000,
+              "exportedDateBn": "৭ নভেম্বর, ২০২৬",
+              "settings": { "id": "default_settings" },
+              "habits": [
+                { "id": "default_fajr_habit", "title": "ফজরের নামাজ", "dailyTarget": 1 }
+              ]
+            }
+        """.trimIndent()
+
+        val oldResult = BackupRestoreService.validateAndPreviewBackup(oldJson)
+        assertTrue("Old backup without Quran fields must validate seamlessly", oldResult.isSuccess)
+        val oldSummary = oldResult.getOrThrow()
+        assertTrue(oldSummary.payload.quranBookmarks.isEmpty())
+        assertTrue(oldSummary.payload.quranHistory.isEmpty())
+        assertEquals(null, oldSummary.payload.quranLastRead)
+        assertEquals(null, oldSummary.payload.quranGoal)
     }
 }

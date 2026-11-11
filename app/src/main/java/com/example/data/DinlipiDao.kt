@@ -283,6 +283,70 @@ interface DinlipiDao {
     @Query("DELETE FROM sunnah_records")
     suspend fun clearSunnahRecords()
 
+    // --- Quran Bookmarks ---
+    @Query("SELECT * FROM quran_bookmarks ORDER BY createdAt DESC")
+    fun observeAllQuranBookmarks(): Flow<List<QuranBookmarkEntity>>
+
+    @Query("SELECT * FROM quran_bookmarks")
+    suspend fun getAllQuranBookmarksOnce(): List<QuranBookmarkEntity>
+
+    @Query("SELECT * FROM quran_bookmarks WHERE surahNumber = :surahNumber AND ayahNumber = :ayahNumber LIMIT 1")
+    suspend fun getQuranBookmark(surahNumber: Int, ayahNumber: Int): QuranBookmarkEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertQuranBookmark(bookmark: QuranBookmarkEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertQuranBookmarks(bookmarks: List<QuranBookmarkEntity>)
+
+    @Query("DELETE FROM quran_bookmarks WHERE surahNumber = :surahNumber AND ayahNumber = :ayahNumber")
+    suspend fun deleteQuranBookmark(surahNumber: Int, ayahNumber: Int)
+
+    @Query("DELETE FROM quran_bookmarks")
+    suspend fun clearQuranBookmarks()
+
+    // --- Quran History ---
+    @Query("SELECT * FROM quran_history ORDER BY readAt DESC LIMIT :limit")
+    fun observeQuranHistory(limit: Int = 30): Flow<List<QuranHistoryEntity>>
+
+    @Query("SELECT * FROM quran_history ORDER BY readAt DESC")
+    suspend fun getAllQuranHistoryOnce(): List<QuranHistoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertQuranHistory(history: QuranHistoryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertQuranHistories(histories: List<QuranHistoryEntity>)
+
+    @Query("DELETE FROM quran_history")
+    suspend fun clearQuranHistory()
+
+    // --- Quran Last Read ---
+    @Query("SELECT * FROM quran_last_read WHERE id = 'last_read' LIMIT 1")
+    fun observeQuranLastRead(): Flow<QuranLastReadEntity?>
+
+    @Query("SELECT * FROM quran_last_read WHERE id = 'last_read' LIMIT 1")
+    suspend fun getQuranLastReadOnce(): QuranLastReadEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertQuranLastRead(lastRead: QuranLastReadEntity)
+
+    @Query("DELETE FROM quran_last_read")
+    suspend fun clearQuranLastRead()
+
+    // --- Quran Goals & Preferences ---
+    @Query("SELECT * FROM quran_goals WHERE id = 'default_goal' LIMIT 1")
+    fun observeQuranGoal(): Flow<QuranGoalEntity?>
+
+    @Query("SELECT * FROM quran_goals WHERE id = 'default_goal' LIMIT 1")
+    suspend fun getQuranGoalOnce(): QuranGoalEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertQuranGoal(goal: QuranGoalEntity)
+
+    @Query("DELETE FROM quran_goals")
+    suspend fun clearQuranGoal()
+
     @Transaction
     suspend fun clearAllUserDataAndSeedDefaultHabit(defaultHabit: HabitEntity, resetSettings: AppSettingsEntity) {
         clearDeeds()
@@ -297,6 +361,10 @@ interface DinlipiDao {
         clearSavingsGoals()
         clearPrayerRecords()
         clearSunnahRecords()
+        clearQuranBookmarks()
+        clearQuranHistory()
+        clearQuranLastRead()
+        clearQuranGoal()
         upsertSettings(resetSettings)
         upsertHabit(defaultHabit)
     }
@@ -315,7 +383,11 @@ interface DinlipiDao {
         savingsGoals: List<SavingsGoalEntity>,
         savingsDeposits: List<SavingsDepositEntity>,
         prayerRecords: List<PrayerRecordEntity> = emptyList(),
-        sunnahRecords: List<SunnahRecordEntity> = emptyList()
+        sunnahRecords: List<SunnahRecordEntity> = emptyList(),
+        quranBookmarks: List<QuranBookmarkEntity> = emptyList(),
+        quranHistory: List<QuranHistoryEntity> = emptyList(),
+        quranLastRead: QuranLastReadEntity? = null,
+        quranGoal: QuranGoalEntity? = null
     ) {
         clearDeeds()
         clearHabitLogs()
@@ -329,6 +401,10 @@ interface DinlipiDao {
         clearSavingsGoals()
         clearPrayerRecords()
         clearSunnahRecords()
+        clearQuranBookmarks()
+        clearQuranHistory()
+        clearQuranLastRead()
+        clearQuranGoal()
 
         upsertSettings(settings)
         insertDeeds(deeds)
@@ -343,5 +419,13 @@ interface DinlipiDao {
         insertSavingsDeposits(savingsDeposits)
         insertPrayerRecords(prayerRecords)
         insertSunnahRecords(sunnahRecords)
+        insertQuranBookmarks(quranBookmarks)
+        insertQuranHistories(quranHistory)
+        if (quranLastRead != null) {
+            upsertQuranLastRead(quranLastRead)
+        }
+        if (quranGoal != null) {
+            upsertQuranGoal(quranGoal)
+        }
     }
 }

@@ -1,0 +1,937 @@
+package com.example.ui.screens
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.config.BengaliFormat
+import com.example.data.QuranBookmarkEntity
+import com.example.data.QuranGoalEntity
+import com.example.services.Ayah
+import com.example.services.QuranService
+import com.example.services.SurahDetail
+import com.example.ui.theme.CardWhite
+import com.example.ui.theme.DeepEmerald
+import com.example.ui.theme.LightGreen
+import com.example.ui.theme.LightGreenBorder
+import com.example.ui.theme.MutedText
+import com.example.ui.theme.OffWhite
+import com.example.ui.theme.PrimaryGreen
+import com.example.ui.theme.SoftGold
+import kotlinx.coroutines.launch
+
+@Composable
+fun QuranReaderScreen(
+    surahNumber: Int,
+    initialAyahNumber: Int = 1,
+    bookmarks: List<QuranBookmarkEntity>,
+    goal: QuranGoalEntity,
+    onBack: () -> Unit,
+    onNavigateSurah: (Int, Int) -> Unit,
+    onToggleBookmark: (surahNumber: Int, ayahNumber: Int, surahNameBn: String, note: String) -> Unit,
+    onRecordRead: (surahNumber: Int, ayahNumber: Int, surahNameBn: String, surahNameAr: String) -> Unit,
+    onUpdateDisplaySettings: (arabicFontSize: Float, bengaliFontSize: Float, showTranslation: Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var surahDetail by remember(surahNumber) {
+        mutableStateOf<SurahDetail?>(null)
+    }
+
+    LaunchedEffect(surahNumber) {
+        surahDetail = QuranService.loadSurah(context, surahNumber)
+    }
+
+    BackHandler {
+        onBack()
+    }
+
+    // Settings dialog state
+    var showSettingsDialog by remember { mutableStateOf(false) }
+    var tempArabicSize by remember(goal.arabicFontSize) { mutableStateOf(goal.arabicFontSize) }
+    var tempBengaliSize by remember(goal.bengaliFontSize) { mutableStateOf(goal.bengaliFontSize) }
+    var tempShowTranslation by remember(goal.showTranslation) { mutableStateOf(goal.showTranslation) }
+
+    // Bookmark note dialog state
+    var bookmarkDialogAyah by remember { mutableStateOf<Ayah?>(null) }
+    var bookmarkNoteText by remember { mutableStateOf("") }
+
+    // Audio playback state
+    var isAudioBarVisible by remember { mutableStateOf(false) }
+    var currentPlayingAyahIndex by remember { mutableIntStateOf(-1) }
+    var isAudioPlaying by remember { mutableStateOf(false) }
+    var isAudioBuffering by remember { mutableStateOf(false) }
+    var autoAdvance by remember { mutableStateOf(true) }
+
+    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+
+    val listState = rememberLazyListState()
+
+    // Scroll to initial Ayah once loaded
+    LaunchedEffect(surahDetail, initialAyahNumber) {
+        val s = surahDetail ?: return@LaunchedEffect
+        if (initialAyahNumber > 1 && s.ayahs.isNotEmpty()) {
+            val targetIdx = (initialAyahNumber - 1).coerceIn(0, s.ayahs.size - 1)
+            // +1 because item 0 is the Surah Header / Bismillah
+            listState.animateScrollToItem(targetIdx + 1)
+        }
+    }
+
+    // Clean up MediaPlayer on dispose
+    DisposableEffect(Unit) {
+        onDispose {
+            mediaPlayer?.release()
+            mediaPlayer = null
+        }
+    }
+
+    fun playAyahAudio(ayahIdx: Int) {
+        val detail = surahDetail ?: return
+        if (ayahIdx !in detail.ayahs.indices) return
+
+        currentPlayingAyahIndex = ayahIdx
+        isAudioBarVisible = true
+        isAudioBuffering = true
+        isAudioPlaying = false
+
+        mediaPlayer?.release()
+        val player = MediaPlayer().apply {
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .build()
+            )
+        }
+        mediaPlayer = player
+
+        val ayah = detail.ayahs[ayahIdx]
+        val audioUrl = QuranService.getAudioUrl(detail.number, ayah.numberInSurah)
+
+        try {
+            player.setDataSource(audioUrl)
+            player.setOnPreparedListener { mp ->
+                isAudioBuffering = false
+                isAudioPlaying = true
+                mp.start()
+
+                // Record reading position
+                onRecordRead(detail.number, ayah.numberInSurah, detail.nameBn, detail.nameAr)
+
+                // Scroll to currently playing Ayah
+                scope.launch {
+                    listState.animateScrollToItem(ayahIdx + 1)
+                }
+            }
+            player.setOnCompletionListener {
+                isAudioPlaying = false
+                if (autoAdvance && ayahIdx + 1 < detail.ayahs.size) {
+                    playAyahAudio(ayahIdx + 1)
+                }
+            }
+            player.setOnErrorListener { _, _, _ ->
+                isAudioBuffering = false
+                isAudioPlaying = false
+                true
+            }
+            player.prepareAsync()
+        } catch (e: Exception) {
+            isAudioBuffering = false
+            isAudioPlaying = false
+        }
+    }
+
+    fun togglePlayPause() {
+        val player = mediaPlayer ?: run {
+            if (currentPlayingAyahIndex >= 0) {
+                playAyahAudio(currentPlayingAyahIndex)
+            } else {
+                playAyahAudio(0)
+            }
+            return
+        }
+
+        if (player.isPlaying) {
+            player.pause()
+            isAudioPlaying = false
+        } else {
+            player.start()
+            isAudioPlaying = true
+        }
+    }
+
+    fun stopAudio() {
+        mediaPlayer?.stop()
+        mediaPlayer?.release()
+        mediaPlayer = null
+        isAudioPlaying = false
+        isAudioBuffering = false
+        isAudioBarVisible = false
+        currentPlayingAyahIndex = -1
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // --- Top Bar ---
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 4.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("quran_reader_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "ফিরে যান",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Column(modifier = Modifier.padding(start = 4.dp)) {
+                        Text(
+                            text = surahDetail?.let { "${BengaliFormat.number(it.number)}. ${it.nameBn}" } ?: "কুরআন পাঠ",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = surahDetail?.let { "${it.meaningBn} • ${it.revelationTypeBn} • ${BengaliFormat.number(it.totalAyahs)} আয়াত" } ?: "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Audio toggle button
+                    IconButton(
+                        onClick = {
+                            if (isAudioBarVisible) {
+                                stopAudio()
+                            } else {
+                                isAudioBarVisible = true
+                                if (currentPlayingAyahIndex < 0) {
+                                    playAyahAudio(0)
+                                } else {
+                                    playAyahAudio(currentPlayingAyahIndex)
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("quran_audio_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.VolumeUp,
+                            contentDescription = "তেলাওয়াত শুনুন",
+                            tint = if (isAudioBarVisible) SoftGold else MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    // Font settings button
+                    IconButton(
+                        onClick = { showSettingsDialog = true },
+                        modifier = Modifier.testTag("quran_font_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FormatSize,
+                            contentDescription = "ফন্ট সাইজ ও সেটিংস",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+
+        // --- Main Content / Ayahs LazyColumn ---
+        val detail = surahDetail
+        if (detail == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(bottom = 120.dp)
+            ) {
+                // Header: Surah Name in Arabic & Bismillah
+                item {
+                    SurahHeaderCard(surah = detail)
+                }
+
+                itemsIndexed(detail.ayahs) { index, ayah ->
+                    val isPlaying = currentPlayingAyahIndex == index
+                    val isBookmarked = bookmarks.any { it.surahNumber == detail.number && it.ayahNumber == ayah.numberInSurah }
+
+                    AyahCard(
+                        ayah = ayah,
+                        surahNumber = detail.number,
+                        surahNameBn = detail.nameBn,
+                        arabicFontSize = goal.arabicFontSize,
+                        bengaliFontSize = goal.bengaliFontSize,
+                        showTranslation = goal.showTranslation,
+                        isPlaying = isPlaying,
+                        isBookmarked = isBookmarked,
+                        onPlayClick = { playAyahAudio(index) },
+                        onBookmarkClick = {
+                            if (isBookmarked) {
+                                onToggleBookmark(detail.number, ayah.numberInSurah, detail.nameBn, "")
+                            } else {
+                                bookmarkDialogAyah = ayah
+                                bookmarkNoteText = ""
+                            }
+                        },
+                        onReadAction = {
+                            onRecordRead(detail.number, ayah.numberInSurah, detail.nameBn, detail.nameAr)
+                        }
+                    )
+                }
+
+                // Surah navigation buttons at bottom
+                item {
+                    SurahFooterNavigation(
+                        currentSurahNumber = detail.number,
+                        onNavigateSurah = { newSurah ->
+                            stopAudio()
+                            onNavigateSurah(newSurah, 1)
+                        }
+                    )
+                }
+            }
+        }
+
+        // --- Persistent Audio Recitation Bar ---
+        if (isAudioBarVisible && surahDetail != null) {
+            val detailSurah = surahDetail!!
+            val currentAyahNumber = if (currentPlayingAyahIndex in detailSurah.ayahs.indices) {
+                detailSurah.ayahs[currentPlayingAyahIndex].numberInSurah
+            } else 1
+
+            AudioPlayerBottomBar(
+                surahNameBn = detailSurah.nameBn,
+                ayahNumber = currentAyahNumber,
+                totalAyahs = detailSurah.totalAyahs,
+                isPlaying = isAudioPlaying,
+                isBuffering = isAudioBuffering,
+                autoAdvance = autoAdvance,
+                onPlayPause = { togglePlayPause() },
+                onPrevious = {
+                    if (currentPlayingAyahIndex > 0) {
+                        playAyahAudio(currentPlayingAyahIndex - 1)
+                    }
+                },
+                onNext = {
+                    if (currentPlayingAyahIndex + 1 < detailSurah.ayahs.size) {
+                        playAyahAudio(currentPlayingAyahIndex + 1)
+                    }
+                },
+                onToggleAutoAdvance = { autoAdvance = !autoAdvance },
+                onClose = { stopAudio() }
+            )
+        }
+    }
+
+    // --- Font & Display Settings Dialog ---
+    if (showSettingsDialog) {
+        AlertDialog(
+            onDismissRequest = { showSettingsDialog = false },
+            title = {
+                Text(
+                    text = "পঠন ও ফন্ট সাইজ সেটিংস",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "আরবি ফন্ট সাইজ: ${tempArabicSize.toInt()} sp",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Slider(
+                        value = tempArabicSize,
+                        onValueChange = { tempArabicSize = it },
+                        valueRange = 20f..42f,
+                        steps = 11
+                    )
+                    Text(
+                        text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
+                        fontSize = tempArabicSize.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = "বাংলা ফন্ট সাইজ: ${tempBengaliSize.toInt()} sp",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Slider(
+                        value = tempBengaliSize,
+                        onValueChange = { tempBengaliSize = it },
+                        valueRange = 13f..24f,
+                        steps = 11
+                    )
+                    Text(
+                        text = "শুরু করছি আল্লাহর নামে যিনি পরম করুণাময়, অতি দয়ালু।",
+                        fontSize = tempBengaliSize.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "বাংলা অনুবাদ প্রদর্শন করুন",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Switch(
+                            checked = tempShowTranslation,
+                            onCheckedChange = { tempShowTranslation = it }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onUpdateDisplaySettings(tempArabicSize, tempBengaliSize, tempShowTranslation)
+                        showSettingsDialog = false
+                    }
+                ) {
+                    Text("সংরক্ষণ করুন", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSettingsDialog = false }) {
+                    Text("বাতিল")
+                }
+            }
+        )
+    }
+
+    // --- Bookmark with Note Dialog ---
+    bookmarkDialogAyah?.let { ayah ->
+        val s = surahDetail ?: return@let
+        AlertDialog(
+            onDismissRequest = { bookmarkDialogAyah = null },
+            title = {
+                Text(
+                    text = "বুকমার্কে যোগ করুন",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "${s.nameBn} — আয়াত ${BengaliFormat.number(ayah.numberInSurah)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = bookmarkNoteText,
+                        onValueChange = { bookmarkNoteText = it },
+                        label = { Text("নোট (ঐচ্ছিক)") },
+                        placeholder = { Text("যেমন: খতমে তেলাওয়াতের বিরতি") },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 3
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onToggleBookmark(s.number, ayah.numberInSurah, s.nameBn, bookmarkNoteText.trim())
+                        bookmarkDialogAyah = null
+                    }
+                ) {
+                    Text("বুকমার্ক করুন", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { bookmarkDialogAyah = null }) {
+                    Text("বাতিল")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SurahHeaderCard(surah: SurahDetail) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.5f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = surah.nameAr,
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "${surah.nameBn} (${surah.meaningBn})",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "${surah.revelationTypeBn} • ${BengaliFormat.number(surah.totalAyahs)} আয়াত",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // Bismillah banner (All Surahs except At-Tawbah (Surah 9))
+            if (surah.number != 9) {
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = SoftGold.copy(alpha = 0.3f), thickness = 1.dp)
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AyahCard(
+    ayah: Ayah,
+    surahNumber: Int,
+    surahNameBn: String,
+    arabicFontSize: Float,
+    bengaliFontSize: Float,
+    showTranslation: Boolean,
+    isPlaying: Boolean,
+    isBookmarked: Boolean,
+    onPlayClick: () -> Unit,
+    onBookmarkClick: () -> Unit,
+    onReadAction: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clickable { onReadAction() },
+        colors = CardDefaults.cardColors(
+            containerColor = if (isPlaying) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.surface
+            }
+        ),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(
+            width = if (isPlaying) 1.5.dp else 1.dp,
+            color = if (isPlaying) SoftGold else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
+            // Ayah Top Bar: Number badge, reference, and quick actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Ayah number badge
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.6f)),
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = BengaliFormat.number(ayah.numberInSurah),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Text(
+                        text = "আয়াত ${BengaliFormat.number(ayah.numberInSurah)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    if (ayah.sajda) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            color = SoftGold.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(4.dp)
+                        ) {
+                            Text(
+                                text = "সিজদাহ",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SoftGold,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Play single Ayah button
+                    IconButton(
+                        onClick = onPlayClick,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = "তেলাওয়াত শুনুন",
+                            tint = if (isPlaying) SoftGold else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    // Bookmark button
+                    IconButton(
+                        onClick = onBookmarkClick,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            contentDescription = "বুকমার্ক",
+                            tint = if (isBookmarked) SoftGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Arabic Uthmani text with diacritics (RTL, bold)
+            Text(
+                text = ayah.textAr,
+                fontSize = arabicFontSize.sp,
+                lineHeight = (arabicFontSize * 1.8f).sp,
+                fontWeight = FontWeight.Normal,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Right,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            )
+
+            // Bengali Translation (Muhiuddin Khan)
+            if (showTranslation && ayah.textBn.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = ayah.textBn,
+                    fontSize = bengaliFontSize.sp,
+                    lineHeight = (bengaliFontSize * 1.5f).sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioPlayerBottomBar(
+    surahNameBn: String,
+    ayahNumber: Int,
+    totalAyahs: Int,
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    autoAdvance: Boolean,
+    onPlayPause: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onToggleAutoAdvance: () -> Unit,
+    onClose: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 8.dp,
+        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.4f)),
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "মিশারী রাশিদ আল-আফাসী",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "$surahNameBn • আয়াত ${BengaliFormat.number(ayahNumber)} / ${BengaliFormat.number(totalAyahs)}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Auto-advance indicator
+                    Surface(
+                        color = if (autoAdvance) SoftGold.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.clickable { onToggleAutoAdvance() }
+                    ) {
+                        Text(
+                            text = if (autoAdvance) "ধারাবাহিক চালু" else "ধারাবাহিক বন্ধ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (autoAdvance) SoftGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "প্লেয়ার বন্ধ করুন",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Player control buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onPrevious) {
+                    Icon(
+                        imageVector = Icons.Default.SkipPrevious,
+                        contentDescription = "আগের আয়াত",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Surface(
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clickable(enabled = !isBuffering) { onPlayPause() }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (isBuffering) {
+                            CircularProgressIndicator(
+                                color = OffWhite,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (isPlaying) "বিরতি" else "চালান",
+                                tint = OffWhite,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                IconButton(onClick = onNext) {
+                    Icon(
+                        imageVector = Icons.Default.SkipNext,
+                        contentDescription = "পরের আয়াত",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SurahFooterNavigation(
+    currentSurahNumber: Int,
+    onNavigateSurah: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (currentSurahNumber > 1) {
+            OutlinedButton(
+                onClick = { onNavigateSurah(currentSurahNumber - 1) },
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "পূর্ববর্তী সূরা",
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+        } else {
+            Spacer(modifier = Modifier.width(1.dp))
+        }
+
+        if (currentSurahNumber < 114) {
+            OutlinedButton(
+                onClick = { onNavigateSurah(currentSurahNumber + 1) },
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+            ) {
+                Text(
+                    text = "পরবর্তী সূরা",
+                    style = MaterialTheme.typography.labelMedium
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
