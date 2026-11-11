@@ -72,9 +72,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.config.BengaliFormat
+import com.example.data.AppSettingsEntity
 import com.example.data.GoalEntity
+import com.example.data.QuranLastReadEntity
 import com.example.data.RoutineEntity
 import com.example.data.TaskEntity
+import com.example.services.FocusCategory
 import com.example.services.GoalWithComputedProgress
 import com.example.state.DinlipiUiState
 import com.example.ui.theme.CardWhite
@@ -105,15 +108,29 @@ fun MyLifeScreen(
     onDeleteTask: (String) -> Unit,
     onSaveGoal: (id: String?, title: String, category: String, deadline: String, manualProgress: Int, done: Boolean) -> Unit,
     onToggleGoalDone: (GoalEntity) -> Unit,
-    onDeleteGoal: (String) -> Unit
+    onDeleteGoal: (String) -> Unit,
+    quranLastRead: QuranLastReadEntity? = null,
+    onStartFocusSession: (
+        category: FocusCategory,
+        plannedMinutes: Int,
+        topicTitle: String,
+        relatedSurahNumber: Int?,
+        relatedAyahNumber: Int?,
+        relatedTaskId: String?
+    ) -> Unit = { _, _, _, _, _, _ -> },
+    onOpenActiveFocusSession: () -> Unit = {},
+    onDeleteFocusSession: (String) -> Unit = {},
+    onUpdateFocusGoalMinutes: (Int) -> Unit = {},
+    onUpdateSettings: ((AppSettingsEntity) -> AppSettingsEntity) -> Unit = {},
+    onShowToast: (String) -> Unit = {}
 ) {
-    val subTabs = listOf("রুটিন", "কাজ", "লক্ষ্য")
+    val subTabs = listOf("রুটিন", "কাজ", "লক্ষ্য", "ফোকাস")
 
     Column(modifier = Modifier.fillMaxSize()) {
         TabRow(
-            selectedTabIndex = selectedSubTab,
-            containerColor = CardWhite,
-            contentColor = DeepEmerald
+            selectedTabIndex = selectedSubTab.coerceIn(0, 3),
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.primary
         ) {
             subTabs.forEachIndexed { index, label ->
                 Tab(
@@ -124,6 +141,7 @@ fun MyLifeScreen(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
                             fontWeight = if (selectedSubTab == index) FontWeight.Bold else FontWeight.Medium
                         )
                     }
@@ -144,11 +162,21 @@ fun MyLifeScreen(
                 onToggleTaskDone = onToggleTaskDone,
                 onDeleteTask = onDeleteTask
             )
-            else -> GoalsSubScreen(
+            2 -> GoalsSubScreen(
                 state = state,
                 onSaveGoal = onSaveGoal,
                 onToggleGoalDone = onToggleGoalDone,
                 onDeleteGoal = onDeleteGoal
+            )
+            else -> FocusScreen(
+                state = state,
+                quranLastRead = quranLastRead,
+                onStartFocusSession = onStartFocusSession,
+                onOpenActiveSession = onOpenActiveFocusSession,
+                onDeleteSession = onDeleteFocusSession,
+                onUpdateGoalMinutes = onUpdateFocusGoalMinutes,
+                onUpdateSettings = onUpdateSettings,
+                onShowToast = onShowToast
             )
         }
     }

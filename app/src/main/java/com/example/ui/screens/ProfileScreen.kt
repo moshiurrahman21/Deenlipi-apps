@@ -434,6 +434,27 @@ fun ProfileScreen(
                         )
                     }
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("ফোকাস সেশন সমাপ্তি নোটিফিকেশন", style = MaterialTheme.typography.bodyMedium)
+                            Text("ফোকাস সময় শেষ হলে মৃদু নোটিফিকেশন দেখাবে", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                        }
+                        Switch(
+                            checked = s.focusCompletionNotifEnabled && hasPerm,
+                            onCheckedChange = { wantEnable ->
+                                if (wantEnable && !hasPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    onUpdateSettings { st -> st.copy(focusCompletionNotifEnabled = wantEnable) }
+                                }
+                            }
+                        )
+                    }
+
                     Text(
                         text = "নীরব সময় (Quiet Hours): রাত ${BengaliFormat.toBengaliDigits(s.quietStart)} থেকে ভোর ${BengaliFormat.toBengaliDigits(s.quietEnd)} · দৈনিক সর্বোচ্চ ${BengaliFormat.number(s.dailyReminderCap)} টি রিমাইন্ডার",
                         style = MaterialTheme.typography.bodySmall,
@@ -726,6 +747,7 @@ fun ProfileScreen(
                     Text("• রুটিন: ${BengaliFormat.number(backupPreview.routinesCount)} টি")
                     Text("• দৈনিক রিভিউ: ${BengaliFormat.number(backupPreview.reviewsCount)} টি")
                     Text("• সদকা লক্ষ্য: ${BengaliFormat.number(backupPreview.savingsCount)} টি")
+                    Text("• ফোকাস সেশন: ${BengaliFormat.number(backupPreview.focusSessionsCount)} টি")
                 }
             },
             confirmButton = {

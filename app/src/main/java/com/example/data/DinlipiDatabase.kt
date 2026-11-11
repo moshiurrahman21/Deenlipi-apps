@@ -31,9 +31,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TasbihSessionEntity::class,
         MorningEveningAdhkarLogEntity::class,
         GardenPlantEntity::class,
-        GardenActivityEntity::class
+        GardenActivityEntity::class,
+        FocusSessionEntity::class,
+        ActiveFocusSessionEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class DinlipiDatabase : RoomDatabase() {
@@ -383,6 +385,86 @@ abstract class DinlipiDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Migration from version 7 to 8 (Sprint 2.6 — Focus & Deep Work System).
+         * Safe non-destructive migration adding focus settings columns, focus_sessions, and active_focus_session.
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `focusDailyGoalMinutes` INTEGER NOT NULL DEFAULT 60")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `focusCompletionNotifEnabled` INTEGER NOT NULL DEFAULT 0")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `focus_sessions` (
+                        `id` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `topicTitle` TEXT NOT NULL,
+                        `relatedSurahNumber` INTEGER,
+                        `relatedAyahNumber` INTEGER,
+                        `relatedTaskId` TEXT,
+                        `plannedDurationMinutes` INTEGER NOT NULL,
+                        `actualDurationSeconds` INTEGER NOT NULL,
+                        `startedAtMillis` INTEGER NOT NULL,
+                        `endedAtMillis` INTEGER NOT NULL,
+                        `dateKey` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `reflectionNote` TEXT NOT NULL,
+                        `dedupKey` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_focus_sessions_dateKey_status` 
+                    ON `focus_sessions` (`dateKey`, `status`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_focus_sessions_category` 
+                    ON `focus_sessions` (`category`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_focus_sessions_endedAtMillis` 
+                    ON `focus_sessions` (`endedAtMillis`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS `index_focus_sessions_dedupKey` 
+                    ON `focus_sessions` (`dedupKey`)
+                    """.trimIndent()
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `active_focus_session` (
+                        `id` TEXT NOT NULL,
+                        `sessionUuid` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `topicTitle` TEXT NOT NULL,
+                        `relatedSurahNumber` INTEGER,
+                        `relatedAyahNumber` INTEGER,
+                        `relatedTaskId` TEXT,
+                        `plannedDurationSeconds` INTEGER NOT NULL,
+                        `accumulatedElapsedMs` INTEGER NOT NULL,
+                        `segmentStartWallMs` INTEGER,
+                        `segmentStartElapsedMs` INTEGER,
+                        `startedAtMillis` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): DinlipiDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -396,7 +478,8 @@ abstract class DinlipiDatabase : RoomDatabase() {
                         MIGRATION_3_4,
                         MIGRATION_4_5,
                         MIGRATION_5_6,
-                        MIGRATION_6_7
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
                     )
                     // Note: Destructive migration is strictly forbidden to preserve user data
                     .build()

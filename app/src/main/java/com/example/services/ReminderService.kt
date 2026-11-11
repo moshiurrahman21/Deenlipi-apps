@@ -42,7 +42,9 @@ object ReminderService {
     const val PRAYER_CHANNEL_ID = "dinlipi_prayer_reminders"
     const val ACTION_PRAYER_ALERT = "com.aistudio.dinlipi.ACTION_PRAYER_ALERT"
     const val ACTION_GARDEN_REMINDER = "com.aistudio.dinlipi.ACTION_GARDEN_REMINDER"
+    const val ACTION_FOCUS_COMPLETED = "com.aistudio.dinlipi.ACTION_FOCUS_COMPLETED"
     const val GARDEN_NOTIF_ID = 3401
+    const val FOCUS_NOTIF_ID = 3501
 
     val encouragingMessagesBn: List<String> = listOf(
         "আপনার কাজটি এখনও শেষ করেননি — একটু সময় বের করে শেষ করে ফেলুন।",
@@ -443,6 +445,57 @@ object ReminderService {
         }
     }
 
+    fun scheduleFocusCompletionAlert(
+        context: Context,
+        targetEndWallMs: Long,
+        sessionUuid: String,
+        categoryTitleBn: String,
+        settings: AppSettingsEntity
+    ) {
+        cancelFocusCompletionAlert(context)
+        if (!settings.focusCompletionNotifEnabled || !hasNotificationPermission(context)) return
+        if (targetEndWallMs <= System.currentTimeMillis() + 1_000L) return
+
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intent = Intent(context, ReminderBroadcastReceiver::class.java).apply {
+            action = ACTION_FOCUS_COMPLETED
+            putExtra("sessionUuid", sessionUuid)
+            putExtra("categoryTitleBn", categoryTitleBn)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            FOCUS_NOTIF_ID,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            if (canScheduleExactAlarms(context)) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetEndWallMs, pi)
+            } else {
+                alarmManager.set(AlarmManager.RTC_WAKEUP, targetEndWallMs, pi)
+            }
+        } catch (se: SecurityException) {
+            se.printStackTrace()
+        }
+    }
+
+    fun cancelFocusCompletionAlert(context: Context) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intent = Intent(context, ReminderBroadcastReceiver::class.java).apply {
+            action = ACTION_FOCUS_COMPLETED
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            FOCUS_NOTIF_ID,
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pi != null) {
+            alarmManager.cancel(pi)
+            pi.cancel()
+        }
+    }
+
     fun syncScheduledReminders(context: Context, settings: AppSettingsEntity) {
         syncPrayerReminders(context, settings)
         syncGardenReminder(context, settings)
@@ -530,6 +583,33 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
                     body = JannahGardenService.GARDEN_GENTLE_REMINDER_BN,
                     notificationId = ReminderService.GARDEN_NOTIF_ID
                 )
+            }
+            ReminderService.ACTION_FOCUS_COMPLETED -> {
+                val expectedUuid = intent.getStringExtra("sessionUuid")
+                val categoryTitle = intent.getStringExtra("categoryTitleBn") ?: "ফোকাস"
+                val pendingResult = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val appContext = context.applicationContext
+                        val db = DinlipiDatabase.getInstance(appContext)
+                        val active = db.dao().getActiveFocusSessionOnce()
+                        if (active != null &&
+                            active.status == ActiveFocusStatus.RUNNING &&
+                            (expectedUuid == null || active.sessionUuid == expectedUuid)
+                        ) {
+                            ReminderService.sendLocalNotification(
+                                context = appContext,
+                                title = "ফোকাস সম্পন্ন",
+                                body = "আপনার $categoryTitle সেশনটি সম্পন্ন হয়েছে। আলহামদুলিল্লাহ, এখন অনুভূতি সংরক্ষণ করতে পারেন।",
+                                notificationId = ReminderService.FOCUS_NOTIF_ID
+                            )
+                        }
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
             }
         }
     }

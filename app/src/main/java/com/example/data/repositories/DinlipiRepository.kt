@@ -1,11 +1,13 @@
 package com.example.data.repositories
 
 import com.example.config.BengaliFormat
+import com.example.data.ActiveFocusSessionEntity
 import com.example.data.AfterPrayerAmalLogEntity
 import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
 import com.example.data.DhikrEntity
 import com.example.data.DinlipiDao
+import com.example.data.FocusSessionEntity
 import com.example.data.GardenActivityEntity
 import com.example.data.GardenPlantEntity
 import com.example.data.GoalEntity
@@ -25,8 +27,13 @@ import com.example.data.SavingsGoalEntity
 import com.example.data.SunnahRecordEntity
 import com.example.data.TasbihSessionEntity
 import com.example.data.TaskEntity
+import com.example.services.ActiveFocusStatus
+import com.example.services.FocusCategory
+import com.example.services.FocusSessionStatus
+import com.example.services.FocusTimerEngine
 import com.example.services.GardenType
 import com.example.services.JannahGardenService
+import com.example.services.LifeGrowthService
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
@@ -59,6 +66,8 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     val morningEveningAdhkarLogsFlow: Flow<List<MorningEveningAdhkarLogEntity>> = dao.observeAllMorningEveningAdhkarLogs()
     val gardenPlantsFlow: Flow<List<GardenPlantEntity>> = dao.observeAllGardenPlants()
     val gardenActivitiesFlow: Flow<List<GardenActivityEntity>> = dao.observeAllGardenActivities()
+    val focusSessionsFlow: Flow<List<FocusSessionEntity>> = dao.observeAllFocusSessions()
+    val activeFocusSessionFlow: Flow<ActiveFocusSessionEntity?> = dao.observeActiveFocusSession()
 
     /**
      * Ensures initial settings, default habit, and default verified dhikrs exist.
@@ -970,6 +979,126 @@ class DinlipiRepository(private val dao: DinlipiDao) {
         } else {
             dao.deleteMorningEveningAdhkarLog(date, period, adhkarId)
         }
+    }
+
+    // --- Focus & Deep Work Operations ---
+    suspend fun getActiveFocusSessionOnce(): ActiveFocusSessionEntity? =
+        dao.getActiveFocusSessionOnce()
+
+    suspend fun startFocusSession(
+        category: FocusCategory,
+        plannedMinutes: Int,
+        topicTitle: String,
+        relatedSurahNumber: Int? = null,
+        relatedAyahNumber: Int? = null,
+        relatedTaskId: String? = null,
+        nowWallMs: Long = System.currentTimeMillis(),
+        nowMonoMs: Long = FocusTimerEngine.currentMonotonicMs(nowWallMs)
+    ): Result<ActiveFocusSessionEntity> {
+        val existing = dao.getActiveFocusSessionOnce()
+        if (existing != null && existing.status != ActiveFocusStatus.AWAITING_COMPLETION) {
+            // Prevent duplicate concurrent timers cleanly by returning existing session failure
+            return Result.failure(IllegalStateException("ইতিমধ্যে একটি ফোকাস সেশন চালু আছে।"))
+        }
+        val created = FocusTimerEngine.createActiveSession(
+            category = category,
+            plannedMinutes = plannedMinutes,
+            topicTitle = topicTitle,
+            relatedSurahNumber = relatedSurahNumber,
+            relatedAyahNumber = relatedAyahNumber,
+            relatedTaskId = relatedTaskId,
+            nowWallMs = nowWallMs,
+            nowMonoMs = nowMonoMs
+        )
+        created.onSuccess { session ->
+            dao.upsertActiveFocusSession(session)
+        }
+        return created
+    }
+
+    suspend fun pauseActiveFocusSession(
+        nowWallMs: Long = System.currentTimeMillis(),
+        nowMonoMs: Long = FocusTimerEngine.currentMonotonicMs(nowWallMs)
+    ): ActiveFocusSessionEntity? {
+        val existing = dao.getActiveFocusSessionOnce() ?: return null
+        val updated = FocusTimerEngine.pause(existing, nowWallMs, nowMonoMs)
+        dao.upsertActiveFocusSession(updated)
+        return updated
+    }
+
+    suspend fun resumeActiveFocusSession(
+        nowWallMs: Long = System.currentTimeMillis(),
+        nowMonoMs: Long = FocusTimerEngine.currentMonotonicMs(nowWallMs)
+    ): ActiveFocusSessionEntity? {
+        val existing = dao.getActiveFocusSessionOnce() ?: return null
+        val updated = FocusTimerEngine.resume(existing, nowWallMs, nowMonoMs)
+        dao.upsertActiveFocusSession(updated)
+        return updated
+    }
+
+    suspend fun moveActiveFocusToCompletion(
+        nowWallMs: Long = System.currentTimeMillis(),
+        nowMonoMs: Long = FocusTimerEngine.currentMonotonicMs(nowWallMs)
+    ): ActiveFocusSessionEntity? {
+        val existing = dao.getActiveFocusSessionOnce() ?: return null
+        val updated = FocusTimerEngine.moveToAwaitingCompletion(existing, nowWallMs, nowMonoMs)
+        if (updated != existing) {
+            dao.upsertActiveFocusSession(updated)
+        }
+        return updated
+    }
+
+    /**
+     * Finalizes active session as COMPLETED or CANCELLED atomically.
+     * ONLY COMPLETED sessions contribute to Life Growth Garden ("FOCUS"); NEVER creates Jannah trees.
+     */
+    suspend fun finalizeActiveFocusSession(
+        status: String,
+        reflectionNote: String = "",
+        nowWallMs: Long = System.currentTimeMillis(),
+        nowMonoMs: Long = FocusTimerEngine.currentMonotonicMs(nowWallMs),
+        timeZone: java.util.TimeZone = java.util.TimeZone.getDefault()
+    ): Result<FocusSessionEntity> {
+        val active = dao.getActiveFocusSessionOnce()
+            ?: return Result.failure(IllegalStateException("কোনো চলমান ফোকাস সেশন পাওয়া যায়নি।"))
+
+        val finalized = FocusTimerEngine.buildFinalizedSessionEntity(
+            active = active,
+            finalStatus = status,
+            reflectionNote = reflectionNote,
+            nowWallMs = nowWallMs,
+            nowMonoMs = nowMonoMs,
+            timeZone = timeZone
+        )
+
+        val gardenActivity = if (status == FocusSessionStatus.COMPLETED && finalized.actualDurationSeconds > 0) {
+            GardenActivityEntity(
+                gardenType = GardenType.LIFE.id,
+                category = "FOCUS",
+                activityType = "FOCUS",
+                relatedActivityId = finalized.id,
+                activityDate = finalized.dateKey,
+                activityCount = 1,
+                dedupKey = "LIFE:FOCUS:${finalized.id}",
+                createdAt = nowWallMs
+            )
+        } else {
+            null
+        }
+
+        dao.finalizeFocusSessionTransaction(
+            session = finalized,
+            lifeGardenActivity = gardenActivity,
+            computeLifeStage = { total -> LifeGrowthService.calculateStage(total).id }
+        )
+        return Result.success(finalized)
+    }
+
+    suspend fun deleteFocusSession(sessionId: String) {
+        dao.deleteFocusSessionAndSyncGardenTransaction(
+            sessionId = sessionId,
+            computeLifeStage = { total -> LifeGrowthService.calculateStage(total).id }
+        )
     }
 
     suspend fun getDaoForBackup(): DinlipiDao = dao

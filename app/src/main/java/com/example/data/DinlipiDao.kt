@@ -481,6 +481,97 @@ interface DinlipiDao {
     @Query("DELETE FROM garden_activities")
     suspend fun clearGardenActivities()
 
+    @Query("DELETE FROM garden_activities WHERE dedupKey = :dedupKey")
+    suspend fun deleteGardenActivityByDedupKey(dedupKey: String)
+
+    @Query("DELETE FROM garden_plants WHERE id = :id")
+    suspend fun deleteGardenPlantById(id: String)
+
+    // --- Focus & Deep Work Sessions (Sprint 2.6) ---
+    @Query("SELECT * FROM focus_sessions ORDER BY endedAtMillis DESC")
+    fun observeAllFocusSessions(): Flow<List<FocusSessionEntity>>
+
+    @Query("SELECT * FROM focus_sessions ORDER BY endedAtMillis DESC")
+    suspend fun getAllFocusSessionsOnce(): List<FocusSessionEntity>
+
+    @Query("SELECT COUNT(*) FROM focus_sessions WHERE status = 'COMPLETED'")
+    suspend fun countCompletedFocusSessionsOnce(): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertFocusSessionIgnoreConflict(session: FocusSessionEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertFocusSessionsIgnore(sessions: List<FocusSessionEntity>)
+
+    @Query("DELETE FROM focus_sessions WHERE id = :id")
+    suspend fun deleteFocusSessionById(id: String)
+
+    @Query("DELETE FROM focus_sessions")
+    suspend fun clearFocusSessions()
+
+    @Query("SELECT * FROM active_focus_session WHERE id = 'active_session' LIMIT 1")
+    fun observeActiveFocusSession(): Flow<ActiveFocusSessionEntity?>
+
+    @Query("SELECT * FROM active_focus_session WHERE id = 'active_session' LIMIT 1")
+    suspend fun getActiveFocusSessionOnce(): ActiveFocusSessionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertActiveFocusSession(session: ActiveFocusSessionEntity)
+
+    @Query("DELETE FROM active_focus_session")
+    suspend fun clearActiveFocusSession()
+
+    @Transaction
+    suspend fun finalizeFocusSessionTransaction(
+        session: FocusSessionEntity,
+        lifeGardenActivity: GardenActivityEntity?,
+        computeLifeStage: (Int) -> String
+    ): Boolean {
+        val insertedRowId = insertFocusSessionIgnoreConflict(session)
+        clearActiveFocusSession()
+        if (insertedRowId == -1L) {
+            return false // Duplicate save blocked atomically
+        }
+        // Strict rule: ONLY COMPLETED focus sessions contribute to LIFE GROWTH; NEVER touches Jannah Garden
+        if (session.status == "COMPLETED" && lifeGardenActivity != null) {
+            recordGardenPlantActivityTransaction(
+                plantId = "life_plant_focus",
+                gardenType = "LIFE",
+                plantType = "FOCUS_LOTUS",
+                category = "FOCUS",
+                title = "মনোযোগ (ফোকাস) পদ্ম",
+                relatedDhikrId = null,
+                activity = lifeGardenActivity,
+                computeStage = computeLifeStage
+            )
+        }
+        return true
+    }
+
+    @Transaction
+    suspend fun deleteFocusSessionAndSyncGardenTransaction(
+        sessionId: String,
+        computeLifeStage: (Int) -> String
+    ) {
+        deleteFocusSessionById(sessionId)
+        deleteGardenActivityByDedupKey("LIFE:FOCUS:$sessionId")
+        val remainingCompleted = countCompletedFocusSessionsOnce()
+        val existingPlant = getGardenPlantById("life_plant_focus")
+        if (existingPlant != null) {
+            if (remainingCompleted <= 0) {
+                deleteGardenPlantById("life_plant_focus")
+            } else {
+                upsertGardenPlant(
+                    existingPlant.copy(
+                        totalActionsCount = remainingCompleted,
+                        growthStage = computeLifeStage(remainingCompleted),
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
+    }
+
     @Transaction
     suspend fun recordGardenPlantActivityTransaction(
         plantId: String,
@@ -550,6 +641,8 @@ interface DinlipiDao {
         clearMorningEveningAdhkarLogs()
         clearGardenActivities()
         clearGardenPlants()
+        clearActiveFocusSession()
+        clearFocusSessions()
         upsertSettings(resetSettings)
         upsertHabit(defaultHabit)
     }
@@ -578,7 +671,8 @@ interface DinlipiDao {
         tasbihSessions: List<TasbihSessionEntity> = emptyList(),
         morningEveningAdhkarLogs: List<MorningEveningAdhkarLogEntity> = emptyList(),
         gardenPlants: List<GardenPlantEntity> = emptyList(),
-        gardenActivities: List<GardenActivityEntity> = emptyList()
+        gardenActivities: List<GardenActivityEntity> = emptyList(),
+        focusSessions: List<FocusSessionEntity> = emptyList()
     ) {
         clearDeeds()
         clearHabitLogs()
@@ -602,6 +696,8 @@ interface DinlipiDao {
         clearMorningEveningAdhkarLogs()
         clearGardenActivities()
         clearGardenPlants()
+        clearActiveFocusSession()
+        clearFocusSessions()
 
         upsertSettings(settings)
         insertDeeds(deeds)
@@ -630,5 +726,6 @@ interface DinlipiDao {
         insertMorningEveningAdhkarLogs(morningEveningAdhkarLogs)
         insertGardenPlants(gardenPlants.distinctBy { it.id })
         insertGardenActivitiesIgnore(gardenActivities.distinctBy { it.dedupKey })
+        insertFocusSessionsIgnore(focusSessions.distinctBy { it.dedupKey })
     }
 }

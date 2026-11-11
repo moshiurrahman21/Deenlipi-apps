@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,10 +32,12 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Park
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -76,6 +79,8 @@ import com.example.data.TaskEntity
 import com.example.services.AmalAvailabilityService
 import com.example.services.BalanceScaleStatus
 import com.example.services.DailyPrayerSchedule
+import com.example.services.FocusCategory
+import com.example.services.FocusTimerEngine
 import com.example.services.IslamicInspirationShareService
 import com.example.services.PrayerTimesService
 import com.example.state.DinlipiUiState
@@ -123,7 +128,9 @@ fun HomeScreen(
     onGoToQuran: () -> Unit = {},
     onGoToMorningEveningAdhkar: (String) -> Unit = {},
     onGoToTasbih: () -> Unit = {},
-    onGoToGarden: (String) -> Unit = {}
+    onGoToGarden: (String) -> Unit = {},
+    onGoToFocus: () -> Unit = {},
+    onQuickStartFocus: () -> Unit = {}
 ) {
     var showDistrictPicker by remember { mutableStateOf(false) }
     var showInspirationShareDialog by remember { mutableStateOf(false) }
@@ -135,7 +142,8 @@ fun HomeScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .testTag("home_lazy_list"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // --- 1. Greeting and Date Header ---
@@ -263,6 +271,15 @@ fun HomeScreen(
             GardenHomeShortcutCard(
                 state = state,
                 onOpenGarden = { onGoToGarden(state.settings.preferredGarden) }
+            )
+        }
+
+        // --- 5C. Compact Focus & Deep Work Card ---
+        item {
+            FocusHomeShortcutCard(
+                state = state,
+                onOpenFocus = onGoToFocus,
+                onQuickStart = onQuickStartFocus
             )
         }
 
@@ -895,6 +912,107 @@ private fun GardenHomeShortcutCard(
             ) {
                 Text(
                     text = "দেখুন",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 5C. Compact Focus & Deep Work Card
+// ----------------------------------------------------------------------------
+@Composable
+private fun FocusHomeShortcutCard(
+    state: DinlipiUiState,
+    onOpenFocus: () -> Unit,
+    onQuickStart: () -> Unit
+) {
+    val activeSnap = state.focusTimerSnapshot
+    val summary = state.focusSummary
+    val subtitleText = when {
+        activeSnap != null -> {
+            val cat = FocusCategory.fromId(activeSnap.activeSession.category)
+            "চলমান: ${cat.shortTitleBn} · ${FocusTimerEngine.formatClockBn(activeSnap.remainingSeconds)} বাকি"
+        }
+        summary.lastCompletedSession != null -> {
+            val lastCat = FocusCategory.fromId(summary.lastCompletedSession.category)
+            "আজ: ${FocusTimerEngine.formatDurationFromSecondsBn(summary.todayFocusSeconds)} · সর্বশেষ: ${lastCat.shortTitleBn}"
+        }
+        summary.todayFocusSeconds > 0 -> {
+            "আজকের ফোকাস: ${FocusTimerEngine.formatDurationFromSecondsBn(summary.todayFocusSeconds)}"
+        }
+        else -> {
+            "আজকের ফোকাস: ০ মি. · ২৫ মিনিটের সেশন শুরু করুন"
+        }
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpenFocus() }
+            .testTag("home_focus_shortcut_card"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.45f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = CircleShape,
+                modifier = Modifier.size(46.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Timer,
+                        contentDescription = "ফোকাস ও গভীর মনোযোগ",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "গভীর মনোযোগ (ফোকাস)",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitleText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (activeSnap != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Button(
+                onClick = if (activeSnap != null) onOpenFocus else onQuickStart,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.testTag("home_focus_quick_start_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(2.dp))
+                Text(
+                    text = if (activeSnap != null) "খুলুন" else "শুরু",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold
                 )

@@ -3,6 +3,7 @@ package com.example.services
 import com.example.data.AfterPrayerAmalLogEntity
 import com.example.data.DeedEntity
 import com.example.data.DhikrEntity
+import com.example.data.FocusSessionEntity
 import com.example.data.GardenActivityEntity
 import com.example.data.GardenPlantEntity
 import com.example.data.GoalEntity
@@ -271,7 +272,8 @@ object LifeGrowthService {
         routineLogs: List<RoutineLogEntity>,
         tasks: List<TaskEntity>,
         goals: List<GoalEntity>,
-        persistedPlants: List<GardenPlantEntity>
+        persistedPlants: List<GardenPlantEntity>,
+        focusSessions: List<FocusSessionEntity> = emptyList()
     ): List<LifeGrowthPlantState> {
         val persistedByCategory = persistedPlants
             .filter { it.gardenType == GardenType.LIFE.id }
@@ -309,6 +311,10 @@ object LifeGrowthService {
         val planningCount = routineLogs.count { it.completed } +
             tasks.count { it.done && !it.category.contains("শিক্ষা") && !it.category.contains("পড়া") }
         val goalsCount = goals.count { it.done }
+
+        val completedFocus = focusSessions.filter { it.status == FocusSessionStatus.COMPLETED }
+        val focusCount = completedFocus.size
+        val focusMinutes = completedFocus.sumOf { it.actualDurationSeconds.coerceAtLeast(0) } / 60
 
         return listOf(
             LifeGrowthPlantState(
@@ -415,20 +421,23 @@ object LifeGrowthService {
                 targetSubTabIndex = 2,
                 recentDetailBn = if (goalsCount > 0) "অর্জিত লক্ষ্য: $goalsCount টি" else "একটি ব্যক্তিগত লক্ষ্য সম্পন্ন করুন"
             ),
-            // Pending module explicitly marked (NEVER fakes Focus data!)
             LifeGrowthPlantState(
                 plantId = "life_plant_focus",
                 categoryKey = "FOCUS",
                 titleBn = "মনোযোগ (ফোকাস) পদ্ম",
                 subtitleBn = "গভীর মনোযোগ ও ফোকাস সেশন",
                 visualType = PlantVisualType.FOCUS_LOTUS,
-                activityCount = 0,
-                stage = GrowthStage.DORMANT,
-                isModuleImplemented = false,
-                pendingMessageBn = "ফোকাস টাইমার মডিউল আসন্ন — এই মডিউল যুক্ত হলে আপনার ফোকাস সেশন স্বয়ংক্রিয়ভাবে এখানে যুক্ত হবে।",
+                activityCount = focusCount,
+                stage = resolvedStage("FOCUS", focusCount),
+                isModuleImplemented = true,
+                pendingMessageBn = null,
                 targetTabIndex = 1,
-                targetSubTabIndex = 0,
-                recentDetailBn = "ফোকাস টাইমার মডিউল এখনও সংযুক্ত হয়নি"
+                targetSubTabIndex = 3,
+                recentDetailBn = if (focusCount > 0) {
+                    "সম্পন্ন ফোকাস: $focusCount বার ($focusMinutes মি.)"
+                } else {
+                    "প্রথম ফোকাস ও গভীর মনোযোগ সেশন শুরু করুন"
+                }
             )
         )
     }

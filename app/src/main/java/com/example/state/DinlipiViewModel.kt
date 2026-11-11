@@ -5,10 +5,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.config.BengaliFormat
+import com.example.data.ActiveFocusSessionEntity
 import com.example.data.AfterPrayerAmalLogEntity
 import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
 import com.example.data.DhikrEntity
+import com.example.data.FocusSessionEntity
 import com.example.data.GardenActivityEntity
 import com.example.data.GardenPlantEntity
 import com.example.data.GoalEntity
@@ -34,6 +36,13 @@ import com.example.services.BackupRestoreService
 import com.example.services.BalanceScaleStatus
 import com.example.services.DailyPrayerSchedule
 import com.example.services.DayChartMetric
+import com.example.services.ActiveFocusStatus
+import com.example.services.FocusAnalyticsService
+import com.example.services.FocusCategory
+import com.example.services.FocusDashboardSummary
+import com.example.services.FocusSessionStatus
+import com.example.services.FocusTimerEngine
+import com.example.services.FocusTimerSnapshot
 import com.example.services.GoalWithComputedProgress
 import com.example.services.JannahGardenService
 import com.example.services.JannahPlantDisplayState
@@ -92,6 +101,10 @@ data class DinlipiUiState(
     val jannahPlants: List<JannahPlantDisplayState> = JannahGardenService.buildJannahPlantStates(emptyList(), emptyList()),
     val lifeGrowthPlants: List<LifeGrowthPlantState> = emptyList(),
     val gardenActivities: List<GardenActivityEntity> = emptyList(),
+    val focusSessions: List<FocusSessionEntity> = emptyList(),
+    val activeFocusSession: ActiveFocusSessionEntity? = null,
+    val focusTimerSnapshot: FocusTimerSnapshot? = null,
+    val focusSummary: FocusDashboardSummary = FocusAnalyticsService.computeDashboardSummary(emptyList()),
     val chart7Days: List<DayChartMetric> = emptyList(),
     val topPendingItem: PendingNudgeItem? = null
 )
@@ -143,16 +156,41 @@ class DinlipiViewModel(
     val activeDhikrId: StateFlow<String?> = _activeDhikrId.asStateFlow()
 
     private val _clockTickMillis = MutableStateFlow(System.currentTimeMillis())
+    private var autoCompletedUuidGuard: String? = null
 
     init {
         viewModelScope.launch {
             repository.ensureInitialized()
+            // Recover any session that finished while app process was dead
+            val recovered = repository.getActiveFocusSessionOnce()
+            if (recovered != null && recovered.status == ActiveFocusStatus.RUNNING) {
+                val nowWall = System.currentTimeMillis()
+                val snap = FocusTimerEngine.computeSnapshot(
+                    recovered,
+                    nowWallMs = nowWall,
+                    nowMonoMs = FocusTimerEngine.currentMonotonicMs(nowWall)
+                )
+                if (snap.hasReachedTarget) {
+                    autoCompletedUuidGuard = recovered.sessionUuid
+                    repository.moveActiveFocusToCompletion(nowWall, FocusTimerEngine.currentMonotonicMs(nowWall))
+                }
+            }
         }
-        // 1-second ticker for live prayer countdown & current routine highlight
+        // Single 1-second ticker for live prayer countdown, routine highlight, & time-based focus engine
         viewModelScope.launch {
             while (true) {
                 delay(1_000L)
-                _clockTickMillis.value = System.currentTimeMillis()
+                val nowWall = System.currentTimeMillis()
+                _clockTickMillis.value = nowWall
+                val active = uiState.value.activeFocusSession
+                if (active != null && active.status == ActiveFocusStatus.RUNNING) {
+                    val nowMono = FocusTimerEngine.currentMonotonicMs(nowWall)
+                    val snap = FocusTimerEngine.computeSnapshot(active, nowWall, nowMono)
+                    if (snap.hasReachedTarget && autoCompletedUuidGuard != active.sessionUuid) {
+                        autoCompletedUuidGuard = active.sessionUuid
+                        repository.moveActiveFocusToCompletion(nowWall, nowMono)
+                    }
+                }
             }
         }
     }
@@ -210,10 +248,18 @@ class DinlipiViewModel(
         )
     }
 
+    private val focusDataFlow = combine(
+        repository.focusSessionsFlow,
+        repository.activeFocusSessionFlow
+    ) { focusSessions, activeSession ->
+        focusSessions to activeSession
+    }
+
     private val databaseMetricsFlow = combine(
         coreDataFlow,
-        secondaryDataFlow
-    ) { p1, p2 ->
+        secondaryDataFlow,
+        focusDataFlow
+    ) { p1, p2, (focusSessions, activeFocusSession) ->
         val nowMillis = System.currentTimeMillis()
         val today = BengaliFormat.todayDateKey(nowMillis)
         val balanceScale = StreakAndProgressService.calculateBalanceScale(
@@ -263,11 +309,21 @@ class DinlipiViewModel(
             routineLogs = p2.routineLogs,
             tasks = p2.tasks,
             goals = p1.goals,
-            persistedPlants = p2.gardenPlants
+            persistedPlants = p2.gardenPlants,
+            focusSessions = focusSessions
+        )
+        val localFocusDateKey = FocusAnalyticsService.localDateKey(nowMillis)
+        val focusSummary = FocusAnalyticsService.computeDashboardSummary(
+            allSessions = focusSessions,
+            todayDateKey = localFocusDateKey
         )
         DatabaseDerivedMetrics(
             p1 = p1,
             p2 = p2,
+            focusSessions = focusSessions,
+            activeFocusSession = activeFocusSession,
+            focusSummary = focusSummary,
+            focusCalculationDate = localFocusDateKey,
             calculationDate = today,
             todayReadableBn = BengaliFormat.formatReadableDateBn(today),
             balanceScale = balanceScale,
@@ -334,6 +390,20 @@ class DinlipiViewModel(
         }
         val currentTime24 = timeSdf.format(Date(nowMillis))
         val prayerSchedule = PrayerTimesService.getPrayerSchedule(effectiveMetrics.p1.settings, nowMillis)
+        val localFocusToday = FocusAnalyticsService.localDateKey(nowMillis)
+        val effectiveFocusSummary = if (localFocusToday != effectiveMetrics.focusCalculationDate) {
+            FocusAnalyticsService.computeDashboardSummary(effectiveMetrics.focusSessions, localFocusToday)
+        } else {
+            effectiveMetrics.focusSummary
+        }
+        val activeFocus = effectiveMetrics.activeFocusSession
+        val focusSnapshot = activeFocus?.let {
+            FocusTimerEngine.computeSnapshot(
+                session = it,
+                nowWallMs = nowMillis,
+                nowMonoMs = FocusTimerEngine.currentMonotonicMs(nowMillis)
+            )
+        }
 
         DinlipiUiState(
             isInitialized = effectiveMetrics.p1.isInitialized,
@@ -363,6 +433,10 @@ class DinlipiViewModel(
             jannahPlants = effectiveMetrics.jannahPlants,
             lifeGrowthPlants = effectiveMetrics.lifeGrowthPlants,
             gardenActivities = effectiveMetrics.p2.gardenActivities,
+            focusSessions = effectiveMetrics.focusSessions,
+            activeFocusSession = activeFocus,
+            focusTimerSnapshot = focusSnapshot,
+            focusSummary = effectiveFocusSummary,
             chart7Days = effectiveMetrics.chart7Days,
             topPendingItem = effectiveMetrics.topPendingItem
         )
@@ -377,7 +451,7 @@ class DinlipiViewModel(
     }
 
     fun selectLifeSubTab(index: Int) {
-        _selectedLifeSubTab.value = index.coerceIn(0, 2)
+        _selectedLifeSubTab.value = index.coerceIn(0, 3)
     }
 
     fun selectAmalSubTab(index: Int) {
@@ -990,6 +1064,141 @@ class DinlipiViewModel(
         }
     }
 
+    // --- Focus & Deep Work Actions ---
+    fun startFocusSession(
+        context: Context? = null,
+        category: FocusCategory,
+        plannedMinutes: Int,
+        topicTitle: String,
+        relatedSurahNumber: Int? = null,
+        relatedAyahNumber: Int? = null,
+        relatedTaskId: String? = null,
+        onStarted: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val nowWall = System.currentTimeMillis()
+            val nowMono = FocusTimerEngine.currentMonotonicMs(nowWall)
+            val result = repository.startFocusSession(
+                category = category,
+                plannedMinutes = plannedMinutes,
+                topicTitle = topicTitle,
+                relatedSurahNumber = relatedSurahNumber,
+                relatedAyahNumber = relatedAyahNumber,
+                relatedTaskId = relatedTaskId,
+                nowWallMs = nowWall,
+                nowMonoMs = nowMono
+            )
+            result.onSuccess { session ->
+                autoCompletedUuidGuard = null
+                if (context != null) {
+                    val settings = uiState.value.settings
+                    val endMs = FocusTimerEngine.targetEndWallMs(session, nowWall, nowMono)
+                    if (endMs != null) {
+                        ReminderService.scheduleFocusCompletionAlert(
+                            context = context,
+                            targetEndWallMs = endMs,
+                            sessionUuid = session.sessionUuid,
+                            categoryTitleBn = category.titleBn,
+                            settings = settings
+                        )
+                    }
+                }
+                onStarted()
+            }.onFailure { err ->
+                showToast(err.message ?: "ফোকাস সেশন শুরু করা যায়নি")
+            }
+        }
+    }
+
+    fun pauseFocusSession(context: Context? = null) {
+        viewModelScope.launch {
+            val nowWall = System.currentTimeMillis()
+            repository.pauseActiveFocusSession(nowWall, FocusTimerEngine.currentMonotonicMs(nowWall))
+            if (context != null) {
+                ReminderService.cancelFocusCompletionAlert(context)
+            }
+        }
+    }
+
+    fun resumeFocusSession(context: Context? = null) {
+        viewModelScope.launch {
+            val nowWall = System.currentTimeMillis()
+            val nowMono = FocusTimerEngine.currentMonotonicMs(nowWall)
+            val resumed = repository.resumeActiveFocusSession(nowWall, nowMono)
+            if (context != null && resumed != null && resumed.status == ActiveFocusStatus.RUNNING) {
+                val endMs = FocusTimerEngine.targetEndWallMs(resumed, nowWall, nowMono)
+                if (endMs != null) {
+                    ReminderService.scheduleFocusCompletionAlert(
+                        context = context,
+                        targetEndWallMs = endMs,
+                        sessionUuid = resumed.sessionUuid,
+                        categoryTitleBn = FocusCategory.fromId(resumed.category).titleBn,
+                        settings = uiState.value.settings
+                    )
+                }
+            }
+        }
+    }
+
+    fun finishFocusSessionEarly(context: Context? = null) {
+        viewModelScope.launch {
+            val nowWall = System.currentTimeMillis()
+            val nowMono = FocusTimerEngine.currentMonotonicMs(nowWall)
+            uiState.value.activeFocusSession?.let { autoCompletedUuidGuard = it.sessionUuid }
+            repository.moveActiveFocusToCompletion(nowWall, nowMono)
+            if (context != null) {
+                ReminderService.cancelFocusCompletionAlert(context)
+            }
+        }
+    }
+
+    fun finalizeFocusSession(
+        context: Context? = null,
+        status: String,
+        reflectionNote: String = "",
+        onDone: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val nowWall = System.currentTimeMillis()
+            val nowMono = FocusTimerEngine.currentMonotonicMs(nowWall)
+            if (context != null) {
+                ReminderService.cancelFocusCompletionAlert(context)
+            }
+            val result = repository.finalizeActiveFocusSession(
+                status = status,
+                reflectionNote = reflectionNote,
+                nowWallMs = nowWall,
+                nowMonoMs = nowMono
+            )
+            result.onSuccess { saved ->
+                autoCompletedUuidGuard = null
+                if (saved.status == FocusSessionStatus.COMPLETED) {
+                    showToast("আলহামদুলিল্লাহ, ফোকাস সেশন সংরক্ষিত হয়েছে")
+                } else {
+                    showToast("সেশন বাতিল করা হয়েছে — যখন সুবিধা হয় আবার শুরু করুন")
+                }
+                onDone()
+            }.onFailure { err ->
+                showToast(err.message ?: "সেশন সংরক্ষণ করা যায়নি")
+            }
+        }
+    }
+
+    fun deleteFocusSession(sessionId: String) {
+        viewModelScope.launch {
+            repository.deleteFocusSession(sessionId)
+            showToast("সেশনের রেকর্ড মুছে ফেলা হয়েছে")
+        }
+    }
+
+    fun updateFocusGoalMinutes(goalMinutes: Int) {
+        val safeGoal = goalMinutes.coerceIn(10, 480)
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(focusDailyGoalMinutes = safeGoal) }
+            showToast("দৈনিক ফোকাস লক্ষ্য হালনাগাদ হয়েছে")
+        }
+    }
+
     companion object {
         fun provideFactory(repository: DinlipiRepository): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
@@ -1031,6 +1240,10 @@ private data class CoreDataPart2(
 private data class DatabaseDerivedMetrics(
     val p1: CoreDataPart1,
     val p2: CoreDataPart2,
+    val focusSessions: List<FocusSessionEntity>,
+    val activeFocusSession: ActiveFocusSessionEntity?,
+    val focusSummary: FocusDashboardSummary,
+    val focusCalculationDate: String,
     val calculationDate: String,
     val todayReadableBn: String,
     val balanceScale: BalanceScaleStatus,

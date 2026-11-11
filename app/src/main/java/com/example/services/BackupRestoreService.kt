@@ -7,6 +7,7 @@ import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
 import com.example.data.DinlipiDao
 import com.example.data.DhikrEntity
+import com.example.data.FocusSessionEntity
 import com.example.data.GardenActivityEntity
 import com.example.data.GardenPlantEntity
 import com.example.data.GoalEntity
@@ -59,7 +60,8 @@ data class DinlipiBackupPayload(
     val tasbihSessions: List<TasbihSessionEntity> = emptyList(),
     val morningEveningAdhkarLogs: List<MorningEveningAdhkarLogEntity> = emptyList(),
     val gardenPlants: List<GardenPlantEntity> = emptyList(),
-    val gardenActivities: List<GardenActivityEntity> = emptyList()
+    val gardenActivities: List<GardenActivityEntity> = emptyList(),
+    val focusSessions: List<FocusSessionEntity> = emptyList()
 )
 
 data class BackupPreviewSummary(
@@ -70,7 +72,8 @@ data class BackupPreviewSummary(
     val goalsCount: Int,
     val routinesCount: Int,
     val reviewsCount: Int,
-    val savingsCount: Int
+    val savingsCount: Int,
+    val focusSessionsCount: Int = 0
 )
 
 object BackupRestoreService {
@@ -106,7 +109,8 @@ object BackupRestoreService {
             tasbihSessions = dao.getAllTasbihSessionsOnce(),
             morningEveningAdhkarLogs = dao.getAllMorningEveningAdhkarLogsOnce(),
             gardenPlants = dao.getAllGardenPlantsOnce(),
-            gardenActivities = dao.getAllGardenActivitiesOnce()
+            gardenActivities = dao.getAllGardenActivitiesOnce(),
+            focusSessions = dao.getAllFocusSessionsOnce()
         )
         return adapter.toJson(payload)
     }
@@ -126,13 +130,16 @@ object BackupRestoreService {
             val payload = adapter.fromJson(trimmed)
                 ?: return Result.failure(IllegalArgumentException("অকার্যকর ব্যাকআপ ফরম্যাট।"))
 
-            if (payload.schemaVersion !in 1..7) {
+            if (payload.schemaVersion !in 1..8) {
                 return Result.failure(
                     IllegalArgumentException("ব্যাকআপ স্কিমা ভার্সন (${payload.schemaVersion}) সমর্থিত নয়।")
                 )
             }
             if (payload.habits.any { it.title.isBlank() || it.dailyTarget < 1 }) {
                 return Result.failure(IllegalArgumentException("ব্যাকআপে অভ্যাসের তথ্য অসম্পূর্ণ।"))
+            }
+            if (payload.focusSessions.any { it.plannedDurationMinutes <= 0 || it.actualDurationSeconds < 0 }) {
+                return Result.failure(IllegalArgumentException("ব্যাকআপে ফোকাস সেশনের সময় সঠিক নয়।"))
             }
             val timeRegex = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
             if (payload.routines.any {
@@ -153,7 +160,8 @@ object BackupRestoreService {
                     goalsCount = payload.goals.size,
                     routinesCount = payload.routines.size,
                     reviewsCount = payload.reviews.size,
-                    savingsCount = payload.savingsGoals.size
+                    savingsCount = payload.savingsGoals.size,
+                    focusSessionsCount = payload.focusSessions.size
                 )
             )
         } catch (e: Exception) {
@@ -197,7 +205,8 @@ object BackupRestoreService {
             tasbihSessions = payload.tasbihSessions,
             morningEveningAdhkarLogs = payload.morningEveningAdhkarLogs,
             gardenPlants = payload.gardenPlants.distinctBy { it.id },
-            gardenActivities = payload.gardenActivities.distinctBy { it.dedupKey }
+            gardenActivities = payload.gardenActivities.distinctBy { it.dedupKey },
+            focusSessions = payload.focusSessions.distinctBy { it.dedupKey }
         )
     }
 }

@@ -118,12 +118,13 @@ class Sprint25GardenUnitTest {
         assertEquals(9, states.size)
 
         val focus = states.first { it.categoryKey == "FOCUS" }
-        assertFalse("Focus must NOT claim implemented", focus.isModuleImplemented)
+        assertTrue("Focus is now implemented in Sprint 2.6", focus.isModuleImplemented)
         assertEquals(0, focus.activityCount)
         assertEquals(GrowthStage.DORMANT, focus.stage)
-        assertTrue(focus.pendingMessageBn?.contains("আসন্ন") == true)
+        assertEquals(1, focus.targetTabIndex)
+        assertEquals(3, focus.targetSubTabIndex)
 
-        states.filter { it.categoryKey != "FOCUS" }.forEach { plant ->
+        states.forEach { plant ->
             assertTrue(plant.isModuleImplemented)
             assertEquals(0, plant.activityCount)
             assertEquals(GrowthStage.DORMANT, plant.stage)

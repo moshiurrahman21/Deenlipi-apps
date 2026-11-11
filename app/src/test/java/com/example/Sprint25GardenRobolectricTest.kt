@@ -111,9 +111,9 @@ class Sprint25GardenRobolectricTest {
             }
             v6Helper.writableDatabase.close()
 
-            // 2. Open with Room at v7 using MIGRATION_6_7 — Room validates every column & index!
+            // 2. Open with Room at current DB version using MIGRATION_6_7 + MIGRATION_7_8 — Room validates every column & index!
             val db = Room.databaseBuilder(context, DinlipiDatabase::class.java, dbName)
-                .addMigrations(DinlipiDatabase.MIGRATION_6_7)
+                .addMigrations(DinlipiDatabase.MIGRATION_6_7, DinlipiDatabase.MIGRATION_7_8)
                 .allowMainThreadQueries()
                 .build()
 
@@ -258,15 +258,15 @@ class Sprint25GardenRobolectricTest {
         composeRule.onNodeWithTag("jannah_complete_jannah_dhikr_subhanallah_azim").performClick()
         assertEquals("jannah_dhikr_subhanallah_azim", recordedDhikr)
 
-        // Switch to Life Growth Garden tab & verify pending Focus text appears honestly
+        // Switch to Life Growth Garden tab & verify empty Focus lotus reflects implemented module honestly
         composeRule.onNodeWithTag("garden_tab_LIFE").performClick()
         assertEquals(GardenType.LIFE.id, updatedGardenPref)
         composeRule.onNodeWithTag("garden_lazy_list")
             .performScrollToNode(hasText("জীবন উন্নয়নের সকল শাখা"))
         composeRule.onNodeWithText("জীবন উন্নয়নের সকল শাখা").assertIsDisplayed()
         composeRule.onNodeWithTag("garden_lazy_list")
-            .performScrollToNode(hasText("আসন্ন", substring = true))
-        assertTrue(composeRule.onAllNodesWithText("আসন্ন", substring = true).fetchSemanticsNodes().isNotEmpty())
+            .performScrollToNode(hasText("মনোযোগ (ফোকাস) পদ্ম", substring = true))
+        assertTrue(composeRule.onAllNodesWithText("প্রথম ফোকাস ও গভীর মনোযোগ সেশন শুরু করুন", substring = true).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test

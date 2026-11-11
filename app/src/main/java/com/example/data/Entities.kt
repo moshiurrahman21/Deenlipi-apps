@@ -48,6 +48,8 @@ data class AppSettingsEntity(
     val gardenAnimationEnabled: Boolean = true,
     val gardenReminderEnabled: Boolean = false,
     val preferredGarden: String = "JANNAH",
+    val focusDailyGoalMinutes: Int = 60,
+    val focusCompletionNotifEnabled: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -405,4 +407,51 @@ data class GardenActivityEntity(
     val activityCount: Int = 1,
     val dedupKey: String = UUID.randomUUID().toString(),
     val createdAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "focus_sessions",
+    indices = [
+        Index(value = ["dateKey", "status"]),
+        Index(value = ["category"]),
+        Index(value = ["endedAtMillis"]),
+        Index(value = ["dedupKey"], unique = true)
+    ]
+)
+data class FocusSessionEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val category: String, // "QURAN", "STUDY", "WORK", "PERSONAL_GROWTH", "CUSTOM"
+    val topicTitle: String = "",
+    val relatedSurahNumber: Int? = null,
+    val relatedAyahNumber: Int? = null,
+    val relatedTaskId: String? = null,
+    val plannedDurationMinutes: Int,
+    val actualDurationSeconds: Int,
+    val startedAtMillis: Long,
+    val endedAtMillis: Long,
+    val dateKey: String, // yyyy-MM-dd in device local timezone
+    val status: String, // "COMPLETED" | "CANCELLED"
+    val reflectionNote: String = "",
+    val dedupKey: String = UUID.randomUUID().toString(),
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(tableName = "active_focus_session")
+data class ActiveFocusSessionEntity(
+    @PrimaryKey val id: String = "active_session",
+    val sessionUuid: String = UUID.randomUUID().toString(),
+    val category: String,
+    val topicTitle: String = "",
+    val relatedSurahNumber: Int? = null,
+    val relatedAyahNumber: Int? = null,
+    val relatedTaskId: String? = null,
+    val plannedDurationSeconds: Int,
+    val accumulatedElapsedMs: Long = 0L,
+    val segmentStartWallMs: Long? = null,
+    val segmentStartElapsedMs: Long? = null,
+    val startedAtMillis: Long,
+    val status: String = "RUNNING", // "RUNNING" | "PAUSED" | "AWAITING_COMPLETION"
+    val updatedAtMillis: Long = System.currentTimeMillis()
 )

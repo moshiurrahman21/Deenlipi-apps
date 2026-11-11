@@ -49,12 +49,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.DinlipiDatabase
 import com.example.data.repositories.DinlipiRepository
+import com.example.services.ActiveFocusStatus
+import com.example.services.FocusCategory
 import com.example.services.GardenType
 import com.example.state.DinlipiViewModel
 import com.example.ui.components.FirstLaunchOnboardingDialog
 import com.example.ui.components.InAppReminderOverlayDialog
 import com.example.ui.screens.AmalScreen
 import com.example.ui.screens.DigitalTasbihScreen
+import com.example.ui.screens.FocusSessionScreen
 import com.example.ui.screens.GardenScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MorningEveningAdhkarScreen
@@ -123,6 +126,12 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
     }
 
     var activeFullScreen by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(state.isInitialized) {
+        if (state.isInitialized && state.activeFocusSession?.status == ActiveFocusStatus.AWAITING_COMPLETION) {
+            activeFullScreen = "focus_session"
+        }
+    }
 
     // Handle system Back button on full-screen modals or non-Home tabs
     BackHandler(enabled = activeFullScreen != null) {
@@ -227,6 +236,35 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                 onBack = { activeFullScreen = null }
                             )
                         }
+                        activeFullScreen == "focus_session" -> {
+                            FocusSessionScreen(
+                                snapshot = state.focusTimerSnapshot,
+                                darkThemeEnabled = state.settings.darkThemeEnabled,
+                                quranBookmarks = quranBookmarks,
+                                quranGoal = quranGoal,
+                                onPause = { viewModel.pauseFocusSession(context) },
+                                onResume = { viewModel.resumeFocusSession(context) },
+                                onFinishEarly = { viewModel.finishFocusSessionEarly(context) },
+                                onFinalize = { finalStatus, note ->
+                                    viewModel.finalizeFocusSession(
+                                        context = context,
+                                        status = finalStatus,
+                                        reflectionNote = note,
+                                        onDone = { activeFullScreen = null }
+                                    )
+                                },
+                                onToggleQuranBookmark = { s, a, name, note ->
+                                    viewModel.toggleQuranBookmark(s, a, name, note)
+                                },
+                                onRecordQuranRead = { s, a, nameBn, nameAr ->
+                                    viewModel.recordQuranRead(s, a, nameBn, nameAr)
+                                },
+                                onUpdateQuranDisplaySettings = { ar, bn, tr ->
+                                    viewModel.updateQuranDisplaySettings(ar, bn, tr)
+                                },
+                                onBackToDashboard = { activeFullScreen = null }
+                            )
+                        }
                         activeFullScreen!!.startsWith("garden") -> {
                             val initType = if (activeFullScreen == "garden_LIFE") {
                                 GardenType.LIFE
@@ -292,6 +330,27 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                             },
                             onGoToGarden = { preferred ->
                                 activeFullScreen = if (preferred == GardenType.LIFE.id) "garden_LIFE" else "garden_JANNAH"
+                            },
+                            onGoToFocus = {
+                                if (state.activeFocusSession != null) {
+                                    activeFullScreen = "focus_session"
+                                } else {
+                                    viewModel.selectTab(1)
+                                    viewModel.selectLifeSubTab(3)
+                                }
+                            },
+                            onQuickStartFocus = {
+                                if (state.activeFocusSession != null) {
+                                    activeFullScreen = "focus_session"
+                                } else {
+                                    viewModel.startFocusSession(
+                                        context = context,
+                                        category = FocusCategory.STUDY,
+                                        plannedMinutes = 25,
+                                        topicTitle = "গভীর মনোযোগ সেশন",
+                                        onStarted = { activeFullScreen = "focus_session" }
+                                    )
+                                }
                             }
                         )
 
@@ -313,7 +372,25 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                             viewModel.saveGoal(id, title, cat, deadline, manual, done)
                         },
                         onToggleGoalDone = { viewModel.toggleGoalDone(it) },
-                        onDeleteGoal = { viewModel.deleteGoal(it) }
+                        onDeleteGoal = { viewModel.deleteGoal(it) },
+                        quranLastRead = quranLastRead,
+                        onStartFocusSession = { cat, mins, topic, surahNo, ayahNo, taskId ->
+                            viewModel.startFocusSession(
+                                context = context,
+                                category = cat,
+                                plannedMinutes = mins,
+                                topicTitle = topic,
+                                relatedSurahNumber = surahNo,
+                                relatedAyahNumber = ayahNo,
+                                relatedTaskId = taskId,
+                                onStarted = { activeFullScreen = "focus_session" }
+                            )
+                        },
+                        onOpenActiveFocusSession = { activeFullScreen = "focus_session" },
+                        onDeleteFocusSession = { viewModel.deleteFocusSession(it) },
+                        onUpdateFocusGoalMinutes = { viewModel.updateFocusGoalMinutes(it) },
+                        onUpdateSettings = { transform -> viewModel.updateSettings(context, transform) },
+                        onShowToast = { viewModel.showToast(it) }
                     )
 
                     2 -> AmalScreen(
