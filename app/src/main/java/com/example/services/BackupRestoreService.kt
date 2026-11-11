@@ -2,6 +2,7 @@ package com.example.services
 
 import com.example.config.AppConfig
 import com.example.config.BengaliFormat
+import com.example.data.AfterPrayerAmalLogEntity
 import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
 import com.example.data.DinlipiDao
@@ -47,7 +48,8 @@ data class DinlipiBackupPayload(
     val quranBookmarks: List<QuranBookmarkEntity> = emptyList(),
     val quranHistory: List<QuranHistoryEntity> = emptyList(),
     val quranLastRead: QuranLastReadEntity? = null,
-    val quranGoal: QuranGoalEntity? = null
+    val quranGoal: QuranGoalEntity? = null,
+    val afterPrayerAmalLogs: List<AfterPrayerAmalLogEntity> = emptyList()
 )
 
 data class BackupPreviewSummary(
@@ -88,7 +90,8 @@ object BackupRestoreService {
             quranBookmarks = dao.getAllQuranBookmarksOnce(),
             quranHistory = dao.getAllQuranHistoryOnce(),
             quranLastRead = dao.getQuranLastReadOnce(),
-            quranGoal = dao.getQuranGoalOnce()
+            quranGoal = dao.getQuranGoalOnce(),
+            afterPrayerAmalLogs = dao.getAllAmalLogsOnce()
         )
         return adapter.toJson(payload)
     }
@@ -173,7 +176,8 @@ object BackupRestoreService {
             quranBookmarks = payload.quranBookmarks,
             quranHistory = payload.quranHistory,
             quranLastRead = payload.quranLastRead,
-            quranGoal = payload.quranGoal
+            quranGoal = payload.quranGoal,
+            afterPrayerAmalLogs = payload.afterPrayerAmalLogs
         )
     }
 }

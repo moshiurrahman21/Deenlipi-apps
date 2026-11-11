@@ -233,14 +233,17 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                         state = state,
                         selectedSubTab = selectedAmalSubTab,
                         onSelectSubTab = { viewModel.selectAmalSubTab(it) },
-                        onRecordPrayer = { date, prayerKey, status, isJamaat ->
-                            viewModel.recordPrayer(date, prayerKey, status, isJamaat)
+                        onRecordPrayer = { date, prayerKey, status, isJamaat, note ->
+                            viewModel.recordPrayer(date, prayerKey, status, isJamaat, note)
                         },
                         onClearPrayerRecord = { date, prayerKey ->
                             viewModel.clearPrayerRecord(date, prayerKey)
                         },
                         onToggleSunnah = { date, sunnahKey, completed ->
                             viewModel.toggleSunnah(date, sunnahKey, completed)
+                        },
+                        onToggleAfterPrayerAmal = { date, prayerKey, amalId, completed ->
+                            viewModel.toggleAfterPrayerAmal(date, prayerKey, amalId, completed)
                         },
                         onUpdateSettings = { transform ->
                             viewModel.updateSettings(context, transform)

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.config.BengaliFormat
+import com.example.data.AfterPrayerAmalLogEntity
 import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
 import com.example.data.GoalEntity
@@ -74,6 +75,7 @@ data class DinlipiUiState(
     val savingsDeposits: List<SavingsDepositEntity> = emptyList(),
     val prayerRecords: List<PrayerRecordEntity> = emptyList(),
     val sunnahRecords: List<SunnahRecordEntity> = emptyList(),
+    val afterPrayerAmalLogs: List<AfterPrayerAmalLogEntity> = emptyList(),
     val chart7Days: List<DayChartMetric> = emptyList(),
     val topPendingItem: PendingNudgeItem? = null
 )
@@ -118,6 +120,9 @@ class DinlipiViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), QuranGoalEntity())
 
+    val afterPrayerAmalLogs: StateFlow<List<AfterPrayerAmalLogEntity>> = repository.afterPrayerAmalLogsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _clockTickMillis = MutableStateFlow(System.currentTimeMillis())
 
     init {
@@ -157,10 +162,10 @@ class DinlipiViewModel(
         combine(repository.reviewsFlow, repository.savingsGoalsFlow, repository.savingsDepositsFlow) { rev, sg, sd ->
             Triple(rev, sg, sd)
         },
-        combine(repository.prayerRecordsFlow, repository.sunnahRecordsFlow) { p, s ->
-            p to s
+        combine(repository.prayerRecordsFlow, repository.sunnahRecordsFlow, repository.afterPrayerAmalLogsFlow) { p, s, a ->
+            Triple(p, s, a)
         }
-    ) { (tasks, routines, routineLogs), (reviews, savingsGoals, savingsDeposits), (prayerRecords, sunnahRecords) ->
+    ) { (tasks, routines, routineLogs), (reviews, savingsGoals, savingsDeposits), (prayerRecords, sunnahRecords, afterPrayerAmalLogs) ->
         CoreDataPart2(
             tasks = tasks,
             routines = routines,
@@ -169,7 +174,8 @@ class DinlipiViewModel(
             savingsGoals = savingsGoals,
             savingsDeposits = savingsDeposits,
             prayerRecords = prayerRecords,
-            sunnahRecords = sunnahRecords
+            sunnahRecords = sunnahRecords,
+            afterPrayerAmalLogs = afterPrayerAmalLogs
         )
     }
 
@@ -297,6 +303,7 @@ class DinlipiViewModel(
             savingsDeposits = effectiveMetrics.p2.savingsDeposits,
             prayerRecords = effectiveMetrics.p2.prayerRecords,
             sunnahRecords = effectiveMetrics.p2.sunnahRecords,
+            afterPrayerAmalLogs = effectiveMetrics.p2.afterPrayerAmalLogs,
             chart7Days = effectiveMetrics.chart7Days,
             topPendingItem = effectiveMetrics.topPendingItem
         )
@@ -315,12 +322,24 @@ class DinlipiViewModel(
     }
 
     fun selectAmalSubTab(index: Int) {
-        _selectedAmalSubTab.value = index.coerceIn(0, 3)
+        _selectedAmalSubTab.value = index.coerceIn(0, 4)
     }
 
-    fun recordPrayer(date: String, prayerKey: String, status: String, isJamaat: Boolean = false) {
+    fun recordPrayer(date: String, prayerKey: String, status: String, isJamaat: Boolean = false, note: String? = null) {
         viewModelScope.launch {
-            repository.recordPrayer(date, prayerKey, status, isJamaat)
+            repository.recordPrayer(date, prayerKey, status, isJamaat, note)
+        }
+    }
+
+    fun toggleAfterPrayerAmal(
+        date: String,
+        prayerKey: String,
+        amalId: String,
+        completed: Boolean,
+        count: Int = 1
+    ) {
+        viewModelScope.launch {
+            repository.toggleAfterPrayerAmal(date, prayerKey, amalId, completed, count)
         }
     }
 
@@ -818,7 +837,8 @@ private data class CoreDataPart2(
     val savingsGoals: List<SavingsGoalEntity>,
     val savingsDeposits: List<SavingsDepositEntity>,
     val prayerRecords: List<PrayerRecordEntity>,
-    val sunnahRecords: List<SunnahRecordEntity>
+    val sunnahRecords: List<SunnahRecordEntity>,
+    val afterPrayerAmalLogs: List<AfterPrayerAmalLogEntity>
 )
 
 private data class DatabaseDerivedMetrics(

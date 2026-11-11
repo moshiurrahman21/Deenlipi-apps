@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,6 +74,9 @@ import com.example.ui.theme.PrimaryGreen
 import com.example.ui.theme.SoftGold
 import com.example.ui.theme.SupportAmber
 import com.example.ui.theme.SupportAmberLight
+
+import androidx.compose.material.icons.filled.WbSunny
+import java.util.Calendar
 
 @Composable
 fun HomeScreen(
@@ -198,6 +202,14 @@ fun HomeScreen(
             )
         }
 
+        // Section C2: সকাল ও সন্ধ্যার বরকতময় আমল কর্নার (Morning & Evening Amal Entry Point)
+        item {
+            MorningEveningAmalHubCard(
+                state = state,
+                onGoToAmal = { onNavigateToPendingItem(2) }
+            )
+        }
+
         // Section D: নামাজের সময় (Prayer Times Card)
         item {
             PrayerTimesHomeCard(
@@ -314,6 +326,148 @@ private fun HomeHeaderBar(
 }
 
 @Composable
+private fun MorningEveningAmalHubCard(
+    state: DinlipiUiState,
+    onGoToAmal: () -> Unit
+) {
+    val cal = remember { Calendar.getInstance(BengaliFormat.dhakaTimeZone) }
+    val hour = cal.get(Calendar.HOUR_OF_DAY)
+    val isMorning = hour in 4..13 // 04:00 to 13:59 (Morning to early afternoon)
+
+    val todayDate = state.todayDate
+    val fajrDone = state.prayerRecords.any { it.date == todayDate && it.prayerKey == "fajr" && it.status == "COMPLETED" }
+    val maghribDone = state.prayerRecords.any { it.date == todayDate && it.prayerKey == "maghrib" && it.status == "COMPLETED" }
+    val morningAmalsDone = state.afterPrayerAmalLogs.count { it.date == todayDate && it.prayerKey == "fajr" && it.completed }
+    val eveningAmalsDone = state.afterPrayerAmalLogs.count { it.date == todayDate && (it.prayerKey == "maghrib" || it.prayerKey == "isha") && it.completed }
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, if (isMorning) PrimaryGreen.copy(alpha = 0.4f) else SoftGold.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = if (isMorning) Icons.Filled.WbSunny else Icons.Filled.AccessTime,
+                        contentDescription = null,
+                        tint = if (isMorning) SoftGold else PrimaryGreen,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isMorning) "সকালের সূচনা ও বরকতময় আমল" else "সন্ধ্যার মূল্যায়ন ও মাসনূন আমল",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = DeepEmerald
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isMorning) LightGreen else SupportAmberLight
+                ) {
+                    Text(
+                        text = if (isMorning) "সকাল পর্ব" else "সন্ধ্যা পর্ব",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isMorning) PrimaryGreen else SupportAmber,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = if (isMorning)
+                    "ফজর নামাজ, সকালের মাসনূন জিকির ও কুরআন পাঠ দিয়ে দিনের বরকতময় সূচনা করুন।"
+                else
+                    "মাগরিব ও এশার নামাজ, সন্ধ্যার মাসনূন জিকির এবং সারাদিনের আমল আত্মসমালোচনা করুন।",
+                style = MaterialTheme.typography.bodySmall,
+                color = MutedText
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Badges row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Badge 1: Prayer status
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = OffWhite,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = if (isMorning) "ফজর নামাজ" else "মাগরিব নামাজ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MutedText
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        val done = if (isMorning) fajrDone else maghribDone
+                        Text(
+                            text = if (done) "আদায় সম্পন্ন ✓" else "বাকি আছে",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (done) PrimaryGreen else SupportAmber
+                        )
+                    }
+                }
+
+                // Badge 2: Adhkar status
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = OffWhite,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = if (isMorning) "সকালের জিকির" else "সন্ধ্যার জিকির",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MutedText
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        val count = if (isMorning) morningAmalsDone else eveningAmalsDone
+                        Text(
+                            text = if (count > 0) "${BengaliFormat.number(count)} টি সম্পন্ন ✓" else "শুরু করুন",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (count > 0) PrimaryGreen else DeepEmerald
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedButton(
+                onClick = onGoToAmal,
+                border = BorderStroke(1.dp, PrimaryGreen),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryGreen),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (isMorning) "সকালের আমল কর্নার খুলুন →" else "সন্ধ্যার আমল ও পর্যালোচনা খুলুন →",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun PrayerTimesHomeCard(
     schedule: DailyPrayerSchedule,
     prayerRecords: List<PrayerRecordEntity> = emptyList(),
@@ -425,6 +579,38 @@ fun PrayerTimesHomeCard(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
+
+            // Sunrise row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "পাঁচ ওয়াক্ত ফরজ নামাজ",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = DarkText
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.WbSunny,
+                        contentDescription = null,
+                        tint = SoftGold,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "সূর্যোদয়: ${schedule.sunriseTimeBn12}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedText
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             // 5 Daily Prayers List
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

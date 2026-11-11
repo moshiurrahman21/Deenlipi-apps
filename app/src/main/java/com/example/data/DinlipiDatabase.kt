@@ -25,9 +25,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         QuranBookmarkEntity::class,
         QuranHistoryEntity::class,
         QuranLastReadEntity::class,
-        QuranGoalEntity::class
+        QuranGoalEntity::class,
+        AfterPrayerAmalLogEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class DinlipiDatabase : RoomDatabase() {
@@ -179,6 +180,48 @@ abstract class DinlipiDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Migration from version 4 to 5.
+         * Safe migration adding note to prayer_records, notification columns to app_settings,
+         * and after_prayer_amal_logs table.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `prayer_records` ADD COLUMN `note` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `prayerNotifEnabled` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `prayerPrepNotifEnabled` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `prayerPrepMinutesBefore` INTEGER NOT NULL DEFAULT 15")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `morningAmalNotifEnabled` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `eveningAmalNotifEnabled` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `after_prayer_amal_logs` (
+                        `id` TEXT NOT NULL,
+                        `date` TEXT NOT NULL,
+                        `prayerKey` TEXT NOT NULL,
+                        `amalId` TEXT NOT NULL,
+                        `completed` INTEGER NOT NULL,
+                        `count` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS `index_after_prayer_amal_logs_date_prayerKey_amalId` 
+                    ON `after_prayer_amal_logs` (`date`, `prayerKey`, `amalId`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_after_prayer_amal_logs_date_prayerKey` 
+                    ON `after_prayer_amal_logs` (`date`, `prayerKey`)
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): DinlipiDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -186,7 +229,7 @@ abstract class DinlipiDatabase : RoomDatabase() {
                     DinlipiDatabase::class.java,
                     "dinlipi_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     // Note: Destructive migration is strictly forbidden to preserve user data
                     .build()
                     .also { INSTANCE = it }

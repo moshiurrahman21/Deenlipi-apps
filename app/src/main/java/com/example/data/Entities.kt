@@ -40,6 +40,11 @@ data class AppSettingsEntity(
     val tasbihPhrase: String = "সুবহানাল্লাহ",
     val tasbihVibration: Boolean = true,
     val darkThemeEnabled: Boolean = false,
+    val prayerNotifEnabled: Boolean = true,
+    val prayerPrepNotifEnabled: Boolean = false,
+    val prayerPrepMinutesBefore: Int = 15,
+    val morningAmalNotifEnabled: Boolean = true,
+    val eveningAmalNotifEnabled: Boolean = true,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -213,6 +218,25 @@ data class PrayerRecordEntity(
     val prayerKey: String, // "fajr", "dhuhr", "asr", "maghrib", "isha"
     val status: String, // "COMPLETED", "MISSED", "QADA"
     val isJamaat: Boolean = false,
+    val note: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "after_prayer_amal_logs",
+    indices = [
+        Index(value = ["date", "prayerKey", "amalId"], unique = true),
+        Index(value = ["date", "prayerKey"])
+    ]
+)
+data class AfterPrayerAmalLogEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val date: String, // YYYY-MM-DD
+    val prayerKey: String, // "fajr", "dhuhr", "asr", "maghrib", "isha"
+    val amalId: String,
+    val completed: Boolean = true,
+    val count: Int = 1,
     val updatedAt: Long = System.currentTimeMillis()
 )
 

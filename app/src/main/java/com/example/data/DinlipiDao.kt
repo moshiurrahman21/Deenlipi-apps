@@ -347,6 +347,34 @@ interface DinlipiDao {
     @Query("DELETE FROM quran_goals")
     suspend fun clearQuranGoal()
 
+    // --- After Prayer Amal Logs ---
+    @Query("SELECT * FROM after_prayer_amal_logs WHERE date = :date AND prayerKey = :prayerKey")
+    fun observeAmalLogsForPrayer(date: String, prayerKey: String): Flow<List<AfterPrayerAmalLogEntity>>
+
+    @Query("SELECT * FROM after_prayer_amal_logs WHERE date = :date")
+    fun observeAllAmalLogsForDate(date: String): Flow<List<AfterPrayerAmalLogEntity>>
+
+    @Query("SELECT * FROM after_prayer_amal_logs ORDER BY date DESC, updatedAt DESC")
+    fun observeAllAmalLogs(): Flow<List<AfterPrayerAmalLogEntity>>
+
+    @Query("SELECT * FROM after_prayer_amal_logs")
+    suspend fun getAllAmalLogsOnce(): List<AfterPrayerAmalLogEntity>
+
+    @Query("SELECT * FROM after_prayer_amal_logs WHERE date = :date AND prayerKey = :prayerKey")
+    suspend fun getAmalLogsForPrayerOnce(date: String, prayerKey: String): List<AfterPrayerAmalLogEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAmalLog(log: AfterPrayerAmalLogEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAmalLogs(logs: List<AfterPrayerAmalLogEntity>)
+
+    @Query("DELETE FROM after_prayer_amal_logs WHERE date = :date AND prayerKey = :prayerKey AND amalId = :amalId")
+    suspend fun deleteAmalLog(date: String, prayerKey: String, amalId: String)
+
+    @Query("DELETE FROM after_prayer_amal_logs")
+    suspend fun clearAfterPrayerAmalLogs()
+
     @Transaction
     suspend fun clearAllUserDataAndSeedDefaultHabit(defaultHabit: HabitEntity, resetSettings: AppSettingsEntity) {
         clearDeeds()
@@ -365,6 +393,7 @@ interface DinlipiDao {
         clearQuranHistory()
         clearQuranLastRead()
         clearQuranGoal()
+        clearAfterPrayerAmalLogs()
         upsertSettings(resetSettings)
         upsertHabit(defaultHabit)
     }
@@ -387,7 +416,8 @@ interface DinlipiDao {
         quranBookmarks: List<QuranBookmarkEntity> = emptyList(),
         quranHistory: List<QuranHistoryEntity> = emptyList(),
         quranLastRead: QuranLastReadEntity? = null,
-        quranGoal: QuranGoalEntity? = null
+        quranGoal: QuranGoalEntity? = null,
+        afterPrayerAmalLogs: List<AfterPrayerAmalLogEntity> = emptyList()
     ) {
         clearDeeds()
         clearHabitLogs()
@@ -405,6 +435,7 @@ interface DinlipiDao {
         clearQuranHistory()
         clearQuranLastRead()
         clearQuranGoal()
+        clearAfterPrayerAmalLogs()
 
         upsertSettings(settings)
         insertDeeds(deeds)
@@ -427,5 +458,6 @@ interface DinlipiDao {
         if (quranGoal != null) {
             upsertQuranGoal(quranGoal)
         }
+        insertAmalLogs(afterPrayerAmalLogs)
     }
 }

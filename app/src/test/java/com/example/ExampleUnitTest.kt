@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.config.BengaliFormat
+import com.example.data.AfterPrayerAmalLogEntity
 import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
 import com.example.data.DinlipiDatabase
@@ -15,6 +16,7 @@ import com.example.data.QuranLastReadEntity
 import com.example.data.RoutineEntity
 import com.example.data.SunnahRecordEntity
 import com.example.data.TaskEntity
+import com.example.services.AfterPrayerAmalService
 import com.example.services.Ayah
 import com.example.services.BackupRestoreService
 import com.example.services.DinlipiBackupPayload
@@ -678,5 +680,157 @@ class ExampleUnitTest {
         assertTrue(oldSummary.payload.quranHistory.isEmpty())
         assertEquals(null, oldSummary.payload.quranLastRead)
         assertEquals(null, oldSummary.payload.quranGoal)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // SPRINT 2.3 TESTS: PRAYER TIME & DAILY AMAL FOUNDATION
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun prayerTimes_computesAccurateSunriseAndDayEpochs() {
+        val settings = AppSettingsEntity(districtId = "dhaka")
+        val nowMillis = System.currentTimeMillis()
+        val schedule = PrayerTimesService.getPrayerSchedule(settings, nowMillis)
+
+        assertNotNull("Sunrise 24-hr time must not be null", schedule.sunriseTime24)
+        assertNotNull("Sunrise Bengali 12-hr time must not be null", schedule.sunriseTimeBn12)
+        assertTrue("Sunrise 24-hr time must be HH:mm format", schedule.sunriseTime24.matches(Regex("\\d{2}:\\d{2}")))
+        assertTrue("Sunrise 12-hr Bengali format must not be blank", schedule.sunriseTimeBn12.isNotBlank())
+
+        val epochs = PrayerTimesService.computeDayPrayerEpochs(nowMillis, settings)
+        assertTrue("Fajr must be earlier than sunrise", epochs.fajrEpoch < epochs.sunriseEpoch)
+        assertTrue("Sunrise must be earlier than Dhuhr", epochs.sunriseEpoch < epochs.dhuhrEpoch)
+        assertTrue("Dhuhr must be earlier than Asr", epochs.dhuhrEpoch < epochs.asrEpoch)
+        assertTrue("Asr must be earlier than Maghrib", epochs.asrEpoch < epochs.maghribEpoch)
+        assertTrue("Maghrib must be earlier than Isha", epochs.maghribEpoch < epochs.ishaEpoch)
+    }
+
+    @Test
+    fun prayerTimes_findNearestDistrict_matchesCoordinatesAccurately() {
+        // Dhaka coordinates (23.8103, 90.4125)
+        val nearestDhaka = PrayerTimesService.findNearestDistrict(23.8103, 90.4125)
+        assertEquals("dhaka", nearestDhaka.id)
+        assertEquals("ঢাকা", nearestDhaka.nameBn)
+
+        // Chittagong coordinates (22.3569, 91.7832)
+        val nearestCtg = PrayerTimesService.findNearestDistrict(22.3569, 91.7832)
+        assertEquals("chattogram", nearestCtg.id)
+        assertEquals("চট্টগ্রাম", nearestCtg.nameBn)
+
+        // Sylhet coordinates (24.8949, 91.8687)
+        val nearestSylhet = PrayerTimesService.findNearestDistrict(24.8949, 91.8687)
+        assertEquals("sylhet", nearestSylhet.id)
+    }
+
+    @Test
+    fun afterPrayerAmal_authenticHadithAdhkarIntegrity() {
+        val amals = AfterPrayerAmalService.verifiedAmalList
+        assertEquals("Must contain all 6 authentic after-prayer supplications", 6, amals.size)
+
+        val expectedIds = listOf(
+            "astaghfirullah_salam",
+            "ayatul_kursi",
+            "tasbih_fatima",
+            "muawwidhat",
+            "allahumma_ainni",
+            "la_ilaha_illallah_wahdahu"
+        )
+        assertEquals(expectedIds, amals.map { it.id })
+
+        amals.forEach { item ->
+            assertTrue("ID must not be blank", item.id.isNotBlank())
+            assertTrue("Title must not be blank", item.titleBn.isNotBlank())
+            assertTrue("Arabic text must not be blank", item.arabicText.isNotBlank())
+            assertTrue("Pronunciation must not be blank", item.pronunciationBn.isNotBlank())
+            assertTrue("Meaning must not be blank", item.meaningBn.isNotBlank())
+            assertTrue("Reference must not be blank", item.referenceBn.isNotBlank())
+            assertTrue("Target count must be at least 1", item.targetCount >= 1)
+        }
+
+        // Spot-check references
+        val salamAmal = amals.first { it.id == "astaghfirullah_salam" }
+        assertTrue(salamAmal.referenceBn.contains("মুসলিম") && salamAmal.referenceBn.contains("৫৯১"))
+        val kursiAmal = amals.first { it.id == "ayatul_kursi" }
+        assertTrue(kursiAmal.referenceBn.contains("৯৮৪৮"))
+        val fatimaAmal = amals.first { it.id == "tasbih_fatima" }
+        assertTrue(fatimaAmal.referenceBn.contains("৫৯৭"))
+    }
+
+    @Test
+    fun prayerRecord_personalNote_persistenceAndBackwardCompatibility() {
+        val defaultRecord = PrayerRecordEntity(
+            prayerKey = "fajr",
+            date = "2026-11-11",
+            status = "COMPLETED"
+        )
+        assertEquals("Default personal note must be empty string", "", defaultRecord.note)
+
+        val recordWithNote = defaultRecord.copy(
+            note = "মসজিদে প্রথম কাতারে জামাতে আদায় করেছি, আলহামদুলিল্লাহ।"
+        )
+        assertEquals("Personal note must be correctly retained", "মসজিদে প্রথম কাতারে জামাতে আদায় করেছি, আলহামদুলিল্লাহ।", recordWithNote.note)
+    }
+
+    @Test
+    fun afterPrayerAmalLog_toggleAndDeduplication() {
+        val log = AfterPrayerAmalLogEntity(
+            id = "fajr_ayatul_kursi_2026-11-11",
+            date = "2026-11-11",
+            prayerKey = "fajr",
+            amalId = "ayatul_kursi",
+            completed = true
+        )
+        assertEquals("fajr_ayatul_kursi_2026-11-11", log.id)
+        assertTrue(log.completed)
+
+        val toggled = log.copy(completed = false)
+        assertFalse(toggled.completed)
+    }
+
+    @Test
+    fun backupRestore_v5_afterPrayerAmalLogs_backwardCompatibility() {
+        val v5Json = """
+            {
+              "appName": "Dinlipi",
+              "appVersion": "1.0.0",
+              "schemaVersion": 1,
+              "exportedAtMillis": 1700000000000,
+              "exportedDateBn": "১১ নভেম্বর, ২০২৬",
+              "settings": { "id": "default_settings", "prayerNotifEnabled": true, "morningAmalNotifEnabled": true },
+              "afterPrayerAmalLogs": [
+                {
+                  "id": "fajr_ayatul_kursi_2026-11-11",
+                  "date": "2026-11-11",
+                  "prayerKey": "fajr",
+                  "amalId": "ayatul_kursi",
+                  "completed": true,
+                  "completedAt": 1700000000000
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val result = BackupRestoreService.validateAndPreviewBackup(v5Json)
+        assertTrue("Backup with After-Prayer Amal logs must validate", result.isSuccess)
+        val summary = result.getOrThrow()
+        assertEquals(1, summary.payload.afterPrayerAmalLogs.size)
+        assertEquals("ayatul_kursi", summary.payload.afterPrayerAmalLogs[0].amalId)
+        assertTrue(summary.payload.afterPrayerAmalLogs[0].completed)
+
+        // Old JSON without afterPrayerAmalLogs defaults to empty list
+        val oldJson = """
+            {
+              "appName": "Dinlipi",
+              "appVersion": "1.0.0",
+              "schemaVersion": 1,
+              "exportedAtMillis": 1700000000000,
+              "exportedDateBn": "১১ নভেম্বর, ২০২৬",
+              "settings": { "id": "default_settings" }
+            }
+        """.trimIndent()
+        val oldResult = BackupRestoreService.validateAndPreviewBackup(oldJson)
+        assertTrue("Old backup without afterPrayerAmalLogs must validate", oldResult.isSuccess)
+        val oldSummary = oldResult.getOrThrow()
+        assertTrue("After-prayer amal logs must default to empty", oldSummary.payload.afterPrayerAmalLogs.isEmpty())
     }
 }

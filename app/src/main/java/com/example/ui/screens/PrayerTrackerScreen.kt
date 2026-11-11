@@ -43,7 +43,24 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Today
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.example.data.AfterPrayerAmalLogEntity
+import com.example.services.AfterPrayerAmalItem
+import com.example.services.AfterPrayerAmalService
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -122,15 +139,16 @@ import java.util.Locale
 @Composable
 fun PrayerTrackerScreen(
     state: DinlipiUiState,
-    onRecordPrayer: (date: String, prayerKey: String, status: String, isJamaat: Boolean) -> Unit,
+    onRecordPrayer: (date: String, prayerKey: String, status: String, isJamaat: Boolean, note: String) -> Unit,
     onClearPrayerRecord: (date: String, prayerKey: String) -> Unit,
     onToggleSunnah: (date: String, sunnahKey: String, completed: Boolean) -> Unit,
+    onToggleAfterPrayerAmal: (date: String, prayerKey: String, amalId: String, completed: Boolean) -> Unit,
     onSelectDistrict: (districtId: String) -> Unit,
     onUpdateSettings: ((AppSettingsEntity) -> AppSettingsEntity) -> Unit,
     onShowToast: (String) -> Unit
 ) {
     var selectedDateKey by remember { mutableStateOf(state.todayDate) }
-    var selectedMainTab by remember { mutableIntStateOf(0) } // 0 = আজকের ওয়াক্ত, 1 = ইতিহাস ও পরিসংখ্যান, 2 = সেটিংস
+    var selectedMainTab by remember { mutableIntStateOf(0) } // 0 = আজকের ওয়াক্ত, 1 = নামাজের পরের আমল, 2 = ইতিহাস ও পরিসংখ্যান, 3 = সেটিংস
     var showDistrictDialog by remember { mutableStateOf(false) }
 
     Column(
@@ -138,13 +156,14 @@ fun PrayerTrackerScreen(
             .fillMaxSize()
             .testTag("prayer_tracker_screen")
     ) {
-        // Top Navigation Tab: [ ওয়াক্ত ট্র্যাকার | ইতিহাস ও পরিসংখ্যান | সময় সেটিংস ]
-        TabRow(
+        // Top Navigation Tab: [ ওয়াক্ত ট্র্যাকার | নামাজের পরের আমল | ইতিহাস ও পরিসংখ্যান | সময় সেটিংস ]
+        ScrollableTabRow(
             selectedTabIndex = selectedMainTab,
             containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.primary
+            contentColor = MaterialTheme.colorScheme.primary,
+            edgePadding = 16.dp
         ) {
-            val tabs = listOf("ওয়াক্ত ট্র্যাকার", "ইতিহাস ও পরিসংখ্যান", "সময় সেটিংস")
+            val tabs = listOf("ওয়াক্ত ট্র্যাকার", "নামাজের পরের আমল", "ইতিহাস ও পরিসংখ্যান", "সময় সেটিংস")
             tabs.forEachIndexed { index, label ->
                 Tab(
                     selected = selectedMainTab == index,
@@ -172,7 +191,14 @@ fun PrayerTrackerScreen(
                 onOpenDistrictPicker = { showDistrictDialog = true }
             )
 
-            1 -> PrayerHistoryAndAnalyticsTab(
+            1 -> AfterPrayerAmalTab(
+                selectedDateKey = selectedDateKey,
+                state = state,
+                onToggleAfterPrayerAmal = onToggleAfterPrayerAmal,
+                onShowToast = onShowToast
+            )
+
+            2 -> PrayerHistoryAndAnalyticsTab(
                 state = state,
                 onSelectDateForEditing = { dateKey ->
                     selectedDateKey = dateKey
@@ -180,7 +206,7 @@ fun PrayerTrackerScreen(
                 }
             )
 
-            2 -> PrayerSettingsTab(
+            3 -> PrayerSettingsTab(
                 state = state,
                 onSelectDistrict = onSelectDistrict,
                 onUpdateSettings = onUpdateSettings,
@@ -210,7 +236,7 @@ private fun PrayerDailyTrackerTab(
     selectedDateKey: String,
     onSelectDate: (String) -> Unit,
     state: DinlipiUiState,
-    onRecordPrayer: (date: String, prayerKey: String, status: String, isJamaat: Boolean) -> Unit,
+    onRecordPrayer: (date: String, prayerKey: String, status: String, isJamaat: Boolean, note: String) -> Unit,
     onClearPrayerRecord: (date: String, prayerKey: String) -> Unit,
     onToggleSunnah: (date: String, sunnahKey: String, completed: Boolean) -> Unit,
     onOpenDistrictPicker: () -> Unit
@@ -282,8 +308,8 @@ private fun PrayerDailyTrackerTab(
                 definition = def,
                 timeBn12 = prayerTime?.timeBn12 ?: "--:--",
                 record = existingRecord,
-                onRecord = { status, isJamaat ->
-                    onRecordPrayer(selectedDateKey, def.key, status, isJamaat)
+                onRecord = { status, isJamaat, note ->
+                    onRecordPrayer(selectedDateKey, def.key, status, isJamaat, note)
                 },
                 onClear = {
                     onClearPrayerRecord(selectedDateKey, def.key)
@@ -501,6 +527,21 @@ private fun LiveWaqtCountdownBanner(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                 )
+                Spacer(modifier = Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.WbSunny,
+                        contentDescription = null,
+                        tint = SoftGold,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "সূর্যোদয়: ${schedule.sunriseTimeBn12} (তথ্যমূলক)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    )
+                }
             }
 
             Surface(
@@ -639,11 +680,13 @@ private fun ObligatoryPrayerCard(
     definition: com.example.services.PrayerDefinition,
     timeBn12: String,
     record: PrayerRecordEntity?,
-    onRecord: (status: String, isJamaat: Boolean) -> Unit,
+    onRecord: (status: String, isJamaat: Boolean, note: String) -> Unit,
     onClear: () -> Unit
 ) {
     val status = record?.status ?: "NOT_RECORDED"
     val isJamaat = record?.isJamaat ?: false
+    val currentNote = record?.note ?: ""
+    var showNoteDialog by remember { mutableStateOf(false) }
 
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -711,7 +754,7 @@ private fun ObligatoryPrayerCard(
             ) {
                 // Completed Button
                 Button(
-                    onClick = { onRecord("COMPLETED", isJamaat) },
+                    onClick = { onRecord("COMPLETED", isJamaat, currentNote) },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (status == "COMPLETED") PrimaryGreen else MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = if (status == "COMPLETED") Color.White else MaterialTheme.colorScheme.onSurfaceVariant
@@ -735,7 +778,7 @@ private fun ObligatoryPrayerCard(
 
                 // Qada Button
                 OutlinedButton(
-                    onClick = { onRecord("QADA", false) },
+                    onClick = { onRecord("QADA", false, currentNote) },
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = if (status == "QADA") SupportAmber else Color.Transparent,
                         contentColor = if (status == "QADA") Color.White else MaterialTheme.colorScheme.onSurfaceVariant
@@ -754,7 +797,7 @@ private fun ObligatoryPrayerCard(
 
                 // Missed Button
                 OutlinedButton(
-                    onClick = { onRecord("MISSED", false) },
+                    onClick = { onRecord("MISSED", false, currentNote) },
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = if (status == "MISSED") DangerRed else Color.Transparent,
                         contentColor = if (status == "MISSED") Color.White else MaterialTheme.colorScheme.onSurfaceVariant
@@ -771,6 +814,19 @@ private fun ObligatoryPrayerCard(
                     )
                 }
 
+                // Note button
+                IconButton(
+                    onClick = { showNoteDialog = true },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ChatBubbleOutline,
+                        contentDescription = "ব্যক্তিগত নোট",
+                        tint = if (currentNote.isNotBlank()) PrimaryGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
                 // Clear/Undo if recorded
                 if (status != "NOT_RECORDED") {
                     IconButton(
@@ -782,6 +838,45 @@ private fun ObligatoryPrayerCard(
                             contentDescription = "রেকর্ড মুছুন",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            // Optional Personal Note Display
+            if (currentNote.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showNoteDialog = true }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ChatBubbleOutline,
+                            contentDescription = null,
+                            tint = PrimaryGreen,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "নোট: $currentNote",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = "সম্পাদনা",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                 }
@@ -806,7 +901,7 @@ private fun ObligatoryPrayerCard(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = isJamaat,
-                            onClick = { onRecord("COMPLETED", true) },
+                            onClick = { onRecord("COMPLETED", true, currentNote) },
                             label = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
@@ -826,7 +921,7 @@ private fun ObligatoryPrayerCard(
 
                         FilterChip(
                             selected = !isJamaat,
-                            onClick = { onRecord("COMPLETED", false) },
+                            onClick = { onRecord("COMPLETED", false, currentNote) },
                             label = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
@@ -847,6 +942,54 @@ private fun ObligatoryPrayerCard(
                 }
             }
         }
+    }
+
+    if (showNoteDialog) {
+        var noteDraft by remember { mutableStateOf(currentNote) }
+        AlertDialog(
+            onDismissRequest = { showNoteDialog = false },
+            title = {
+                Text(
+                    text = "${definition.nameBn} নামাজের ব্যক্তিগত নোট",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        text = "নামাজের অবস্থা, জামাত, মসজিদে উপস্থিতি বা যেকোনো অনুভূতি লিখে রাখুন:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it },
+                        placeholder = { Text("যেমন: প্রথম কাতারে জামাতে আদায় করেছি, আলহামদুলিল্লাহ।") },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 4
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val newStatus = if (status == "NOT_RECORDED") "COMPLETED" else status
+                        onRecord(newStatus, isJamaat, noteDraft.trim())
+                        showNoteDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                ) {
+                    Text("সংরক্ষণ করুন")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNoteDialog = false }) {
+                    Text("বাতিল")
+                }
+            }
+        )
     }
 }
 
@@ -1493,6 +1636,337 @@ private fun PrayerCalendarViewCard(
 // ─────────────────────────────────────────────────────────────────────────────
 // 3. SETTINGS TAB
 // ─────────────────────────────────────────────────────────────────────────────
+// 2. AFTER-PRAYER AMAL TAB (নামাজের পরের সুন্নাহ আমল)
+// ─────────────────────────────────────────────────────────────────────────────
+@Composable
+private fun AfterPrayerAmalTab(
+    selectedDateKey: String,
+    state: DinlipiUiState,
+    onToggleAfterPrayerAmal: (date: String, prayerKey: String, amalId: String, completed: Boolean) -> Unit,
+    onShowToast: (String) -> Unit
+) {
+    var selectedPrayerKey by remember {
+        mutableStateOf<String>(
+            state.prayerSchedule.nextPrayerKey.ifEmpty { "fajr" }
+        )
+    }
+
+    val verifiedAmals = remember { AfterPrayerAmalService.verifiedAmalList }
+    val prayerLogs = remember(selectedDateKey, selectedPrayerKey, state.afterPrayerAmalLogs) {
+        state.afterPrayerAmalLogs.filter { it.date == selectedDateKey && it.prayerKey == selectedPrayerKey }
+    }
+    val completedAmalIds = remember(prayerLogs) {
+        prayerLogs.filter { it.completed }.map { it.amalId }.toSet()
+    }
+    val completedCount = completedAmalIds.size
+    val totalCount = verifiedAmals.size
+
+    val prayerNameBn = when (selectedPrayerKey) {
+        "fajr" -> "ফজর"
+        "dhuhr" -> "যোহর"
+        "asr" -> "আসর"
+        "maghrib" -> "মাগরিব"
+        "isha" -> "এশা"
+        else -> "নামাজ"
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Spacer(modifier = Modifier.height(6.dp))
+            DinlipiSectionHeader(title = "নামাজের পরের মাসনূন আমল")
+        }
+
+        // Prayer Selection Chips: [ ফজর | যোহর | আসর | মাগরিব | এশা ]
+        item {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = "ওয়াক্ত নির্বাচন করুন:",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        val prayers = listOf(
+                            "fajr" to "ফজর",
+                            "dhuhr" to "যোহর",
+                            "asr" to "আসর",
+                            "maghrib" to "মাগরিব",
+                            "isha" to "এশা"
+                        )
+                        prayers.forEach { (key, label) ->
+                            val isSelected = selectedPrayerKey == key
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { selectedPrayerKey = key },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = PrimaryGreen,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Progress Overview Card
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "$prayerNameBn নামাজের আমল অগ্রগতি",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "${BengaliFormat.number(completedCount)}/${BengaliFormat.number(totalCount)} টি আমল সম্পন্ন হয়েছে",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = { if (totalCount > 0) completedCount.toFloat() / totalCount else 0f },
+                            color = PrimaryGreen,
+                            trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    if (completedCount < totalCount) {
+                        OutlinedButton(
+                            onClick = {
+                                verifiedAmals.forEach { item ->
+                                    if (item.id !in completedAmalIds) {
+                                        onToggleAfterPrayerAmal(selectedDateKey, selectedPrayerKey, item.id, true)
+                                    }
+                                }
+                                onShowToast("সব আমল সম্পন্ন হিসেবে চিহ্নিত করা হয়েছে")
+                            },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryGreen),
+                            border = BorderStroke(1.dp, PrimaryGreen),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Filled.DoneAll, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("সব সম্পন্ন", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+
+        // List of Authentic Hadith Amals
+        items(verifiedAmals) { amal ->
+            val isDone = amal.id in completedAmalIds
+            AfterPrayerAmalCard(
+                amal = amal,
+                isDone = isDone,
+                onToggle = { done ->
+                    onToggleAfterPrayerAmal(selectedDateKey, selectedPrayerKey, amal.id, done)
+                }
+            )
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "হাদীস নির্দেশিকা: প্রত্যেক ফরজ নামাজের পর রাসুলুল্লাহ (ﷺ) ও সাহাবায়ে কেরাম এই সকল মাসনূন দোয়া ও তাসবীহ নিয়মিত পাঠ করতেন। এগুলো আল্লাহ তায়ালার নৈকট্য ও অফুরন্ত সওয়াবের মাধ্যম।",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(14.dp),
+                    textAlign = TextAlign.Center
+                )
+            }
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun AfterPrayerAmalCard(
+    amal: AfterPrayerAmalItem,
+    isDone: Boolean,
+    onToggle: (Boolean) -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isDone) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(
+            width = if (isDone) 1.5.dp else 1.dp,
+            color = if (isDone) PrimaryGreen else MaterialTheme.colorScheme.outline
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            // Header: Title & Badges
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = amal.titleBn,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = amal.targetCountLabelBn,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = SupportAmberLight
+                        ) {
+                            Text(
+                                text = amal.referenceBn,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = SupportAmber,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+
+                Checkbox(
+                    checked = isDone,
+                    onCheckedChange = { onToggle(it) },
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = PrimaryGreen,
+                        checkmarkColor = Color.White
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Arabic text (Uthmani style, Right-to-Left)
+            Text(
+                text = amal.arabicText,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = 20.sp,
+                    lineHeight = 32.sp
+                ),
+                color = DeepEmerald,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Pronunciation
+            Text(
+                text = "উচ্চারণ: ${amal.pronunciationBn}",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // Meaning
+            Text(
+                text = "অর্থ: ${amal.meaningBn}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+private fun detectGpsLocation(
+    context: Context,
+    onSelectDistrict: (String) -> Unit,
+    onShowToast: (String) -> Unit
+) {
+    val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+    if (locationManager == null) {
+        onShowToast("লোকেশন সার্ভিস পাওয়া যায়নি")
+        return
+    }
+    val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    if (!hasFine && !hasCoarse) {
+        onShowToast("লোকেশন অনুমতি দেওয়া হয়নি")
+        return
+    }
+
+    val location = try {
+        locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+            ?: locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+            ?: locationManager.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER)
+    } catch (e: SecurityException) {
+        null
+    }
+
+    if (location != null) {
+        val nearest = PrayerTimesService.findNearestDistrict(location.latitude, location.longitude)
+        onSelectDistrict(nearest.id)
+        onShowToast("নিকটতম জেলা '${nearest.nameBn}' নির্ধারণ করা হয়েছে")
+    } else {
+        onShowToast("বর্তমান অবস্থান পাওয়া যায়নি। ম্যানুয়ালি জেলা নির্বাচন করুন।")
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 3. SETTINGS TAB
+// ─────────────────────────────────────────────────────────────────────────────
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PrayerSettingsTab(
@@ -1508,6 +1982,19 @@ private fun PrayerSettingsTab(
     val currentDistrict = PrayerTimesService.getDistrictById(state.settings.districtId)
     val currentMethod = CalculationMethodOption.fromId(state.settings.calculationMethod)
     val currentAsr = AsrJuristicOption.fromId(state.settings.asrMethod)
+    val context = LocalContext.current
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val fine = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        val coarse = permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (fine || coarse) {
+            detectGpsLocation(context, onSelectDistrict, onShowToast)
+        } else {
+            onShowToast("লোকেশন অনুমতি দেওয়া হয়নি। ম্যানুয়ালি জেলা নির্বাচন করুন।")
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -1520,7 +2007,7 @@ private fun PrayerSettingsTab(
             DinlipiSectionHeader(title = "নামাজের হিসাব ও জেলা সেটিংস")
         }
 
-        // District Selection Card
+        // District Selection Card with GPS Auto-Detect
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
@@ -1541,7 +2028,7 @@ private fun PrayerSettingsTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "${currentDistrict.nameBn} (${currentDistrict.divisionBn} বিভাগ)",
                                 style = MaterialTheme.typography.titleMedium,
@@ -1554,12 +2041,183 @@ private fun PrayerSettingsTab(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Button(
-                            onClick = { showDistrictDialog = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
-                        ) {
-                            Text("জেলা পরিবর্তন")
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                    val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                    if (hasFine || hasCoarse) {
+                                        detectGpsLocation(context, onSelectDistrict, onShowToast)
+                                    } else {
+                                        permissionLauncher.launch(
+                                            arrayOf(
+                                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                                Manifest.permission.ACCESS_COARSE_LOCATION
+                                            )
+                                        )
+                                    }
+                                },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryGreen),
+                                border = BorderStroke(1.dp, PrimaryGreen),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("অটো", style = MaterialTheme.typography.labelMedium)
+                            }
+
+                            Button(
+                                onClick = { showDistrictDialog = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text("পরিবর্তন", style = MaterialTheme.typography.labelMedium)
+                            }
                         }
+                    }
+                }
+            }
+        }
+
+        // Notification & Reminders Card
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "নামাজ ও আমল রিমাইন্ডার নোটিফিকেশন",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    // 1. Prayer start notification
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "ওয়াক্ত শুরু নোটিফিকেশন",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "প্রতিটি ফরজ ওয়াক্ত শুরুর সাথে সাথে মৃদু স্মরণ",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = state.settings.prayerNotifEnabled,
+                            onCheckedChange = { checked ->
+                                onUpdateSettings { it.copy(prayerNotifEnabled = checked) }
+                                onShowToast(if (checked) "ওয়াক্ত নোটিফিকেশন চালু করা হয়েছে" else "ওয়াক্ত নোটিফিকেশন বন্ধ করা হয়েছে")
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = PrimaryGreen)
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+
+                    // 2. Prayer preparation notification (15m before)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "ওয়াক্তের প্রস্তুতি রিমাইন্ডার (${BengaliFormat.number(state.settings.prayerPrepMinutesBefore)} মিনিট আগে)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "ওয়াক্ত শুরুর পূর্বে ওজু ও প্রস্তুতির জন্য আগাম স্মরণ",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = state.settings.prayerPrepNotifEnabled,
+                            onCheckedChange = { checked ->
+                                onUpdateSettings { it.copy(prayerPrepNotifEnabled = checked) }
+                                onShowToast(if (checked) "প্রস্তুতি রিমাইন্ডার চালু করা হয়েছে" else "প্রস্তুতি রিমাইন্ডার বন্ধ করা হয়েছে")
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = PrimaryGreen)
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+
+                    // 3. Morning Amal Reminder
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "সকালবেলার মাসনূন জিকির ও আমল",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "ফজরের পর বরকতময় সকালের সূচনা ও আমল কর্নার",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = state.settings.morningAmalNotifEnabled,
+                            onCheckedChange = { checked ->
+                                onUpdateSettings { it.copy(morningAmalNotifEnabled = checked) }
+                                onShowToast(if (checked) "সকালের আমল রিমাইন্ডার চালু করা হয়েছে" else "সকালের আমল রিমাইন্ডার বন্ধ করা হয়েছে")
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = PrimaryGreen)
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+
+                    // 4. Evening Amal Reminder
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "সন্ধ্যাবেলার মাসনূন জিকির ও আমল",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "মাগরিব ও রাতের আমল এবং দিনের সার্বিক পর্যালোচনা",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = state.settings.eveningAmalNotifEnabled,
+                            onCheckedChange = { checked ->
+                                onUpdateSettings { it.copy(eveningAmalNotifEnabled = checked) }
+                                onShowToast(if (checked) "সন্ধ্যার আমল রিমাইন্ডার চালু করা হয়েছে" else "সন্ধ্যার আমল রিমাইন্ডার বন্ধ করা হয়েছে")
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = PrimaryGreen)
+                        )
                     }
                 }
             }

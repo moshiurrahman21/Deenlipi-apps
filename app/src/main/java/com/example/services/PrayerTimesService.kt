@@ -69,8 +69,28 @@ data class DailyPrayerSchedule(
     val nextPrayerNameBn: String,
     val nextPrayerTimeBn12: String,
     val countdownSeconds: Long,
+    val sunriseTime24: String = "06:00",
+    val sunriseTimeBn12: String = "ভোর ৬:০০",
     val isFallbackDemo: Boolean = false
-)
+) {
+    val nextPrayerKey: String get() = prayers.find { it.isNext }?.key ?: "fajr"
+}
+
+data class DayPrayerEpochs(
+    val fajr: Long,
+    val sunrise: Long,
+    val dhuhr: Long,
+    val asr: Long,
+    val maghrib: Long,
+    val isha: Long
+) {
+    val fajrEpoch: Long get() = fajr
+    val sunriseEpoch: Long get() = sunrise
+    val dhuhrEpoch: Long get() = dhuhr
+    val asrEpoch: Long get() = asr
+    val maghribEpoch: Long get() = maghrib
+    val ishaEpoch: Long get() = isha
+}
 
 /**
  * Astronomical solar prayer-time engine in Asia/Dhaka timezone (UTC+6).
@@ -178,11 +198,11 @@ object PrayerTimesService {
         val tomorrowEpochs = computeDayPrayerEpochs(tomorrowCal, district, method, asrJuristic, settings)
 
         val rawList = listOf(
-            Triple("fajr", "ফজর", todayEpochs[0]),
-            Triple("dhuhr", "যোহর", todayEpochs[1]),
-            Triple("asr", "আসর", todayEpochs[2]),
-            Triple("maghrib", "মাগরিব", todayEpochs[3]),
-            Triple("isha", "ইশা", todayEpochs[4])
+            Triple("fajr", "ফজর", todayEpochs.fajr),
+            Triple("dhuhr", "যোহর", todayEpochs.dhuhr),
+            Triple("asr", "আসর", todayEpochs.asr),
+            Triple("maghrib", "মাগরিব", todayEpochs.maghrib),
+            Triple("isha", "ইশা", todayEpochs.isha)
         )
 
         val nextTodayIndex = rawList.indexOfFirst { it.third > nowMillis }
@@ -211,7 +231,7 @@ object PrayerTimesService {
             nextTargetMillis = nextItem.epochMillis
         } else {
             // After Isha -> Next prayer is tomorrow's Fajr
-            val tomorrowFajrEpoch = tomorrowEpochs[0]
+            val tomorrowFajrEpoch = tomorrowEpochs.fajr
             val tomorrowFajr24 = formatEpochToTime24(tomorrowFajrEpoch)
             nextPrayerName = "ফজর (আগামীকাল)"
             nextPrayerTimeBn = BengaliFormat.formatTime24ToBn12(tomorrowFajr24)
@@ -219,6 +239,8 @@ object PrayerTimesService {
         }
 
         val countdownSec = ((nextTargetMillis - nowMillis) / 1000L).coerceAtLeast(0L)
+        val sunrise24 = formatEpochToTime24(todayEpochs.sunrise)
+        val sunriseBn12 = BengaliFormat.formatTime24ToBn12(sunrise24)
 
         return DailyPrayerSchedule(
             district = district,
@@ -228,8 +250,21 @@ object PrayerTimesService {
             nextPrayerNameBn = nextPrayerName,
             nextPrayerTimeBn12 = nextPrayerTimeBn,
             countdownSeconds = countdownSec,
+            sunriseTime24 = sunrise24,
+            sunriseTimeBn12 = sunriseBn12,
             isFallbackDemo = false
         )
+    }
+
+    fun computeDayPrayerEpochs(
+        nowMillis: Long,
+        settings: AppSettingsEntity
+    ): DayPrayerEpochs {
+        val cal = Calendar.getInstance(BengaliFormat.dhakaTimeZone).apply { timeInMillis = nowMillis }
+        val district = getDistrictById(settings.districtId)
+        val method = CalculationMethodOption.fromId(settings.calculationMethod)
+        val asrJuristic = AsrJuristicOption.fromId(settings.asrMethod)
+        return computeDayPrayerEpochs(cal, district, method, asrJuristic, settings)
     }
 
     private fun computeDayPrayerEpochs(
@@ -238,7 +273,7 @@ object PrayerTimesService {
         method: CalculationMethodOption,
         asrJuristic: AsrJuristicOption,
         settings: AppSettingsEntity
-    ): LongArray {
+    ): DayPrayerEpochs {
         val year = dayCal.get(Calendar.YEAR)
         val month = dayCal.get(Calendar.MONTH) + 1
         val day = dayCal.get(Calendar.DAY_OF_MONTH)
@@ -261,6 +296,7 @@ object PrayerTimesService {
         val asrArc = hourAngle(district.latitude, decl, asrAltDeg)
 
         val fajrHours = dhuhrHours - fajrArc
+        val sunriseHours = dhuhrHours - sunriseArc
         // Add 2 minutes safety precaution past solar zenith for Dhuhr
         val dhuhrAdjustedHours = dhuhrHours + (2.0 / 60.0)
         val asrHours = dhuhrHours + asrArc
@@ -287,13 +323,41 @@ object PrayerTimesService {
             return baseMillis + totalMinutes * 60_000L
         }
 
-        return longArrayOf(
-            hoursToEpoch(fajrHours, settings.fajrOffsetMin),
-            hoursToEpoch(dhuhrAdjustedHours, settings.dhuhrOffsetMin),
-            hoursToEpoch(asrHours, settings.asrOffsetMin),
-            hoursToEpoch(maghribHours, settings.maghribOffsetMin),
-            hoursToEpoch(ishaHours, settings.ishaOffsetMin)
+        return DayPrayerEpochs(
+            fajr = hoursToEpoch(fajrHours, settings.fajrOffsetMin),
+            sunrise = hoursToEpoch(sunriseHours, 0),
+            dhuhr = hoursToEpoch(dhuhrAdjustedHours, settings.dhuhrOffsetMin),
+            asr = hoursToEpoch(asrHours, settings.asrOffsetMin),
+            maghrib = hoursToEpoch(maghribHours, settings.maghribOffsetMin),
+            isha = hoursToEpoch(ishaHours, settings.ishaOffsetMin)
         )
+    }
+
+    /**
+     * Determines closest Bangladesh district among 64 districts based on user coordinate.
+     */
+    fun findNearestDistrict(latitude: Double, longitude: Double): BangladeshDistrict {
+        var closest = districts.first()
+        var minDistance = Double.MAX_VALUE
+        for (d in districts) {
+            val dist = haversineDistanceKm(latitude, longitude, d.latitude, d.longitude)
+            if (dist < minDistance) {
+                minDistance = dist
+                closest = d
+            }
+        }
+        return closest
+    }
+
+    private fun haversineDistanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val r = 6371.0 // Earth radius in km
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2)
+        val c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+        return r * c
     }
 
     private fun formatEpochToTime24(epochMillis: Long): String {

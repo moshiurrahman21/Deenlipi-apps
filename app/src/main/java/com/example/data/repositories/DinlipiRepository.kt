@@ -1,6 +1,7 @@
 package com.example.data.repositories
 
 import com.example.config.BengaliFormat
+import com.example.data.AfterPrayerAmalLogEntity
 import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
 import com.example.data.DinlipiDao
@@ -45,6 +46,7 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     val quranHistoryFlow: Flow<List<QuranHistoryEntity>> = dao.observeQuranHistory(30)
     val quranLastReadFlow: Flow<QuranLastReadEntity?> = dao.observeQuranLastRead()
     val quranGoalFlow: Flow<QuranGoalEntity?> = dao.observeQuranGoal()
+    val afterPrayerAmalLogsFlow: Flow<List<AfterPrayerAmalLogEntity>> = dao.observeAllAmalLogs()
 
     /**
      * Ensures initial settings and exactly ONE default habit ("ফজরের নামাজ") exist on a brand-new database.
@@ -588,7 +590,7 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     }
 
     // --- Prayer Records ---
-    suspend fun recordPrayer(date: String, prayerKey: String, status: String, isJamaat: Boolean) {
+    suspend fun recordPrayer(date: String, prayerKey: String, status: String, isJamaat: Boolean, note: String? = null) {
         val existing = dao.getPrayerRecordsForDateOnce(date).find { it.prayerKey == prayerKey }
         val record = PrayerRecordEntity(
             id = existing?.id ?: UUID.randomUUID().toString(),
@@ -596,6 +598,7 @@ class DinlipiRepository(private val dao: DinlipiDao) {
             prayerKey = prayerKey,
             status = status,
             isJamaat = isJamaat,
+            note = note ?: existing?.note ?: "",
             updatedAt = System.currentTimeMillis()
         )
         dao.upsertPrayerRecord(record)
@@ -620,6 +623,34 @@ class DinlipiRepository(private val dao: DinlipiDao) {
             dao.deleteSunnahRecord(date, sunnahKey)
         }
     }
+
+    // --- After Prayer Amal Operations ---
+    suspend fun toggleAfterPrayerAmal(
+        date: String,
+        prayerKey: String,
+        amalId: String,
+        completed: Boolean,
+        count: Int = 1
+    ) {
+        if (completed) {
+            val existing = dao.getAmalLogsForPrayerOnce(date, prayerKey).find { it.amalId == amalId }
+            val record = AfterPrayerAmalLogEntity(
+                id = existing?.id ?: UUID.randomUUID().toString(),
+                date = date,
+                prayerKey = prayerKey,
+                amalId = amalId,
+                completed = true,
+                count = count,
+                updatedAt = System.currentTimeMillis()
+            )
+            dao.upsertAmalLog(record)
+        } else {
+            dao.deleteAmalLog(date, prayerKey, amalId)
+        }
+    }
+
+    fun observeAmalLogsForDate(date: String): Flow<List<AfterPrayerAmalLogEntity>> =
+        dao.observeAllAmalLogsForDate(date)
 
     // --- Quran Operations ---
     suspend fun getQuranBookmark(surahNumber: Int, ayahNumber: Int): QuranBookmarkEntity? {

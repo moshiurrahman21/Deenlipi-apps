@@ -39,6 +39,8 @@ data class PendingNudgeItem(
 object ReminderService {
 
     const val CHANNEL_ID = "dinlipi_gentle_reminders"
+    const val PRAYER_CHANNEL_ID = "dinlipi_prayer_reminders"
+    const val ACTION_PRAYER_ALERT = "com.aistudio.dinlipi.ACTION_PRAYER_ALERT"
 
     val encouragingMessagesBn: List<String> = listOf(
         "আপনার কাজটি এখনও শেষ করেননি — একটু সময় বের করে শেষ করে ফেলুন।",
@@ -218,7 +220,192 @@ object ReminderService {
         }
     }
 
+    fun ensurePrayerNotificationChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channel = NotificationChannel(
+                PRAYER_CHANNEL_ID,
+                "নামাজের ওয়াক্ত ও আমল",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "ফরজ নামাজের ওয়াক্ত, প্রস্তুতি ও সকাল-সন্ধ্যার আমল রিমাইন্ডার"
+            }
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    fun sendPrayerNotification(
+        context: Context,
+        title: String,
+        body: String,
+        notificationId: Int = 3001
+    ): Result<Unit> {
+        if (!hasNotificationPermission(context)) {
+            return Result.failure(IllegalStateException("নোটিফিকেশন অনুমতি দেওয়া হয়নি।"))
+        }
+        ensurePrayerNotificationChannel(context)
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, PRAYER_CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("${AppConfig.APP_NAME_BN} · $title")
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+
+        return try {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+            Result.success(Unit)
+        } catch (se: SecurityException) {
+            Result.failure(se)
+        }
+    }
+
+    fun syncPrayerReminders(context: Context, settings: AppSettingsEntity) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        if (!settings.prayerNotifEnabled && !settings.prayerPrepNotifEnabled &&
+            !settings.morningAmalNotifEnabled && !settings.eveningAmalNotifEnabled) {
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        val schedule = PrayerTimesService.getPrayerSchedule(settings, now)
+
+        val prayers = listOf(
+            Triple("fajr", "ফজর", schedule.prayers.find { it.key == "fajr" }),
+            Triple("dhuhr", "যোহর", schedule.prayers.find { it.key == "dhuhr" }),
+            Triple("asr", "আসর", schedule.prayers.find { it.key == "asr" }),
+            Triple("maghrib", "মাগরিব", schedule.prayers.find { it.key == "maghrib" }),
+            Triple("isha", "এশা", schedule.prayers.find { it.key == "isha" })
+        )
+
+        val dayEpochs = PrayerTimesService.computeDayPrayerEpochs(now, settings)
+
+        prayers.forEachIndexed { idx, (key, nameBn, prayerItem) ->
+            val epoch = when (key) {
+                "fajr" -> dayEpochs.fajrEpoch
+                "dhuhr" -> dayEpochs.dhuhrEpoch
+                "asr" -> dayEpochs.asrEpoch
+                "maghrib" -> dayEpochs.maghribEpoch
+                "isha" -> dayEpochs.ishaEpoch
+                else -> 0L
+            }
+
+            // 1. Prayer start alarm
+            if (settings.prayerNotifEnabled && epoch > now) {
+                val intent = Intent(context, ReminderBroadcastReceiver::class.java).apply {
+                    action = ACTION_PRAYER_ALERT
+                    putExtra("title", "$nameBn নামাজের ওয়াক্ত হয়েছে")
+                    putExtra("body", "$nameBn নামাজের ওয়াক্ত শুরু হয়েছে (${prayerItem?.timeBn12 ?: ""})। নামাজে মনোযোগী হোন।")
+                    putExtra("notifId", 3100 + idx)
+                }
+                val pi = PendingIntent.getBroadcast(
+                    context,
+                    3100 + idx,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                try {
+                    if (canScheduleExactAlarms(context)) {
+                        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, epoch, pi)
+                    } else {
+                        alarmManager.set(AlarmManager.RTC_WAKEUP, epoch, pi)
+                    }
+                } catch (e: SecurityException) {
+                    e.printStackTrace()
+                }
+            }
+
+            // 2. Prayer preparation alarm (e.g. 15 min before)
+            val prepMinutes = settings.prayerPrepMinutesBefore.coerceIn(5, 30)
+            val prepEpoch = epoch - (prepMinutes * 60_000L)
+            if (settings.prayerPrepNotifEnabled && prepEpoch > now) {
+                val intent = Intent(context, ReminderBroadcastReceiver::class.java).apply {
+                    action = ACTION_PRAYER_ALERT
+                    putExtra("title", "$nameBn নামাজের প্রস্তুতি")
+                    putExtra("body", "আর ${BengaliFormat.number(prepMinutes)} মিনিট পর $nameBn শুরু হবে। ওজু ও প্রস্তুতি সম্পন্ন করুন।")
+                    putExtra("notifId", 3200 + idx)
+                }
+                val pi = PendingIntent.getBroadcast(
+                    context,
+                    3200 + idx,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                try {
+                    if (canScheduleExactAlarms(context)) {
+                        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, prepEpoch, pi)
+                    } else {
+                        alarmManager.set(AlarmManager.RTC_WAKEUP, prepEpoch, pi)
+                    }
+                } catch (e: SecurityException) {
+                    e.printStackTrace()
+                }
+            }
+        }
+
+        // 3. Morning Amal Reminder (Fajr + 20 min)
+        if (settings.morningAmalNotifEnabled) {
+            val morningAmalEpoch = dayEpochs.fajrEpoch + (20 * 60_000L)
+            if (morningAmalEpoch > now) {
+                val intent = Intent(context, ReminderBroadcastReceiver::class.java).apply {
+                    action = ACTION_PRAYER_ALERT
+                    putExtra("title", "সকালবেলার মাসনূন জিকির ও আমল")
+                    putExtra("body", "ফজর পরবর্তী মাসনূন জিকির ও আমল দিয়ে দিনটি বরকতময় করুন।")
+                    putExtra("notifId", 3301)
+                }
+                val pi = PendingIntent.getBroadcast(
+                    context,
+                    3301,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                try {
+                    alarmManager.set(AlarmManager.RTC_WAKEUP, morningAmalEpoch, pi)
+                } catch (e: SecurityException) {
+                    e.printStackTrace()
+                }
+            }
+        }
+
+        // 4. Evening Amal Reminder (Maghrib + 15 min)
+        if (settings.eveningAmalNotifEnabled) {
+            val eveningAmalEpoch = dayEpochs.maghribEpoch + (15 * 60_000L)
+            if (eveningAmalEpoch > now) {
+                val intent = Intent(context, ReminderBroadcastReceiver::class.java).apply {
+                    action = ACTION_PRAYER_ALERT
+                    putExtra("title", "সন্ধ্যাবেলার মাসনূন জিকির ও আমল")
+                    putExtra("body", "মাগরিব পরবর্তী মাসনূন জিকির, দোয়া ও দিনের আত্মপর্যালোচনা করুন।")
+                    putExtra("notifId", 3302)
+                }
+                val pi = PendingIntent.getBroadcast(
+                    context,
+                    3302,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                try {
+                    alarmManager.set(AlarmManager.RTC_WAKEUP, eveningAmalEpoch, pi)
+                } catch (e: SecurityException) {
+                    e.printStackTrace()
+                }
+            }
+        }
+    }
+
     fun syncScheduledReminders(context: Context, settings: AppSettingsEntity) {
+        syncPrayerReminders(context, settings)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val intent = Intent(context, ReminderBroadcastReceiver::class.java).apply {
             action = "com.aistudio.dinlipi.ACTION_REMINDER"
@@ -284,6 +471,12 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
                 val body = intent.getStringExtra("body") ?: ReminderService.pickMessage()
                 // Use fixed ID (2001) to update notification in-place and avoid duplicate notifications
                 ReminderService.sendLocalNotification(context, title, body, 2001)
+            }
+            ReminderService.ACTION_PRAYER_ALERT -> {
+                val title = intent.getStringExtra("title") ?: "নামাজের সময়"
+                val body = intent.getStringExtra("body") ?: "নামাজের ওয়াক্ত হয়েছে"
+                val notifId = intent.getIntExtra("notifId", 3001)
+                ReminderService.sendPrayerNotification(context, title, body, notifId)
             }
         }
     }
