@@ -489,11 +489,13 @@ fun ProfileScreen(
                             Text("টেস্ট নোটিফিকেশন")
                         }
 
-                        OutlinedButton(
-                            onClick = onTriggerOverlayTest,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("টেস্ট ওভারলে")
+                        if (com.example.BuildConfig.DEBUG) {
+                            OutlinedButton(
+                                onClick = onTriggerOverlayTest,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("টেস্ট ওভারলে")
+                            }
                         }
                     }
                 }
@@ -569,13 +571,15 @@ fun ProfileScreen(
                     HorizontalDivider(color = LightGreenBorder)
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = { showDemoConfirmDialog = true },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("load_demo_data_button")
-                        ) {
-                            Text("ডেমো ডেটা লোড করুন", color = PrimaryGreen)
+                        if (com.example.BuildConfig.DEBUG) {
+                            OutlinedButton(
+                                onClick = { showDemoConfirmDialog = true },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("load_demo_data_button")
+                            ) {
+                                Text("ডেমো ডেটা লোড করুন", color = PrimaryGreen)
+                            }
                         }
 
                         OutlinedButton(

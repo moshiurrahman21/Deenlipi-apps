@@ -9,10 +9,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.RingtoneManager
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.example.BuildConfig
 import com.example.MainActivity
 import com.example.R
 import com.example.config.AppConfig
@@ -45,6 +50,8 @@ object ReminderService {
     const val ACTION_FOCUS_COMPLETED = "com.aistudio.dinlipi.ACTION_FOCUS_COMPLETED"
     const val GARDEN_NOTIF_ID = 3401
     const val FOCUS_NOTIF_ID = 3501
+    const val FOCUS_BREAK_NOTIF_ID = 3502
+    const val WELLBEING_LIMIT_NOTIF_ID = 3601
 
     val encouragingMessagesBn: List<String> = listOf(
         "আপনার কাজটি এখনও শেষ করেননি — একটু সময় বের করে শেষ করে ফেলুন।",
@@ -327,7 +334,7 @@ object ReminderService {
                         alarmManager.set(AlarmManager.RTC_WAKEUP, epoch, pi)
                     }
                 } catch (e: SecurityException) {
-                    e.printStackTrace()
+                    if (BuildConfig.DEBUG) e.printStackTrace()
                 }
             }
 
@@ -354,7 +361,7 @@ object ReminderService {
                         alarmManager.set(AlarmManager.RTC_WAKEUP, prepEpoch, pi)
                     }
                 } catch (e: SecurityException) {
-                    e.printStackTrace()
+                    if (BuildConfig.DEBUG) e.printStackTrace()
                 }
             }
         }
@@ -378,7 +385,7 @@ object ReminderService {
                 try {
                     alarmManager.set(AlarmManager.RTC_WAKEUP, morningAmalEpoch, pi)
                 } catch (e: SecurityException) {
-                    e.printStackTrace()
+                    if (BuildConfig.DEBUG) e.printStackTrace()
                 }
             }
         }
@@ -402,7 +409,7 @@ object ReminderService {
                 try {
                     alarmManager.set(AlarmManager.RTC_WAKEUP, eveningAmalEpoch, pi)
                 } catch (e: SecurityException) {
-                    e.printStackTrace()
+                    if (BuildConfig.DEBUG) e.printStackTrace()
                 }
             }
         }
@@ -441,7 +448,7 @@ object ReminderService {
                 pi
             )
         } catch (se: SecurityException) {
-            se.printStackTrace()
+            if (BuildConfig.DEBUG) se.printStackTrace()
         }
     }
 
@@ -450,10 +457,16 @@ object ReminderService {
         targetEndWallMs: Long,
         sessionUuid: String,
         categoryTitleBn: String,
-        settings: AppSettingsEntity
+        settings: AppSettingsEntity,
+        sessionPhase: String = FocusSessionPhase.FOCUS
     ) {
         cancelFocusCompletionAlert(context)
-        if (!settings.focusCompletionNotifEnabled || !hasNotificationPermission(context)) return
+        val shouldNotify = if (FocusSessionPhase.isBreak(sessionPhase)) {
+            settings.pomodoroBreakReminderEnabled
+        } else {
+            settings.focusCompletionNotifEnabled
+        }
+        if (!shouldNotify || !hasNotificationPermission(context)) return
         if (targetEndWallMs <= System.currentTimeMillis() + 1_000L) return
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
@@ -461,6 +474,7 @@ object ReminderService {
             action = ACTION_FOCUS_COMPLETED
             putExtra("sessionUuid", sessionUuid)
             putExtra("categoryTitleBn", categoryTitleBn)
+            putExtra("sessionPhase", sessionPhase)
         }
         val pi = PendingIntent.getBroadcast(
             context,
@@ -475,7 +489,74 @@ object ReminderService {
                 alarmManager.set(AlarmManager.RTC_WAKEUP, targetEndWallMs, pi)
             }
         } catch (se: SecurityException) {
-            se.printStackTrace()
+            if (BuildConfig.DEBUG) se.printStackTrace()
+        }
+    }
+
+    /**
+     * Gentle once-per-day screen-time awareness reminder. Respects user toggle,
+     * POST_NOTIFICATIONS permission, quiet hours, and per-day deduplication.
+     */
+    fun sendWellbeingLimitNotification(
+        context: Context,
+        settings: AppSettingsEntity,
+        dailyLimitMinutes: Int,
+        todayDateKey: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (!settings.wellbeingEnabled || !settings.wellbeingLimitReminderEnabled) return false
+        if (settings.wellbeingLastLimitNotifiedDate == todayDateKey) return false
+        if (!hasNotificationPermission(context)) return false
+        if (isWithinQuietHours(settings.quietStart, settings.quietEnd, nowMillis)) return false
+
+        val limitText = BengaliFormat.number(dailyLimitMinutes)
+        return sendLocalNotification(
+            context = context,
+            title = "দৈনিক স্ক্রিন-টাইম স্মরণ",
+            body = "আজকের আনুমানিক স্ক্রিন ব্যবহার নির্ধারিত $limitText মিনিট সীমা অতিক্রম করেছে। চাইলে একটু বিরতি নিতে পারেন।",
+            notificationId = WELLBEING_LIMIT_NOTIF_ID
+        ).isSuccess
+    }
+
+    /**
+     * Plays an optional calm sound / gentle vibration when a Focus or Break timer completes
+     * in the foreground, without relying on background services or crashing on hardware restrictions.
+     */
+    fun playFocusCompletionCue(
+        context: Context,
+        soundEnabled: Boolean,
+        vibrationEnabled: Boolean
+    ) {
+        if (soundEnabled) {
+            try {
+                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                RingtoneManager.getRingtone(context, uri)?.play()
+            } catch (e: Exception) {
+                if (BuildConfig.DEBUG) e.printStackTrace()
+            }
+        }
+        if (vibrationEnabled) {
+            try {
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                    manager?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                }
+                if (vibrator?.hasVibrator() == true) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        vibrator.vibrate(
+                            VibrationEffect.createOneShot(220L, VibrationEffect.DEFAULT_AMPLITUDE)
+                        )
+                    } else {
+                        @Suppress("DEPRECATION")
+                        vibrator.vibrate(220L)
+                    }
+                }
+            } catch (e: Exception) {
+                if (BuildConfig.DEBUG) e.printStackTrace()
+            }
         }
     }
 
@@ -528,7 +609,7 @@ object ReminderService {
             )
         } catch (se: SecurityException) {
             // Protect against Android 12+ / 14+ restricted alarm exceptions
-            se.printStackTrace()
+            if (BuildConfig.DEBUG) se.printStackTrace()
         }
     }
 }
@@ -548,7 +629,7 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
                         val settings = db.dao().getSettingsOnce() ?: AppSettingsEntity()
                         ReminderService.syncScheduledReminders(context.applicationContext, settings)
                     } catch (e: Exception) {
-                        e.printStackTrace()
+                        if (BuildConfig.DEBUG) e.printStackTrace()
                     } finally {
                         pendingResult.finish()
                     }
@@ -587,6 +668,7 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
             ReminderService.ACTION_FOCUS_COMPLETED -> {
                 val expectedUuid = intent.getStringExtra("sessionUuid")
                 val categoryTitle = intent.getStringExtra("categoryTitleBn") ?: "ফোকাস"
+                val phaseExtra = intent.getStringExtra("sessionPhase") ?: FocusSessionPhase.FOCUS
                 val pendingResult = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
@@ -597,15 +679,30 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
                             active.status == ActiveFocusStatus.RUNNING &&
                             (expectedUuid == null || active.sessionUuid == expectedUuid)
                         ) {
-                            ReminderService.sendLocalNotification(
-                                context = appContext,
-                                title = "ফোকাস সম্পন্ন",
-                                body = "আপনার $categoryTitle সেশনটি সম্পন্ন হয়েছে। আলহামদুলিল্লাহ, এখন অনুভূতি সংরক্ষণ করতে পারেন।",
-                                notificationId = ReminderService.FOCUS_NOTIF_ID
-                            )
+                            val actualPhase = active.sessionPhase.ifBlank { phaseExtra }
+                            if (FocusSessionPhase.isBreak(actualPhase)) {
+                                val breakTitle = if (actualPhase == FocusSessionPhase.LONG_BREAK) {
+                                    "দীর্ঘ বিরতি সম্পন্ন"
+                                } else {
+                                    "বিরতি সম্পন্ন"
+                                }
+                                ReminderService.sendLocalNotification(
+                                    context = appContext,
+                                    title = breakTitle,
+                                    body = "আপনার বিরতির সময় সম্পন্ন হয়েছে। চাইলে পরবর্তী ফোকাস সেশন শুরু করতে পারেন।",
+                                    notificationId = ReminderService.FOCUS_BREAK_NOTIF_ID
+                                )
+                            } else {
+                                ReminderService.sendLocalNotification(
+                                    context = appContext,
+                                    title = "ফোকাস সম্পন্ন",
+                                    body = "আপনার $categoryTitle সেশনটি সম্পন্ন হয়েছে। আলহামদুলিল্লাহ, এখন অনুভূতি সংরক্ষণ করতে পারেন।",
+                                    notificationId = ReminderService.FOCUS_NOTIF_ID
+                                )
+                            }
                         }
                     } catch (e: Exception) {
-                        e.printStackTrace()
+                        if (BuildConfig.DEBUG) e.printStackTrace()
                     } finally {
                         pendingResult.finish()
                     }

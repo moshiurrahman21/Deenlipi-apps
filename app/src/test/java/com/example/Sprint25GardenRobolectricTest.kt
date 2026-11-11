@@ -111,9 +111,13 @@ class Sprint25GardenRobolectricTest {
             }
             v6Helper.writableDatabase.close()
 
-            // 2. Open with Room at current DB version using MIGRATION_6_7 + MIGRATION_7_8 — Room validates every column & index!
+            // 2. Open with Room at current DB version using MIGRATION_6_7 + MIGRATION_7_8 + MIGRATION_8_9 — Room validates every column & index!
             val db = Room.databaseBuilder(context, DinlipiDatabase::class.java, dbName)
-                .addMigrations(DinlipiDatabase.MIGRATION_6_7, DinlipiDatabase.MIGRATION_7_8)
+                .addMigrations(
+                    DinlipiDatabase.MIGRATION_6_7,
+                    DinlipiDatabase.MIGRATION_7_8,
+                    DinlipiDatabase.MIGRATION_8_9
+                )
                 .allowMainThreadQueries()
                 .build()
 

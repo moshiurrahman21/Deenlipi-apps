@@ -16,6 +16,7 @@ import com.example.data.HabitLogEntity
 import com.example.data.MorningEveningAdhkarLogEntity
 import com.example.data.PrayerRecordEntity
 import com.example.data.QuranBookmarkEntity
+import com.example.data.QuranDailyAyahProgressEntity
 import com.example.data.QuranGoalEntity
 import com.example.data.QuranHistoryEntity
 import com.example.data.QuranLastReadEntity
@@ -61,7 +62,8 @@ data class DinlipiBackupPayload(
     val morningEveningAdhkarLogs: List<MorningEveningAdhkarLogEntity> = emptyList(),
     val gardenPlants: List<GardenPlantEntity> = emptyList(),
     val gardenActivities: List<GardenActivityEntity> = emptyList(),
-    val focusSessions: List<FocusSessionEntity> = emptyList()
+    val focusSessions: List<FocusSessionEntity> = emptyList(),
+    val quranDailyAyahProgress: List<QuranDailyAyahProgressEntity> = emptyList()
 )
 
 data class BackupPreviewSummary(
@@ -85,9 +87,14 @@ object BackupRestoreService {
     private val adapter = moshi.adapter(DinlipiBackupPayload::class.java).indent("  ")
 
     suspend fun exportBackupJson(dao: DinlipiDao): String {
-        val settings = dao.getSettingsOnce() ?: AppSettingsEntity()
+        val rawSettings = dao.getSettingsOnce() ?: AppSettingsEntity()
+        // Never leak device-local alert suppression dates across backups; external usage stats are never stored/exported
+        val settingsForBackup = rawSettings.copy(
+            wellbeingLastLimitNotifiedDate = "",
+            wellbeingBannerDismissedDate = ""
+        )
         val payload = DinlipiBackupPayload(
-            settings = settings,
+            settings = settingsForBackup,
             deeds = dao.getAllDeedsOnce(),
             habits = dao.getAllHabitsOnce(),
             habitLogs = dao.getAllHabitLogsOnce(),
@@ -110,7 +117,8 @@ object BackupRestoreService {
             morningEveningAdhkarLogs = dao.getAllMorningEveningAdhkarLogsOnce(),
             gardenPlants = dao.getAllGardenPlantsOnce(),
             gardenActivities = dao.getAllGardenActivitiesOnce(),
-            focusSessions = dao.getAllFocusSessionsOnce()
+            focusSessions = dao.getAllFocusSessionsOnce(),
+            quranDailyAyahProgress = dao.getAllQuranDailyAyahProgressOnce()
         )
         return adapter.toJson(payload)
     }
@@ -130,10 +138,18 @@ object BackupRestoreService {
             val payload = adapter.fromJson(trimmed)
                 ?: return Result.failure(IllegalArgumentException("অকার্যকর ব্যাকআপ ফরম্যাট।"))
 
-            if (payload.schemaVersion !in 1..8) {
+            if (payload.schemaVersion !in 1..9) {
                 return Result.failure(
                     IllegalArgumentException("ব্যাকআপ স্কিমা ভার্সন (${payload.schemaVersion}) সমর্থিত নয়।")
                 )
+            }
+            if (payload.settings.pomodoroFocusMinutes !in 1..180 ||
+                payload.settings.pomodoroShortBreakMinutes !in 1..60 ||
+                payload.settings.pomodoroLongBreakMinutes !in 1..90 ||
+                payload.settings.pomodoroSessionsBeforeLongBreak !in 1..12 ||
+                payload.settings.wellbeingDailyLimitMinutes !in 15..720
+            ) {
+                return Result.failure(IllegalArgumentException("ব্যাকআপে ফোকাস বা ডিজিটাল সুস্থতার সময়সীমা সঠিক নয়।"))
             }
             if (payload.habits.any { it.title.isBlank() || it.dailyTarget < 1 }) {
                 return Result.failure(IllegalArgumentException("ব্যাকআপে অভ্যাসের তথ্য অসম্পূর্ণ।"))
@@ -206,7 +222,10 @@ object BackupRestoreService {
             morningEveningAdhkarLogs = payload.morningEveningAdhkarLogs,
             gardenPlants = payload.gardenPlants.distinctBy { it.id },
             gardenActivities = payload.gardenActivities.distinctBy { it.dedupKey },
-            focusSessions = payload.focusSessions.distinctBy { it.dedupKey }
+            focusSessions = payload.focusSessions.distinctBy { it.dedupKey },
+            quranDailyAyahProgress = payload.quranDailyAyahProgress.distinctBy {
+                "${it.dateKey}_${it.surahNumber}_${it.ayahNumber}_${it.progressType}"
+            }
         )
     }
 }

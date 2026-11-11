@@ -16,6 +16,7 @@ import com.example.data.HabitLogEntity
 import com.example.data.MorningEveningAdhkarLogEntity
 import com.example.data.PrayerRecordEntity
 import com.example.data.QuranBookmarkEntity
+import com.example.data.QuranDailyAyahProgressEntity
 import com.example.data.QuranGoalEntity
 import com.example.data.QuranHistoryEntity
 import com.example.data.QuranLastReadEntity
@@ -28,12 +29,15 @@ import com.example.data.SunnahRecordEntity
 import com.example.data.TasbihSessionEntity
 import com.example.data.TaskEntity
 import com.example.services.ActiveFocusStatus
+import com.example.services.FocusAnalyticsService
 import com.example.services.FocusCategory
+import com.example.services.FocusSessionPhase
 import com.example.services.FocusSessionStatus
 import com.example.services.FocusTimerEngine
 import com.example.services.GardenType
 import com.example.services.JannahGardenService
 import com.example.services.LifeGrowthService
+import com.example.services.QuranProgressService
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
@@ -60,6 +64,8 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     val quranHistoryFlow: Flow<List<QuranHistoryEntity>> = dao.observeQuranHistory(200)
     val quranLastReadFlow: Flow<QuranLastReadEntity?> = dao.observeQuranLastRead()
     val quranGoalFlow: Flow<QuranGoalEntity?> = dao.observeQuranGoal()
+    val quranDailyAyahProgressFlow: Flow<List<QuranDailyAyahProgressEntity>> =
+        dao.observeAllQuranDailyAyahProgress()
     val afterPrayerAmalLogsFlow: Flow<List<AfterPrayerAmalLogEntity>> = dao.observeAllAmalLogs()
     val dhikrsFlow: Flow<List<DhikrEntity>> = dao.observeAllDhikrs()
     val tasbihSessionsFlow: Flow<List<TasbihSessionEntity>> = dao.observeAllTasbihSessions()
@@ -750,24 +756,45 @@ class DinlipiRepository(private val dao: DinlipiDao) {
         surahNumber: Int,
         ayahNumber: Int,
         surahNameBn: String,
-        surahNameAr: String
+        surahNameAr: String,
+        nowMillis: Long = System.currentTimeMillis(),
+        timeZone: java.util.TimeZone = java.util.TimeZone.getDefault()
     ) {
         val lastRead = QuranLastReadEntity(
             surahNumber = surahNumber,
             ayahNumber = ayahNumber,
             surahNameBn = surahNameBn,
             surahNameAr = surahNameAr,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = nowMillis
         )
         dao.upsertQuranLastRead(lastRead)
 
-        val history = QuranHistoryEntity(
+        val dateKey = FocusAnalyticsService.localDateKey(nowMillis, timeZone)
+        val entryId = QuranProgressService.buildEntryId(
+            dateKey = dateKey,
             surahNumber = surahNumber,
             ayahNumber = ayahNumber,
-            surahNameBn = surahNameBn,
-            readAt = System.currentTimeMillis()
+            progressType = QuranProgressService.PROGRESS_TYPE_READING
         )
-        dao.insertQuranHistory(history)
+        val insertedRowId = dao.insertQuranDailyAyahProgressIgnore(
+            QuranDailyAyahProgressEntity(
+                id = entryId,
+                dateKey = dateKey,
+                surahNumber = surahNumber,
+                ayahNumber = ayahNumber,
+                progressType = QuranProgressService.PROGRESS_TYPE_READING,
+                createdAtMillis = nowMillis
+            )
+        )
+        if (insertedRowId != -1L) {
+            val history = QuranHistoryEntity(
+                surahNumber = surahNumber,
+                ayahNumber = ayahNumber,
+                surahNameBn = surahNameBn,
+                readAt = nowMillis
+            )
+            dao.insertQuranHistory(history)
+        }
     }
 
     suspend fun updateQuranGoal(
@@ -992,6 +1019,7 @@ class DinlipiRepository(private val dao: DinlipiDao) {
         relatedSurahNumber: Int? = null,
         relatedAyahNumber: Int? = null,
         relatedTaskId: String? = null,
+        pomodoroCycleCount: Int = 0,
         nowWallMs: Long = System.currentTimeMillis(),
         nowMonoMs: Long = FocusTimerEngine.currentMonotonicMs(nowWallMs)
     ): Result<ActiveFocusSessionEntity> {
@@ -1007,6 +1035,8 @@ class DinlipiRepository(private val dao: DinlipiDao) {
             relatedSurahNumber = relatedSurahNumber,
             relatedAyahNumber = relatedAyahNumber,
             relatedTaskId = relatedTaskId,
+            sessionPhase = FocusSessionPhase.FOCUS,
+            pomodoroCycleCount = pomodoroCycleCount,
             nowWallMs = nowWallMs,
             nowMonoMs = nowMonoMs
         )
@@ -1014,6 +1044,55 @@ class DinlipiRepository(private val dao: DinlipiDao) {
             dao.upsertActiveFocusSession(session)
         }
         return created
+    }
+
+    suspend fun startPomodoroBreakSession(
+        phase: String,
+        breakMinutes: Int,
+        completedCycleCount: Int,
+        baseCategory: FocusCategory = FocusCategory.PERSONAL_GROWTH,
+        nowWallMs: Long = System.currentTimeMillis(),
+        nowMonoMs: Long = FocusTimerEngine.currentMonotonicMs(nowWallMs)
+    ): Result<ActiveFocusSessionEntity> {
+        if (!FocusSessionPhase.isBreak(phase)) {
+            return Result.failure(IllegalArgumentException("অবৈধ বিরতির ধরন।"))
+        }
+        val breakTitle = if (phase == FocusSessionPhase.LONG_BREAK) {
+            "দীর্ঘ বিরতি"
+        } else {
+            "সংক্ষিপ্ত বিরতি"
+        }
+        val created = FocusTimerEngine.createActiveSession(
+            category = baseCategory,
+            plannedMinutes = breakMinutes,
+            topicTitle = breakTitle,
+            sessionPhase = phase,
+            pomodoroCycleCount = completedCycleCount.coerceAtLeast(1),
+            nowWallMs = nowWallMs,
+            nowMonoMs = nowMonoMs
+        )
+        created.onSuccess { session ->
+            dao.upsertActiveFocusSession(session)
+        }
+        return created
+    }
+
+    suspend fun extendActiveBreak(
+        addMinutes: Int = 5,
+        nowWallMs: Long = System.currentTimeMillis(),
+        nowMonoMs: Long = FocusTimerEngine.currentMonotonicMs(nowWallMs)
+    ): ActiveFocusSessionEntity? {
+        val existing = dao.getActiveFocusSessionOnce() ?: return null
+        val updated = FocusTimerEngine.extendActiveBreak(existing, addMinutes, nowWallMs, nowMonoMs)
+        if (updated != existing) {
+            dao.upsertActiveFocusSession(updated)
+        }
+        return updated
+    }
+
+    suspend fun completeOrSkipActiveBreak() {
+        // Break sessions are calming rest periods and are NEVER persisted to focus_sessions or Life Growth.
+        dao.clearActiveFocusSession()
     }
 
     suspend fun pauseActiveFocusSession(
@@ -1050,7 +1129,8 @@ class DinlipiRepository(private val dao: DinlipiDao) {
 
     /**
      * Finalizes active session as COMPLETED or CANCELLED atomically.
-     * ONLY COMPLETED sessions contribute to Life Growth Garden ("FOCUS"); NEVER creates Jannah trees.
+     * ONLY COMPLETED FOCUS sessions contribute to Life Growth Garden ("FOCUS");
+     * Break phases are never stored in focus_sessions and never create Jannah trees.
      */
     suspend fun finalizeActiveFocusSession(
         status: String,
@@ -1061,6 +1141,11 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     ): Result<FocusSessionEntity> {
         val active = dao.getActiveFocusSessionOnce()
             ?: return Result.failure(IllegalStateException("কোনো চলমান ফোকাস সেশন পাওয়া যায়নি।"))
+
+        if (FocusSessionPhase.isBreak(active.sessionPhase)) {
+            dao.clearActiveFocusSession()
+            return Result.failure(IllegalStateException("বিরতির সময় ফোকাস সেশন হিসেবে সংরক্ষিত হয় না।"))
+        }
 
         val finalized = FocusTimerEngine.buildFinalizedSessionEntity(
             active = active,
@@ -1099,6 +1184,27 @@ class DinlipiRepository(private val dao: DinlipiDao) {
             sessionId = sessionId,
             computeLifeStage = { total -> LifeGrowthService.calculateStage(total).id }
         )
+    }
+
+    // --- Digital Wellbeing Local Preferences ---
+    suspend fun markWellbeingLimitNotifiedToday(dateKey: String) {
+        updateSettings { it.copy(wellbeingLastLimitNotifiedDate = dateKey) }
+    }
+
+    suspend fun dismissWellbeingBannerToday(dateKey: String) {
+        updateSettings { it.copy(wellbeingBannerDismissedDate = dateKey) }
+    }
+
+    suspend fun resetWellbeingPreferences() {
+        updateSettings {
+            it.copy(
+                wellbeingEnabled = false,
+                wellbeingDailyLimitMinutes = 180,
+                wellbeingLimitReminderEnabled = true,
+                wellbeingLastLimitNotifiedDate = "",
+                wellbeingBannerDismissedDate = ""
+            )
+        }
     }
 
     suspend fun getDaoForBackup(): DinlipiDao = dao

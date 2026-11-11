@@ -1,21 +1,41 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Dinlipi Production R8 / ProGuard Rules
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserve Kotlin metadata for Moshi KotlinJsonAdapterFactory & reflection fallbacks
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+-keep class kotlin.Metadata { *; }
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Moshi code-gen adapters and serialized models
+-keepclassmembers class * {
+    @com.squareup.moshi.FromJson <methods>;
+    @com.squareup.moshi.ToJson <methods>;
+}
+-keep class * extends com.squareup.moshi.JsonAdapter {
+    public <init>(com.squareup.moshi.Moshi);
+    public <init>(com.squareup.moshi.Moshi, java.lang.reflect.Type[]);
+}
+-keep class com.example.data.** { *; }
+-keep class com.example.services.DinlipiBackupPayload { *; }
+-keep class com.example.services.DinlipiBackupPayloadJsonAdapter { *; }
+-keep class com.example.services.SurahMeta { *; }
+-keep class com.example.services.SurahMetaJsonAdapter { *; }
+-keep class com.example.services.JuzMeta { *; }
+-keep class com.example.services.JuzMetaJsonAdapter { *; }
+-keep class com.example.services.Ayah { *; }
+-keep class com.example.services.AyahJsonAdapter { *; }
+-keep class com.example.services.SurahDetail { *; }
+-keep class com.example.services.SurahDetailJsonAdapter { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Room Database generated implementation & migrations
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class *
+-dontwarn androidx.room.paging.**
+
+# Android BroadcastReceiver & FileProvider entry points referenced in AndroidManifest.xml
+-keep class com.example.MainActivity { *; }
+-keep class com.example.services.ReminderBroadcastReceiver { *; }
+-keep class androidx.core.content.FileProvider { *; }
+
+# Coroutines & Google Play / optional Firebase suppressions
+-dontwarn java.lang.instrument.**
+-dontwarn sun.misc.Unsafe
+-dontwarn org.conscrypt.**

@@ -70,6 +70,34 @@ object ActiveFocusStatus {
     const val AWAITING_COMPLETION = "AWAITING_COMPLETION"
 }
 
+object FocusSessionPhase {
+    const val FOCUS = "FOCUS"
+    const val SHORT_BREAK = "SHORT_BREAK"
+    const val LONG_BREAK = "LONG_BREAK"
+
+    fun isBreak(phase: String): Boolean = phase == SHORT_BREAK || phase == LONG_BREAK
+
+    fun nextBreakPhase(completedCycles: Int, sessionsBeforeLongBreak: Int): String {
+        val threshold = sessionsBeforeLongBreak.coerceIn(1, 12)
+        return if (completedCycles > 0 && completedCycles % threshold == 0) {
+            LONG_BREAK
+        } else {
+            SHORT_BREAK
+        }
+    }
+
+    fun titleBn(phase: String): String = when (phase) {
+        SHORT_BREAK -> "সংক্ষিপ্ত বিরতি"
+        LONG_BREAK -> "দীর্ঘ বিরতি"
+        else -> "গভীর মনোযোগ"
+    }
+}
+
+data class FocusBreakSuggestion(
+    val titleBn: String,
+    val detailBn: String
+)
+
 data class FocusTimerSnapshot(
     val activeSession: ActiveFocusSessionEntity,
     val plannedSeconds: Int,
@@ -91,7 +119,16 @@ object FocusTimerEngine {
 
     const val MIN_DURATION_MINUTES = 1
     const val MAX_DURATION_MINUTES = 180
+    const val MAX_BREAK_MINUTES = 90
     val PRESET_DURATIONS_MINUTES = listOf(25, 50)
+
+    val breakSuggestions: List<FocusBreakSuggestion> = listOf(
+        FocusBreakSuggestion("চোখকে বিশ্রাম দিন", "স্ক্রিন থেকে দৃষ্টি সরিয়ে দূরের দিকে অন্তত ২০ সেকেন্ড তাকান।"),
+        FocusBreakSuggestion("শরীর স্ট্রেচ করুন", "ঘাড়, কাঁধ ও পিঠ হালকা প্রসারিত করে জড়তা দূর করুন।"),
+        FocusBreakSuggestion("পানি পান করুন", "এক গ্লাস পানি পান করে শরীর সতেজ রাখুন।"),
+        FocusBreakSuggestion("অল্প একটু হাঁটুন", "ঘরের ভেতরে বা বারান্দায় ২–৩ মিনিট হাঁটাহাঁটি করুন।"),
+        FocusBreakSuggestion("ঐচ্ছিক জিকির বা দোয়া", "মন চাইলে সংক্ষিপ্ত শুকরিয়া বা দোয়া করতে পারেন (সম্পূর্ণ ঐচ্ছিক)।")
+    )
 
     fun validateDurationMinutes(minutes: Int): Result<Int> {
         return when {
@@ -101,6 +138,15 @@ object FocusTimerEngine {
             minutes > MAX_DURATION_MINUTES -> Result.failure(
                 IllegalArgumentException("একটি সেশনের সর্বোচ্চ সময়সীমা ১৮০ মিনিট।")
             )
+            else -> Result.success(minutes)
+        }
+    }
+
+    fun validateBreakMinutes(minutes: Int, isLongBreak: Boolean): Result<Int> {
+        val max = if (isLongBreak) MAX_BREAK_MINUTES else 60
+        return when {
+            minutes < 1 -> Result.failure(IllegalArgumentException("বিরতির সময় কমপক্ষে ১ মিনিট হতে হবে।"))
+            minutes > max -> Result.failure(IllegalArgumentException("বিরতির সর্বোচ্চ সময়সীমা ${BengaliFormat.number(max)} মিনিট।"))
             else -> Result.success(minutes)
         }
     }
@@ -117,10 +163,16 @@ object FocusTimerEngine {
         relatedSurahNumber: Int? = null,
         relatedAyahNumber: Int? = null,
         relatedTaskId: String? = null,
+        sessionPhase: String = FocusSessionPhase.FOCUS,
+        pomodoroCycleCount: Int = 0,
         nowWallMs: Long = System.currentTimeMillis(),
         nowMonoMs: Long = currentMonotonicMs(nowWallMs)
     ): Result<ActiveFocusSessionEntity> {
-        val validMinsResult = validateDurationMinutes(plannedMinutes)
+        val validMinsResult = if (sessionPhase == FocusSessionPhase.FOCUS) {
+            validateDurationMinutes(plannedMinutes)
+        } else {
+            validateBreakMinutes(plannedMinutes, sessionPhase == FocusSessionPhase.LONG_BREAK)
+        }
         if (validMinsResult.isFailure) {
             return Result.failure(validMinsResult.exceptionOrNull()!!)
         }
@@ -141,8 +193,30 @@ object FocusTimerEngine {
                 segmentStartElapsedMs = nowMonoMs,
                 startedAtMillis = nowWallMs,
                 status = ActiveFocusStatus.RUNNING,
+                sessionPhase = sessionPhase,
+                pomodoroCycleCount = pomodoroCycleCount.coerceAtLeast(0),
                 updatedAtMillis = nowWallMs
             )
+        )
+    }
+
+    fun extendActiveBreak(
+        session: ActiveFocusSessionEntity,
+        addMinutes: Int = 5,
+        nowWallMs: Long = System.currentTimeMillis(),
+        nowMonoMs: Long = currentMonotonicMs(nowWallMs)
+    ): ActiveFocusSessionEntity {
+        if (session.sessionPhase == FocusSessionPhase.FOCUS || addMinutes <= 0) return session
+        val snap = computeSnapshot(session, nowWallMs, nowMonoMs)
+        val newPlannedSeconds = (snap.plannedSeconds + addMinutes * 60)
+            .coerceAtMost(MAX_BREAK_MINUTES * 60)
+        return session.copy(
+            plannedDurationSeconds = newPlannedSeconds,
+            accumulatedElapsedMs = snap.elapsedMs,
+            segmentStartWallMs = if (session.status == ActiveFocusStatus.PAUSED) null else nowWallMs,
+            segmentStartElapsedMs = if (session.status == ActiveFocusStatus.PAUSED) null else nowMonoMs,
+            status = if (session.status == ActiveFocusStatus.PAUSED) ActiveFocusStatus.PAUSED else ActiveFocusStatus.RUNNING,
+            updatedAtMillis = nowWallMs
         )
     }
 

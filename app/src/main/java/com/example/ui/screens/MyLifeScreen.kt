@@ -77,8 +77,11 @@ import com.example.data.GoalEntity
 import com.example.data.QuranLastReadEntity
 import com.example.data.RoutineEntity
 import com.example.data.TaskEntity
+import com.example.services.DigitalWellbeingDashboardState
+import com.example.services.DigitalWellbeingFoundationService
 import com.example.services.FocusCategory
 import com.example.services.GoalWithComputedProgress
+import com.example.services.QuranDailyProgressSummary
 import com.example.state.DinlipiUiState
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DarkText
@@ -122,7 +125,26 @@ fun MyLifeScreen(
     onDeleteFocusSession: (String) -> Unit = {},
     onUpdateFocusGoalMinutes: (Int) -> Unit = {},
     onUpdateSettings: ((AppSettingsEntity) -> AppSettingsEntity) -> Unit = {},
-    onShowToast: (String) -> Unit = {}
+    onShowToast: (String) -> Unit = {},
+    wellbeingState: DigitalWellbeingDashboardState = DigitalWellbeingFoundationService.emptyDashboardState(),
+    quranDailySummary: QuranDailyProgressSummary? = null,
+    onRefreshWellbeing: () -> Unit = {},
+    onSetWellbeingEnabled: (Boolean) -> Unit = {},
+    onUpdateWellbeingDailyLimit: (Int) -> Unit = {},
+    onSetWellbeingLimitReminderEnabled: (Boolean) -> Unit = {},
+    onDismissWellbeingBannerToday: () -> Unit = {},
+    onResetWellbeingPreferences: () -> Unit = {},
+    onUpdatePomodoroSettings: (
+        enabled: Boolean,
+        focusMins: Int,
+        shortBreakMins: Int,
+        longBreakMins: Int,
+        cyclesBeforeLong: Int,
+        autoStartBreak: Boolean,
+        sound: Boolean,
+        vibration: Boolean,
+        breakReminder: Boolean
+    ) -> Unit = { _, _, _, _, _, _, _, _, _ -> }
 ) {
     val subTabs = listOf("রুটিন", "কাজ", "লক্ষ্য", "ফোকাস")
 
@@ -176,7 +198,16 @@ fun MyLifeScreen(
                 onDeleteSession = onDeleteFocusSession,
                 onUpdateGoalMinutes = onUpdateFocusGoalMinutes,
                 onUpdateSettings = onUpdateSettings,
-                onShowToast = onShowToast
+                onShowToast = onShowToast,
+                wellbeingState = wellbeingState,
+                quranDailySummary = quranDailySummary,
+                onRefreshWellbeing = onRefreshWellbeing,
+                onSetWellbeingEnabled = onSetWellbeingEnabled,
+                onUpdateWellbeingDailyLimit = onUpdateWellbeingDailyLimit,
+                onSetWellbeingLimitReminderEnabled = onSetWellbeingLimitReminderEnabled,
+                onDismissWellbeingBannerToday = onDismissWellbeingBannerToday,
+                onResetWellbeingPreferences = onResetWellbeingPreferences,
+                onUpdatePomodoroSettings = onUpdatePomodoroSettings
             )
         }
     }

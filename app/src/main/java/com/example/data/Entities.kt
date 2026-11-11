@@ -50,6 +50,20 @@ data class AppSettingsEntity(
     val preferredGarden: String = "JANNAH",
     val focusDailyGoalMinutes: Int = 60,
     val focusCompletionNotifEnabled: Boolean = false,
+    val wellbeingEnabled: Boolean = false,
+    val wellbeingDailyLimitMinutes: Int = 180,
+    val wellbeingLimitReminderEnabled: Boolean = true,
+    val wellbeingLastLimitNotifiedDate: String = "",
+    val wellbeingBannerDismissedDate: String = "",
+    val pomodoroEnabled: Boolean = false,
+    val pomodoroFocusMinutes: Int = 25,
+    val pomodoroShortBreakMinutes: Int = 5,
+    val pomodoroLongBreakMinutes: Int = 15,
+    val pomodoroSessionsBeforeLongBreak: Int = 4,
+    val pomodoroAutoStartBreak: Boolean = false,
+    val pomodoroSoundEnabled: Boolean = true,
+    val pomodoroVibrationEnabled: Boolean = true,
+    val pomodoroBreakReminderEnabled: Boolean = true,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -453,5 +467,24 @@ data class ActiveFocusSessionEntity(
     val segmentStartElapsedMs: Long? = null,
     val startedAtMillis: Long,
     val status: String = "RUNNING", // "RUNNING" | "PAUSED" | "AWAITING_COMPLETION"
+    val sessionPhase: String = "FOCUS", // "FOCUS" | "SHORT_BREAK" | "LONG_BREAK"
+    val pomodoroCycleCount: Int = 0,
     val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "quran_daily_ayah_progress",
+    indices = [
+        Index(value = ["dateKey", "surahNumber", "ayahNumber", "progressType"], unique = true),
+        Index(value = ["dateKey", "progressType"])
+    ]
+)
+data class QuranDailyAyahProgressEntity(
+    @PrimaryKey val id: String,
+    val dateKey: String, // yyyy-MM-dd in device local timezone
+    val surahNumber: Int,
+    val ayahNumber: Int,
+    val progressType: String = "READING", // "READING" | "MEMORIZATION"
+    val createdAtMillis: Long = System.currentTimeMillis()
 )

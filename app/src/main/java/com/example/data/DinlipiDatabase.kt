@@ -33,9 +33,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         GardenPlantEntity::class,
         GardenActivityEntity::class,
         FocusSessionEntity::class,
-        ActiveFocusSessionEntity::class
+        ActiveFocusSessionEntity::class,
+        QuranDailyAyahProgressEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class DinlipiDatabase : RoomDatabase() {
@@ -465,6 +466,57 @@ abstract class DinlipiDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Migration from version 8 to 9 (Sprint 2.7 — Digital Wellbeing, Smart Pomodoro & Unique Quran Ayah Progress).
+         */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `wellbeingEnabled` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `wellbeingDailyLimitMinutes` INTEGER NOT NULL DEFAULT 180")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `wellbeingLimitReminderEnabled` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `wellbeingLastLimitNotifiedDate` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `wellbeingBannerDismissedDate` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `pomodoroEnabled` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `pomodoroFocusMinutes` INTEGER NOT NULL DEFAULT 25")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `pomodoroShortBreakMinutes` INTEGER NOT NULL DEFAULT 5")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `pomodoroLongBreakMinutes` INTEGER NOT NULL DEFAULT 15")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `pomodoroSessionsBeforeLongBreak` INTEGER NOT NULL DEFAULT 4")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `pomodoroAutoStartBreak` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `pomodoroSoundEnabled` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `pomodoroVibrationEnabled` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `pomodoroBreakReminderEnabled` INTEGER NOT NULL DEFAULT 1")
+
+                db.execSQL("ALTER TABLE `active_focus_session` ADD COLUMN `sessionPhase` TEXT NOT NULL DEFAULT 'FOCUS'")
+                db.execSQL("ALTER TABLE `active_focus_session` ADD COLUMN `pomodoroCycleCount` INTEGER NOT NULL DEFAULT 0")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `quran_daily_ayah_progress` (
+                        `id` TEXT NOT NULL,
+                        `dateKey` TEXT NOT NULL,
+                        `surahNumber` INTEGER NOT NULL,
+                        `ayahNumber` INTEGER NOT NULL,
+                        `progressType` TEXT NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS `index_quran_daily_ayah_progress_dateKey_surahNumber_ayahNumber_progressType` 
+                    ON `quran_daily_ayah_progress` (`dateKey`, `surahNumber`, `ayahNumber`, `progressType`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_quran_daily_ayah_progress_dateKey_progressType` 
+                    ON `quran_daily_ayah_progress` (`dateKey`, `progressType`)
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): DinlipiDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -479,7 +531,8 @@ abstract class DinlipiDatabase : RoomDatabase() {
                         MIGRATION_4_5,
                         MIGRATION_5_6,
                         MIGRATION_6_7,
-                        MIGRATION_7_8
+                        MIGRATION_7_8,
+                        MIGRATION_8_9
                     )
                     // Note: Destructive migration is strictly forbidden to preserve user data
                     .build()

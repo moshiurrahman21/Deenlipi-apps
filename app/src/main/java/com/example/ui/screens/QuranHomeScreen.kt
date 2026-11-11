@@ -67,7 +67,10 @@ import com.example.data.QuranGoalEntity
 import com.example.data.QuranHistoryEntity
 import com.example.data.QuranLastReadEntity
 import com.example.services.JuzMeta
+import com.example.services.QuranDailyProgressSummary
+import com.example.services.QuranProgressService
 import com.example.services.QuranService
+import com.example.services.QuranWeeklyDayProgress
 import com.example.services.SurahMeta
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DeepEmerald
@@ -87,7 +90,9 @@ fun QuranHomeScreen(
     onOpenSurah: (surahNumber: Int, ayahNumber: Int) -> Unit,
     onDeleteBookmark: (surahNumber: Int, ayahNumber: Int) -> Unit,
     onUpdateBookmarkNote: (surahNumber: Int, ayahNumber: Int, note: String) -> Unit,
-    onUpdateGoal: (dailyTargetAyahs: Int, khatamTargetDays: Int, khatamStartDate: String) -> Unit
+    onUpdateGoal: (dailyTargetAyahs: Int, khatamTargetDays: Int, khatamStartDate: String) -> Unit,
+    dailyProgressSummary: QuranDailyProgressSummary? = null,
+    weeklyProgress: List<QuranWeeklyDayProgress> = emptyList()
 ) {
     val context = LocalContext.current
 
@@ -148,6 +153,8 @@ fun QuranHomeScreen(
                 QuranGoalAndKhatamCard(
                     goal = goal,
                     history = history,
+                    dailyProgressSummary = dailyProgressSummary,
+                    weeklyProgress = weeklyProgress,
                     onEditClick = { showGoalDialog = true }
                 )
             }
@@ -490,13 +497,20 @@ private fun ContinueReadingCard(
 private fun QuranGoalAndKhatamCard(
     goal: QuranGoalEntity,
     history: List<QuranHistoryEntity>,
+    dailyProgressSummary: QuranDailyProgressSummary? = null,
+    weeklyProgress: List<QuranWeeklyDayProgress> = emptyList(),
     onEditClick: () -> Unit
 ) {
     val today = BengaliFormat.todayDateKey()
-    val todayReadCount = history.count {
-        BengaliFormat.todayDateKey(it.readAt) == today
-    }
-    val dailyProgress = (todayReadCount.toFloat() / goal.dailyTargetAyahs.toFloat()).coerceIn(0f, 1f)
+    val safeTarget = goal.dailyTargetAyahs.coerceAtLeast(1)
+    val todayReadCount = dailyProgressSummary?.completedAyahs ?: history
+        .filter { BengaliFormat.todayDateKey(it.readAt) == today }
+        .distinctBy { it.surahNumber to it.ayahNumber }
+        .count()
+    val remainingAyahs = dailyProgressSummary?.remainingAyahs
+        ?: (safeTarget - todayReadCount).coerceAtLeast(0)
+    val dailyProgress = dailyProgressSummary?.progressFraction
+        ?: (todayReadCount.toFloat() / safeTarget.toFloat()).coerceIn(0f, 1f)
 
     Card(
         modifier = Modifier
@@ -550,7 +564,7 @@ private fun QuranGoalAndKhatamCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "আজকের পঠিত: ${BengaliFormat.number(todayReadCount)} / ${BengaliFormat.number(goal.dailyTargetAyahs)} আয়াত",
+                    text = "আজকের পঠিত: ${BengaliFormat.number(todayReadCount)} / ${BengaliFormat.number(safeTarget)} আয়াত",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -572,6 +586,75 @@ private fun QuranGoalAndKhatamCard(
                 color = if (dailyProgress >= 1f) PrimaryGreen else SoftGold,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant
             )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = if (remainingAyahs == 0) {
+                    "মাশাআল্লাহ! আজকের পঠন লক্ষ্য পূর্ণ হয়েছে (পঠন ও মুখস্থ অগ্রগতি পৃথক)"
+                } else {
+                    "বাকি: ${BengaliFormat.number(remainingAyahs)} আয়াত · একই আয়াত পুনরায় পড়লে দ্বিগুণ গণনা হয় না"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (remainingAyahs == 0) PrimaryGreen else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (weeklyProgress.isNotEmpty()) {
+                val maxDayCount = (weeklyProgress.maxOfOrNull { it.ayahsReadCount } ?: 1).coerceAtLeast(1)
+                val weeklyTotal = weeklyProgress.sumOf { it.ayahsReadCount }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "সাপ্তাহিক তিলাওয়াত অগ্রগতি",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "৭ দিনে ${BengaliFormat.number(weeklyTotal)} আয়াত",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PrimaryGreen
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    weeklyProgress.forEach { day ->
+                        val ratio = if (day.ayahsReadCount > 0) {
+                            (day.ayahsReadCount.toFloat() / maxDayCount.toFloat()).coerceIn(0.18f, 1f)
+                        } else {
+                            0.12f
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(14.dp)
+                                    .height((28 * ratio).dp)
+                                    .background(
+                                        color = if (day.ayahsReadCount > 0) PrimaryGreen else MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(4.dp)
+                                    )
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = day.dayShortBn,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(10.dp))
 

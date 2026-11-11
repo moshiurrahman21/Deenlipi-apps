@@ -73,10 +73,14 @@ import com.example.config.BengaliFormat
 import com.example.data.AppSettingsEntity
 import com.example.data.HabitEntity
 import com.example.data.QuranBookmarkEntity
+import com.example.data.QuranDailyAyahProgressEntity
 import com.example.data.QuranGoalEntity
 import com.example.data.QuranHistoryEntity
 import com.example.data.QuranLastReadEntity
 import com.example.data.SavingsGoalEntity
+import com.example.services.QuranDailyProgressSummary
+import com.example.services.QuranProgressService
+import com.example.services.QuranWeeklyDayProgress
 import com.example.state.DinlipiUiState
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DarkText
@@ -123,7 +127,10 @@ fun AmalScreen(
     onUpdateQuranDisplaySettings: (arabicFontSize: Float, bengaliFontSize: Float, showTranslation: Boolean) -> Unit = { _, _, _ -> },
     onGoToMorningEveningAdhkar: (String) -> Unit = {},
     onGoToTasbih: () -> Unit = {},
-    onOpenJannahGarden: () -> Unit = {}
+    onOpenJannahGarden: () -> Unit = {},
+    quranDailyProgressEntries: List<QuranDailyAyahProgressEntity> = emptyList(),
+    quranDailyProgressSummary: QuranDailyProgressSummary? = null,
+    quranWeeklyProgress: List<QuranWeeklyDayProgress> = emptyList()
 ) {
     val subTabs = listOf("নামাজ", "কুরআন", "অভ্যাস", "ইসলামিক কর্নার", "সদকা সঞ্চয়")
 
@@ -170,6 +177,12 @@ fun AmalScreen(
             )
             1 -> {
                 if (activeReaderSurahNumber != null) {
+                    val todaySurahReadSet = remember(quranDailyProgressEntries, activeReaderSurahNumber) {
+                        QuranProgressService.todayReadAyahsForSurah(
+                            entries = quranDailyProgressEntries,
+                            surahNumber = activeReaderSurahNumber!!
+                        )
+                    }
                     QuranReaderScreen(
                         surahNumber = activeReaderSurahNumber!!,
                         initialAyahNumber = activeReaderAyahNumber,
@@ -182,7 +195,8 @@ fun AmalScreen(
                         },
                         onToggleBookmark = onToggleQuranBookmark,
                         onRecordRead = onRecordQuranRead,
-                        onUpdateDisplaySettings = onUpdateQuranDisplaySettings
+                        onUpdateDisplaySettings = onUpdateQuranDisplaySettings,
+                        todayReadAyahNumbers = todaySurahReadSet
                     )
                 } else {
                     QuranHomeScreen(
@@ -196,7 +210,9 @@ fun AmalScreen(
                         },
                         onDeleteBookmark = onDeleteQuranBookmark,
                         onUpdateBookmarkNote = onUpdateQuranBookmarkNote,
-                        onUpdateGoal = onUpdateQuranGoal
+                        onUpdateGoal = onUpdateQuranGoal,
+                        dailyProgressSummary = quranDailyProgressSummary,
+                        weeklyProgress = quranWeeklyProgress
                     )
                 }
             }

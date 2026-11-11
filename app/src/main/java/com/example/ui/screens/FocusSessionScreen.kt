@@ -69,12 +69,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.config.BengaliFormat
 import com.example.data.QuranBookmarkEntity
+import com.example.data.QuranDailyAyahProgressEntity
 import com.example.data.QuranGoalEntity
 import com.example.services.ActiveFocusStatus
 import com.example.services.FocusCategory
+import com.example.services.FocusSessionPhase
 import com.example.services.FocusSessionStatus
 import com.example.services.FocusTimerEngine
 import com.example.services.FocusTimerSnapshot
+import com.example.services.QuranDailyProgressSummary
+import com.example.services.QuranProgressService
 import com.example.ui.theme.DarkPrimaryGreen
 import com.example.ui.theme.DarkSoftGold
 import com.example.ui.theme.DeepEmerald
@@ -95,7 +99,13 @@ fun FocusSessionScreen(
     onToggleQuranBookmark: (surahNumber: Int, ayahNumber: Int, surahNameBn: String, note: String) -> Unit,
     onRecordQuranRead: (surahNumber: Int, ayahNumber: Int, surahNameBn: String, surahNameAr: String) -> Unit,
     onUpdateQuranDisplaySettings: (arabicFontSize: Float, bengaliFontSize: Float, showTranslation: Boolean) -> Unit,
-    onBackToDashboard: () -> Unit
+    onBackToDashboard: () -> Unit,
+    quranDailySummary: QuranDailyProgressSummary? = null,
+    quranDailyProgressEntries: List<QuranDailyAyahProgressEntity> = emptyList(),
+    pomodoroEnabled: Boolean = false,
+    onSaveAndStartBreak: (reflectionNote: String) -> Unit = {},
+    onExtendBreak: () -> Unit = {},
+    onSkipOrFinishBreak: (startNextFocus: Boolean) -> Unit = {}
 ) {
     val isDark = darkThemeEnabled || isSystemInDarkTheme()
     val emeraldAccent = if (isDark) DarkPrimaryGreen else PrimaryGreen
@@ -125,11 +135,12 @@ fun FocusSessionScreen(
 
     val active = snapshot.activeSession
     val category = FocusCategory.fromId(active.category)
+    val isBreakPhase = FocusSessionPhase.isBreak(active.sessionPhase)
     val isAwaitingCompletion = active.status == ActiveFocusStatus.AWAITING_COMPLETION || snapshot.hasReachedTarget
     val isPaused = active.status == ActiveFocusStatus.PAUSED
 
     var showQuranReader by rememberSaveable(active.sessionUuid) {
-        mutableStateOf(category == FocusCategory.QURAN)
+        mutableStateOf(!isBreakPhase && category == FocusCategory.QURAN)
     }
     var currentSurahNumber by rememberSaveable(active.sessionUuid) {
         mutableIntStateOf(active.relatedSurahNumber ?: 1)
@@ -140,13 +151,33 @@ fun FocusSessionScreen(
     var showCancelConfirmDialog by remember { mutableStateOf(false) }
 
     BackHandler {
-        if (!isAwaitingCompletion && showQuranReader && category == FocusCategory.QURAN) {
+        if (!isBreakPhase && !isAwaitingCompletion && showQuranReader && category == FocusCategory.QURAN) {
             // Switch back from Quran Reader to Timer view first
             showQuranReader = false
         } else if (!isAwaitingCompletion) {
             // Safely keep running/paused session alive in background while navigating back
             onBackToDashboard()
+        } else if (isBreakPhase) {
+            onSkipOrFinishBreak(false)
         }
+    }
+
+    if (isBreakPhase) {
+        FocusPomodoroBreakScreen(
+            snapshot = snapshot,
+            isAwaitingCompletion = isAwaitingCompletion,
+            isPaused = isPaused,
+            isDark = isDark,
+            emeraldAccent = emeraldAccent,
+            goldAccent = goldAccent,
+            onPause = onPause,
+            onResume = onResume,
+            onExtendBreak = onExtendBreak,
+            onSkipBreak = { onSkipOrFinishBreak(false) },
+            onStartNextFocus = { onSkipOrFinishBreak(true) },
+            onBackToDashboard = onBackToDashboard
+        )
+        return
     }
 
     if (isAwaitingCompletion) {
@@ -161,17 +192,26 @@ fun FocusSessionScreen(
             },
             emeraldAccent = emeraldAccent,
             goldAccent = goldAccent,
+            quranDailySummary = quranDailySummary,
+            showStartBreakOption = pomodoroEnabled || active.pomodoroCycleCount > 0,
             onSaveWithNote = { note ->
                 onFinalize(FocusSessionStatus.COMPLETED, note)
             },
             onFinishWithoutNote = {
                 onFinalize(FocusSessionStatus.COMPLETED, "")
-            }
+            },
+            onSaveAndStartBreak = onSaveAndStartBreak
         )
         return
     }
 
     if (category == FocusCategory.QURAN && showQuranReader) {
+        val todaySurahReadSet = remember(quranDailyProgressEntries, currentSurahNumber) {
+            QuranProgressService.todayReadAyahsForSurah(
+                entries = quranDailyProgressEntries,
+                surahNumber = currentSurahNumber
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -214,14 +254,24 @@ fun FocusSessionScreen(
                     }
 
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = active.topicTitle,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = SoftGold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = active.topicTitle,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = SoftGold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (quranDailySummary != null) {
+                            Text(
+                                text = "আজ ${BengaliFormat.number(quranDailySummary.completedAyahs)}/${BengaliFormat.number(quranDailySummary.targetAyahs)} আয়াত · বাকি ${BengaliFormat.number(quranDailySummary.remainingAyahs)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.88f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
 
                     IconButton(
                         onClick = if (isPaused) onResume else onPause,
@@ -256,7 +306,8 @@ fun FocusSessionScreen(
                     },
                     onToggleBookmark = onToggleQuranBookmark,
                     onRecordRead = onRecordQuranRead,
-                    onUpdateDisplaySettings = onUpdateQuranDisplaySettings
+                    onUpdateDisplaySettings = onUpdateQuranDisplaySettings,
+                    todayReadAyahNumbers = todaySurahReadSet
                 )
             }
         }
@@ -546,6 +597,304 @@ fun FocusSessionScreen(
 }
 
 @Composable
+private fun FocusPomodoroBreakScreen(
+    snapshot: FocusTimerSnapshot,
+    isAwaitingCompletion: Boolean,
+    isPaused: Boolean,
+    isDark: Boolean,
+    emeraldAccent: Color,
+    goldAccent: Color,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onExtendBreak: () -> Unit,
+    onSkipBreak: () -> Unit,
+    onStartNextFocus: () -> Unit,
+    onBackToDashboard: () -> Unit
+) {
+    val active = snapshot.activeSession
+    val isLongBreak = active.sessionPhase == FocusSessionPhase.LONG_BREAK
+    val breakTitle = if (isLongBreak) "দীর্ঘ শান্তির বিরতি" else "সংক্ষিপ্ত বিরতি"
+    val animatedProgress by animateFloatAsState(
+        targetValue = snapshot.progressFraction,
+        animationSpec = tween(durationMillis = 450),
+        label = "break_ring_progress"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .testTag("focus_break_screen")
+    ) {
+        Surface(
+            color = if (isDark) Color(0xFF0E2C22) else DeepEmerald,
+            shadowElevation = 2.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onBackToDashboard,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "ড্যাশবোর্ডে ফিরুন",
+                        tint = Color.White
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = breakTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    if (active.pomodoroCycleCount > 0) {
+                        Text(
+                            text = "পোমোডোরো পর্ব ${BengaliFormat.number(active.pomodoroCycleCount)} পরবর্তী বিশ্রাম",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SoftGold
+                        )
+                    }
+                }
+                Surface(
+                    color = Color.White.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = when {
+                            isAwaitingCompletion -> "সম্পন্ন"
+                            isPaused -> "থামানো"
+                            else -> "বিরতি"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = SoftGold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = if (isAwaitingCompletion) {
+                    "বিরতির সময় শেষ হয়েছে। চাইলে পরবর্তী ফোকাস শুরু করুন বা আরও কিছুক্ষণ বিশ্রাম নিন।"
+                } else {
+                    "চোখ, দেহ ও মনকে প্রশান্তি দিন — বিরতির সময় ফোকাস পরিসংখ্যানে গণনা হয় না।"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+
+            Box(
+                modifier = Modifier.size(210.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val trackColor = if (isDark) Color(0xFF1F382F) else Color(0xFFD9EAE3)
+                val breakArcColor = if (isAwaitingCompletion) goldAccent else Color(0xFF2E8B7A)
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokeWidth = 12.dp.toPx()
+                    val pad = strokeWidth / 2f
+                    val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+                    drawArc(
+                        color = trackColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = Offset(pad, pad),
+                        size = arcSize,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        color = breakArcColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f * animatedProgress,
+                        useCenter = false,
+                        topLeft = Offset(pad, pad),
+                        size = arcSize,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                    )
+                }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = if (isAwaitingCompletion) "বিরতি সম্পন্ন" else "বিশ্রামের সময়",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = FocusTimerEngine.formatClockBn(snapshot.remainingSeconds),
+                        fontSize = 38.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.testTag("break_timer_countdown")
+                    )
+                }
+            }
+
+            // Break Actions
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (isAwaitingCompletion) {
+                    Button(
+                        onClick = onStartNextFocus,
+                        colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 52.dp)
+                            .testTag("break_start_next_focus_button")
+                    ) {
+                        Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("পরবর্তী ফোকাস শুরু করুন", fontWeight = FontWeight.Bold)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onExtendBreak,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("break_extend_button")
+                        ) {
+                            Text("+৫ মি. বাড়ান", fontWeight = FontWeight.SemiBold, color = emeraldAccent)
+                        }
+                        OutlinedButton(
+                            onClick = onSkipBreak,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("break_finish_return_button")
+                        ) {
+                            Text("ফিরে যান", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = if (isPaused) onResume else onPause,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isPaused) emeraldAccent else goldAccent,
+                                contentColor = if (isPaused) Color.White else DeepEmerald
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 50.dp)
+                                .testTag("break_pause_resume_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isPaused) "চালু করুন" else "বিরতি থামান", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = onExtendBreak,
+                            border = BorderStroke(1.dp, emeraldAccent),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 50.dp)
+                                .testTag("break_extend_button")
+                        ) {
+                            Text("+৫ মি.", fontWeight = FontWeight.Bold, color = emeraldAccent)
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onStartNextFocus,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("break_start_next_focus_button")
+                        ) {
+                            Text("সরাসরি পরবর্তী ফোকাস", fontWeight = FontWeight.SemiBold, color = emeraldAccent)
+                        }
+                        TextButton(
+                            onClick = onSkipBreak,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("break_skip_button")
+                        ) {
+                            Text("বিরতি বাদ দিন", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+
+            // Healthy & Respectful Suggestions (Optional spiritual note, never forced)
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "স্বাস্থ্যকর বিরতির পরামর্শ",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    FocusTimerEngine.breakSuggestions.forEach { item ->
+                        Column {
+                            Text(
+                                text = "• ${item.titleBn}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = emeraldAccent
+                            )
+                            Text(
+                                text = item.detailBn,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FocusCompletionReflectionScreen(
     category: FocusCategory,
     topicTitle: String,
@@ -553,8 +902,11 @@ private fun FocusCompletionReflectionScreen(
     actualSeconds: Int,
     emeraldAccent: Color,
     goldAccent: Color,
+    quranDailySummary: QuranDailyProgressSummary? = null,
+    showStartBreakOption: Boolean = false,
     onSaveWithNote: (String) -> Unit,
-    onFinishWithoutNote: () -> Unit
+    onFinishWithoutNote: () -> Unit,
+    onSaveAndStartBreak: (String) -> Unit = {}
 ) {
     var noteText by rememberSaveable { mutableStateOf("") }
 
@@ -619,6 +971,19 @@ private fun FocusCompletionReflectionScreen(
                 }
                 FocusDetailRow("পরিকল্পিত সময়", "${BengaliFormat.number(plannedMinutes)} মি.", MaterialTheme.colorScheme.onSurface)
                 FocusDetailRow("প্রকৃত মনোযোগ", FocusTimerEngine.formatDurationFromSecondsBn(actualSeconds), emeraldAccent)
+                if (category == FocusCategory.QURAN && quranDailySummary != null) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    FocusDetailRow(
+                        "আজকের কুরআন পাঠ",
+                        "${BengaliFormat.number(quranDailySummary.completedAyahs)} / ${BengaliFormat.number(quranDailySummary.targetAyahs)} আয়াত",
+                        goldAccent
+                    )
+                    Text(
+                        text = "তিলাওয়াতকৃত আয়াত ও ফোকাস সময় পৃথকভাবে সংরক্ষিত হয়।",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 FocusDetailRow("অবস্থা", "সম্পন্ন", emeraldAccent)
             }
         }
@@ -660,6 +1025,25 @@ private fun FocusCompletionReflectionScreen(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
+        }
+
+        if (showStartBreakOption) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { onSaveAndStartBreak(noteText) },
+                border = BorderStroke(1.dp, goldAccent),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("focus_save_and_break_button")
+            ) {
+                Text(
+                    text = "সংরক্ষণ করে বিরতি নিন",
+                    fontWeight = FontWeight.Bold,
+                    color = emeraldAccent
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))

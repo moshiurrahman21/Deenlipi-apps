@@ -51,7 +51,9 @@ import com.example.data.DinlipiDatabase
 import com.example.data.repositories.DinlipiRepository
 import com.example.services.ActiveFocusStatus
 import com.example.services.FocusCategory
+import com.example.services.FocusTimerEngine
 import com.example.services.GardenType
+import com.example.services.ReminderService
 import com.example.state.DinlipiViewModel
 import com.example.ui.components.FirstLaunchOnboardingDialog
 import com.example.ui.components.InAppReminderOverlayDialog
@@ -114,6 +116,11 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
     val quranHistory by viewModel.quranHistory.collectAsStateWithLifecycle()
     val quranLastRead by viewModel.quranLastRead.collectAsStateWithLifecycle()
     val quranGoal by viewModel.quranGoal.collectAsStateWithLifecycle()
+    val quranDailyAyahProgress by viewModel.quranDailyAyahProgress.collectAsStateWithLifecycle()
+    val quranDailyProgressSummary by viewModel.quranDailyProgressSummary.collectAsStateWithLifecycle()
+    val quranWeeklyProgress by viewModel.quranWeeklyProgress.collectAsStateWithLifecycle()
+    val wellbeingState by viewModel.wellbeingState.collectAsStateWithLifecycle()
+    val focusPhaseCueEvent by viewModel.focusPhaseCueEvent.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -123,6 +130,35 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
             snackbarHostState.showSnackbar(msg)
             viewModel.clearToast()
         }
+    }
+
+    LaunchedEffect(focusPhaseCueEvent) {
+        val event = focusPhaseCueEvent ?: return@LaunchedEffect
+        ReminderService.playFocusCompletionCue(
+            context = context,
+            soundEnabled = state.settings.pomodoroSoundEnabled,
+            vibrationEnabled = state.settings.pomodoroVibrationEnabled
+        )
+        val nextSession = event.activeNextSession
+        if (nextSession != null && nextSession.status == ActiveFocusStatus.RUNNING) {
+            val nowWall = System.currentTimeMillis()
+            val endMs = FocusTimerEngine.targetEndWallMs(
+                session = nextSession,
+                nowWallMs = nowWall,
+                nowMonoMs = FocusTimerEngine.currentMonotonicMs(nowWall)
+            )
+            if (endMs != null) {
+                ReminderService.scheduleFocusCompletionAlert(
+                    context = context,
+                    targetEndWallMs = endMs,
+                    sessionUuid = nextSession.sessionUuid,
+                    categoryTitleBn = nextSession.topicTitle,
+                    settings = state.settings,
+                    sessionPhase = nextSession.sessionPhase
+                )
+            }
+        }
+        viewModel.consumeFocusPhaseCueEvent(event.eventId)
     }
 
     var activeFullScreen by remember { mutableStateOf<String?>(null) }
@@ -262,7 +298,25 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                 onUpdateQuranDisplaySettings = { ar, bn, tr ->
                                     viewModel.updateQuranDisplaySettings(ar, bn, tr)
                                 },
-                                onBackToDashboard = { activeFullScreen = null }
+                                onBackToDashboard = { activeFullScreen = null },
+                                quranDailySummary = quranDailyProgressSummary,
+                                quranDailyProgressEntries = quranDailyAyahProgress,
+                                pomodoroEnabled = state.settings.pomodoroEnabled,
+                                onSaveAndStartBreak = { note ->
+                                    viewModel.saveFocusAndStartBreak(context, note)
+                                },
+                                onExtendBreak = {
+                                    viewModel.extendActiveBreak(context)
+                                },
+                                onSkipOrFinishBreak = { startNext ->
+                                    viewModel.finishOrSkipBreak(
+                                        context = context,
+                                        startNextFocus = startNext,
+                                        onDone = {
+                                            if (!startNext) activeFullScreen = null
+                                        }
+                                    )
+                                }
                             )
                         }
                         activeFullScreen!!.startsWith("garden") -> {
@@ -390,7 +444,30 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                         onDeleteFocusSession = { viewModel.deleteFocusSession(it) },
                         onUpdateFocusGoalMinutes = { viewModel.updateFocusGoalMinutes(it) },
                         onUpdateSettings = { transform -> viewModel.updateSettings(context, transform) },
-                        onShowToast = { viewModel.showToast(it) }
+                        onShowToast = { viewModel.showToast(it) },
+                        wellbeingState = wellbeingState,
+                        quranDailySummary = quranDailyProgressSummary,
+                        onRefreshWellbeing = { viewModel.refreshDigitalWellbeing(context) },
+                        onSetWellbeingEnabled = { enabled -> viewModel.setWellbeingEnabled(context, enabled) },
+                        onUpdateWellbeingDailyLimit = { mins -> viewModel.updateWellbeingDailyLimit(context, mins) },
+                        onSetWellbeingLimitReminderEnabled = { enabled ->
+                            viewModel.setWellbeingLimitReminderEnabled(enabled)
+                        },
+                        onDismissWellbeingBannerToday = { viewModel.dismissWellbeingBannerToday() },
+                        onResetWellbeingPreferences = { viewModel.resetWellbeingPreferences(context) },
+                        onUpdatePomodoroSettings = { en, fMin, sMin, lMin, cycles, autoBrk, snd, vib, brkRem ->
+                            viewModel.updatePomodoroSettings(
+                                enabled = en,
+                                focusMinutes = fMin,
+                                shortBreakMinutes = sMin,
+                                longBreakMinutes = lMin,
+                                sessionsBeforeLongBreak = cycles,
+                                autoStartBreak = autoBrk,
+                                soundEnabled = snd,
+                                vibrationEnabled = vib,
+                                breakReminderEnabled = brkRem
+                            )
+                        }
                     )
 
                     2 -> AmalScreen(
@@ -462,7 +539,10 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                         },
                         onOpenJannahGarden = {
                             activeFullScreen = "garden_JANNAH"
-                        }
+                        },
+                        quranDailyProgressEntries = quranDailyAyahProgress,
+                        quranDailyProgressSummary = quranDailyProgressSummary,
+                        quranWeeklyProgress = quranWeeklyProgress
                     )
 
                     3 -> ProgressScreen(

@@ -19,6 +19,7 @@ import com.example.data.HabitLogEntity
 import com.example.data.MorningEveningAdhkarLogEntity
 import com.example.data.PrayerRecordEntity
 import com.example.data.QuranBookmarkEntity
+import com.example.data.QuranDailyAyahProgressEntity
 import com.example.data.QuranGoalEntity
 import com.example.data.QuranHistoryEntity
 import com.example.data.QuranLastReadEntity
@@ -31,15 +32,19 @@ import com.example.data.SunnahRecordEntity
 import com.example.data.TasbihSessionEntity
 import com.example.data.TaskEntity
 import com.example.data.repositories.DinlipiRepository
+import com.example.services.ActiveFocusStatus
 import com.example.services.BackupPreviewSummary
 import com.example.services.BackupRestoreService
 import com.example.services.BalanceScaleStatus
 import com.example.services.DailyPrayerSchedule
 import com.example.services.DayChartMetric
-import com.example.services.ActiveFocusStatus
+import com.example.services.DigitalWellbeingAnalytics
+import com.example.services.DigitalWellbeingDashboardState
+import com.example.services.DigitalWellbeingFoundationService
 import com.example.services.FocusAnalyticsService
 import com.example.services.FocusCategory
 import com.example.services.FocusDashboardSummary
+import com.example.services.FocusSessionPhase
 import com.example.services.FocusSessionStatus
 import com.example.services.FocusTimerEngine
 import com.example.services.FocusTimerSnapshot
@@ -51,23 +56,37 @@ import com.example.services.LifeGrowthPlantState
 import com.example.services.LifeGrowthService
 import com.example.services.PendingNudgeItem
 import com.example.services.PrayerTimesService
+import com.example.services.QuranDailyProgressSummary
+import com.example.services.QuranProgressService
+import com.example.services.QuranWeeklyDayProgress
 import com.example.services.ReminderService
 import com.example.services.ShareCardInput
 import com.example.services.ShareCardRenderer
 import com.example.services.ShareCardType
 import com.example.services.StreakAndProgressService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+
+data class FocusPhaseCueEvent(
+    val eventId: Long,
+    val completedPhase: String,
+    val activeNextSession: ActiveFocusSessionEntity? = null
+)
 
 data class DinlipiUiState(
     val isInitialized: Boolean = false,
@@ -149,6 +168,10 @@ class DinlipiViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), QuranGoalEntity())
 
+    val quranDailyAyahProgress: StateFlow<List<QuranDailyAyahProgressEntity>> =
+        repository.quranDailyAyahProgressFlow
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val afterPrayerAmalLogs: StateFlow<List<AfterPrayerAmalLogEntity>> = repository.afterPrayerAmalLogsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -157,6 +180,47 @@ class DinlipiViewModel(
 
     private val _clockTickMillis = MutableStateFlow(System.currentTimeMillis())
     private var autoCompletedUuidGuard: String? = null
+
+    private val localDateKeyFlow = _clockTickMillis
+        .map { FocusAnalyticsService.localDateKey(it, TimeZone.getDefault()) }
+        .distinctUntilChanged()
+
+    val quranDailyProgressSummary: StateFlow<QuranDailyProgressSummary> = combine(
+        quranDailyAyahProgress,
+        quranGoal,
+        localDateKeyFlow
+    ) { entries, goal, todayKey ->
+        QuranProgressService.calculateDailySummary(
+            entries = entries,
+            dailyTargetAyahs = goal.dailyTargetAyahs,
+            todayDateKey = todayKey
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        QuranProgressService.calculateDailySummary(emptyList(), 10)
+    )
+
+    val quranWeeklyProgress: StateFlow<List<QuranWeeklyDayProgress>> = combine(
+        quranDailyAyahProgress,
+        localDateKeyFlow
+    ) { entries, todayKey ->
+        QuranProgressService.calculateWeeklyProgress(
+            entries = entries,
+            todayDateKey = todayKey,
+            timeZone = TimeZone.getDefault()
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        QuranProgressService.calculateWeeklyProgress(emptyList())
+    )
+
+    private val _wellbeingState = MutableStateFlow(DigitalWellbeingFoundationService.emptyDashboardState())
+    val wellbeingState: StateFlow<DigitalWellbeingDashboardState> = _wellbeingState.asStateFlow()
+
+    private val _focusPhaseCueEvent = MutableStateFlow<FocusPhaseCueEvent?>(null)
+    val focusPhaseCueEvent: StateFlow<FocusPhaseCueEvent?> = _focusPhaseCueEvent.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -188,7 +252,53 @@ class DinlipiViewModel(
                     val snap = FocusTimerEngine.computeSnapshot(active, nowWall, nowMono)
                     if (snap.hasReachedTarget && autoCompletedUuidGuard != active.sessionUuid) {
                         autoCompletedUuidGuard = active.sessionUuid
-                        repository.moveActiveFocusToCompletion(nowWall, nowMono)
+                        val settings = uiState.value.settings
+                        if (active.sessionPhase == FocusSessionPhase.FOCUS &&
+                            settings.pomodoroEnabled &&
+                            settings.pomodoroAutoStartBreak
+                        ) {
+                            repository.moveActiveFocusToCompletion(nowWall, nowMono)
+                            val savedResult = repository.finalizeActiveFocusSession(
+                                status = FocusSessionStatus.COMPLETED,
+                                reflectionNote = "",
+                                nowWallMs = nowWall,
+                                nowMonoMs = nowMono
+                            )
+                            if (savedResult.isSuccess) {
+                                val nextCycleCount = active.pomodoroCycleCount + 1
+                                val nextBreakPhase = FocusSessionPhase.nextBreakPhase(
+                                    completedCycles = nextCycleCount,
+                                    sessionsBeforeLongBreak = settings.pomodoroSessionsBeforeLongBreak
+                                )
+                                val breakMinutes = if (nextBreakPhase == FocusSessionPhase.LONG_BREAK) {
+                                    settings.pomodoroLongBreakMinutes
+                                } else {
+                                    settings.pomodoroShortBreakMinutes
+                                }
+                                val breakResult = repository.startPomodoroBreakSession(
+                                    phase = nextBreakPhase,
+                                    breakMinutes = breakMinutes,
+                                    completedCycleCount = nextCycleCount,
+                                    baseCategory = FocusCategory.fromId(active.category),
+                                    nowWallMs = nowWall,
+                                    nowMonoMs = nowMono
+                                )
+                                autoCompletedUuidGuard = null
+                                _focusPhaseCueEvent.value = FocusPhaseCueEvent(
+                                    eventId = nowWall,
+                                    completedPhase = FocusSessionPhase.FOCUS,
+                                    activeNextSession = breakResult.getOrNull()
+                                )
+                                showToast("ফোকাস সম্পন্ন! বিশ্রামের বিরতি শুরু হয়েছে")
+                            }
+                        } else {
+                            repository.moveActiveFocusToCompletion(nowWall, nowMono)
+                            _focusPhaseCueEvent.value = FocusPhaseCueEvent(
+                                eventId = nowWall,
+                                completedPhase = active.sessionPhase,
+                                activeNextSession = null
+                            )
+                        }
                     }
                 }
             }
@@ -1065,6 +1175,12 @@ class DinlipiViewModel(
     }
 
     // --- Focus & Deep Work Actions ---
+    fun consumeFocusPhaseCueEvent(eventId: Long) {
+        if (_focusPhaseCueEvent.value?.eventId == eventId) {
+            _focusPhaseCueEvent.value = null
+        }
+    }
+
     fun startFocusSession(
         context: Context? = null,
         category: FocusCategory,
@@ -1073,6 +1189,7 @@ class DinlipiViewModel(
         relatedSurahNumber: Int? = null,
         relatedAyahNumber: Int? = null,
         relatedTaskId: String? = null,
+        pomodoroCycleCount: Int = 0,
         onStarted: () -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -1085,6 +1202,7 @@ class DinlipiViewModel(
                 relatedSurahNumber = relatedSurahNumber,
                 relatedAyahNumber = relatedAyahNumber,
                 relatedTaskId = relatedTaskId,
+                pomodoroCycleCount = pomodoroCycleCount,
                 nowWallMs = nowWall,
                 nowMonoMs = nowMono
             )
@@ -1099,7 +1217,8 @@ class DinlipiViewModel(
                             targetEndWallMs = endMs,
                             sessionUuid = session.sessionUuid,
                             categoryTitleBn = category.titleBn,
-                            settings = settings
+                            settings = settings,
+                            sessionPhase = session.sessionPhase
                         )
                     }
                 }
@@ -1133,7 +1252,8 @@ class DinlipiViewModel(
                         targetEndWallMs = endMs,
                         sessionUuid = resumed.sessionUuid,
                         categoryTitleBn = FocusCategory.fromId(resumed.category).titleBn,
-                        settings = uiState.value.settings
+                        settings = uiState.value.settings,
+                        sessionPhase = resumed.sessionPhase
                     )
                 }
             }
@@ -1184,6 +1304,184 @@ class DinlipiViewModel(
         }
     }
 
+    fun saveFocusAndStartBreak(
+        context: Context? = null,
+        reflectionNote: String = ""
+    ) {
+        viewModelScope.launch {
+            val active = uiState.value.activeFocusSession ?: return@launch
+            val settings = uiState.value.settings
+            val nowWall = System.currentTimeMillis()
+            val nowMono = FocusTimerEngine.currentMonotonicMs(nowWall)
+            if (context != null) {
+                ReminderService.cancelFocusCompletionAlert(context)
+            }
+            val finalized = repository.finalizeActiveFocusSession(
+                status = FocusSessionStatus.COMPLETED,
+                reflectionNote = reflectionNote,
+                nowWallMs = nowWall,
+                nowMonoMs = nowMono
+            )
+            finalized.onSuccess {
+                val nextCycleCount = active.pomodoroCycleCount + 1
+                val breakPhase = FocusSessionPhase.nextBreakPhase(
+                    completedCycles = nextCycleCount,
+                    sessionsBeforeLongBreak = settings.pomodoroSessionsBeforeLongBreak
+                )
+                val breakMinutes = if (breakPhase == FocusSessionPhase.LONG_BREAK) {
+                    settings.pomodoroLongBreakMinutes
+                } else {
+                    settings.pomodoroShortBreakMinutes
+                }
+                val started = repository.startPomodoroBreakSession(
+                    phase = breakPhase,
+                    breakMinutes = breakMinutes,
+                    completedCycleCount = nextCycleCount,
+                    baseCategory = FocusCategory.fromId(active.category),
+                    nowWallMs = nowWall,
+                    nowMonoMs = nowMono
+                )
+                autoCompletedUuidGuard = null
+                started.onSuccess { breakSession ->
+                    if (context != null) {
+                        val endMs = FocusTimerEngine.targetEndWallMs(breakSession, nowWall, nowMono)
+                        if (endMs != null) {
+                            ReminderService.scheduleFocusCompletionAlert(
+                                context = context,
+                                targetEndWallMs = endMs,
+                                sessionUuid = breakSession.sessionUuid,
+                                categoryTitleBn = breakSession.topicTitle,
+                                settings = settings,
+                                sessionPhase = breakSession.sessionPhase
+                            )
+                        }
+                    }
+                    showToast("ফোকাস সংরক্ষিত — এখন শান্তির বিরতি শুরু হয়েছে")
+                }
+            }.onFailure { err ->
+                showToast(err.message ?: "বিরতি শুরু করা যায়নি")
+            }
+        }
+    }
+
+    fun extendActiveBreak(context: Context? = null, addMinutes: Int = 5) {
+        viewModelScope.launch {
+            val nowWall = System.currentTimeMillis()
+            val nowMono = FocusTimerEngine.currentMonotonicMs(nowWall)
+            val updated = repository.extendActiveBreak(addMinutes, nowWall, nowMono)
+            if (updated != null && context != null) {
+                val endMs = FocusTimerEngine.targetEndWallMs(updated, nowWall, nowMono)
+                if (endMs != null) {
+                    ReminderService.scheduleFocusCompletionAlert(
+                        context = context,
+                        targetEndWallMs = endMs,
+                        sessionUuid = updated.sessionUuid,
+                        categoryTitleBn = updated.topicTitle,
+                        settings = uiState.value.settings,
+                        sessionPhase = updated.sessionPhase
+                    )
+                }
+            }
+            if (updated != null) {
+                autoCompletedUuidGuard = null
+                showToast("বিরতি আরও ${BengaliFormat.number(addMinutes)} মিনিট বাড়ানো হয়েছে")
+            }
+        }
+    }
+
+    fun finishOrSkipBreak(
+        context: Context? = null,
+        startNextFocus: Boolean = false,
+        onDone: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val active = uiState.value.activeFocusSession
+            val settings = uiState.value.settings
+            if (context != null) {
+                ReminderService.cancelFocusCompletionAlert(context)
+            }
+            repository.completeOrSkipActiveBreak()
+            autoCompletedUuidGuard = null
+            if (startNextFocus && active != null) {
+                val focusMinutes = settings.pomodoroFocusMinutes.coerceIn(5, 180)
+                val cat = FocusCategory.fromId(active.category)
+                val nowWall = System.currentTimeMillis()
+                val nowMono = FocusTimerEngine.currentMonotonicMs(nowWall)
+                val started = repository.startFocusSession(
+                    category = cat,
+                    plannedMinutes = focusMinutes,
+                    topicTitle = cat.titleBn,
+                    pomodoroCycleCount = active.pomodoroCycleCount,
+                    nowWallMs = nowWall,
+                    nowMonoMs = nowMono
+                )
+                started.onSuccess { session ->
+                    if (context != null) {
+                        val endMs = FocusTimerEngine.targetEndWallMs(session, nowWall, nowMono)
+                        if (endMs != null) {
+                            ReminderService.scheduleFocusCompletionAlert(
+                                context = context,
+                                targetEndWallMs = endMs,
+                                sessionUuid = session.sessionUuid,
+                                categoryTitleBn = cat.titleBn,
+                                settings = settings,
+                                sessionPhase = session.sessionPhase
+                            )
+                        }
+                    }
+                    showToast("পরবর্তী ফোকাস সেশন শুরু হয়েছে")
+                }
+            } else {
+                onDone()
+            }
+        }
+    }
+
+    fun updatePomodoroSettings(
+        enabled: Boolean,
+        focusMinutes: Int,
+        shortBreakMinutes: Int,
+        longBreakMinutes: Int,
+        sessionsBeforeLongBreak: Int,
+        autoStartBreak: Boolean,
+        soundEnabled: Boolean,
+        vibrationEnabled: Boolean,
+        breakReminderEnabled: Boolean
+    ) {
+        val validFocus = FocusTimerEngine.validateDurationMinutes(focusMinutes)
+        if (validFocus.isFailure) {
+            showToast(validFocus.exceptionOrNull()?.message ?: "সঠিক ফোকাস সময় দিন")
+            return
+        }
+        val validShort = FocusTimerEngine.validateBreakMinutes(shortBreakMinutes, isLongBreak = false)
+        if (validShort.isFailure) {
+            showToast(validShort.exceptionOrNull()?.message ?: "সঠিক সংক্ষিপ্ত বিরতির সময় দিন")
+            return
+        }
+        val validLong = FocusTimerEngine.validateBreakMinutes(longBreakMinutes, isLongBreak = true)
+        if (validLong.isFailure) {
+            showToast(validLong.exceptionOrNull()?.message ?: "সঠিক দীর্ঘ বিরতির সময় দিন")
+            return
+        }
+        val safeCycles = sessionsBeforeLongBreak.coerceIn(2, 8)
+        viewModelScope.launch {
+            repository.updateSettings {
+                it.copy(
+                    pomodoroEnabled = enabled,
+                    pomodoroFocusMinutes = validFocus.getOrThrow(),
+                    pomodoroShortBreakMinutes = validShort.getOrThrow(),
+                    pomodoroLongBreakMinutes = validLong.getOrThrow(),
+                    pomodoroSessionsBeforeLongBreak = safeCycles,
+                    pomodoroAutoStartBreak = autoStartBreak,
+                    pomodoroSoundEnabled = soundEnabled,
+                    pomodoroVibrationEnabled = vibrationEnabled,
+                    pomodoroBreakReminderEnabled = breakReminderEnabled
+                )
+            }
+            showToast("পোমোডোরো ও ফোকাস সেটিংস সংরক্ষিত হয়েছে")
+        }
+    }
+
     fun deleteFocusSession(sessionId: String) {
         viewModelScope.launch {
             repository.deleteFocusSession(sessionId)
@@ -1196,6 +1494,80 @@ class DinlipiViewModel(
         viewModelScope.launch {
             repository.updateSettings { it.copy(focusDailyGoalMinutes = safeGoal) }
             showToast("দৈনিক ফোকাস লক্ষ্য হালনাগাদ হয়েছে")
+        }
+    }
+
+    // --- Digital Wellbeing Actions (Local Only, Opt-In) ---
+    fun refreshDigitalWellbeing(context: Context) {
+        viewModelScope.launch {
+            val appContext = context.applicationContext
+            val settings = repository.getSettings()
+            val state = withContext(Dispatchers.IO) {
+                DigitalWellbeingFoundationService.loadDashboardState(appContext, settings)
+            }
+            _wellbeingState.value = state
+            val todayKey = FocusAnalyticsService.localDateKey(System.currentTimeMillis())
+            if (state.hasUsagePermission && state.isFeatureEnabled && state.isDailyLimitReached) {
+                val notified = ReminderService.sendWellbeingLimitNotification(
+                    context = appContext,
+                    settings = settings,
+                    dailyLimitMinutes = state.dailyLimitMinutes,
+                    todayDateKey = todayKey
+                )
+                if (notified) {
+                    repository.markWellbeingLimitNotifiedToday(todayKey)
+                }
+            }
+        }
+    }
+
+    fun setWellbeingEnabled(context: Context, enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(wellbeingEnabled = enabled) }
+            refreshDigitalWellbeing(context)
+            showToast(
+                if (enabled) "ডিজিটাল সুস্থতা সক্রিয় হয়েছে"
+                else "ডিজিটাল সুস্থতা ডেটা পড়া বন্ধ করা হয়েছে"
+            )
+        }
+    }
+
+    fun updateWellbeingDailyLimit(context: Context, limitMinutes: Int) {
+        val valid = DigitalWellbeingAnalytics.validateDailyLimitMinutes(limitMinutes)
+        if (valid.isFailure) {
+            showToast(valid.exceptionOrNull()?.message ?: "সঠিক দৈনিক সীমা নির্বাচন করুন")
+            return
+        }
+        val safeMinutes = valid.getOrThrow()
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(wellbeingDailyLimitMinutes = safeMinutes) }
+            refreshDigitalWellbeing(context)
+            showToast("দৈনিক স্ক্রিন-টাইম সীমা হালনাগাদ হয়েছে")
+        }
+    }
+
+    fun setWellbeingLimitReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(wellbeingLimitReminderEnabled = enabled) }
+        }
+    }
+
+    fun dismissWellbeingBannerToday() {
+        viewModelScope.launch {
+            val todayKey = FocusAnalyticsService.localDateKey(System.currentTimeMillis())
+            repository.dismissWellbeingBannerToday(todayKey)
+        }
+    }
+
+    fun resetWellbeingPreferences(context: Context) {
+        viewModelScope.launch {
+            repository.resetWellbeingPreferences()
+            val appContext = context.applicationContext
+            _wellbeingState.value = DigitalWellbeingFoundationService.emptyDashboardState(
+                settings = AppSettingsEntity(wellbeingEnabled = false),
+                hasPermission = DigitalWellbeingFoundationService.hasUsageStatsAccess(appContext)
+            )
+            showToast("ডিজিটাল সুস্থতার পছন্দসমূহ রিসেট করা হয়েছে")
         }
     }
 

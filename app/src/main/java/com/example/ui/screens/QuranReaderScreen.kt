@@ -60,7 +60,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -86,6 +88,8 @@ import com.example.ui.theme.OffWhite
 import com.example.ui.theme.PrimaryGreen
 import com.example.ui.theme.QuranArabicFontFamily
 import com.example.ui.theme.SoftGold
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 @Composable
@@ -98,7 +102,8 @@ fun QuranReaderScreen(
     onNavigateSurah: (Int, Int) -> Unit,
     onToggleBookmark: (surahNumber: Int, ayahNumber: Int, surahNameBn: String, note: String) -> Unit,
     onRecordRead: (surahNumber: Int, ayahNumber: Int, surahNameBn: String, surahNameAr: String) -> Unit,
-    onUpdateDisplaySettings: (arabicFontSize: Float, bengaliFontSize: Float, showTranslation: Boolean) -> Unit
+    onUpdateDisplaySettings: (arabicFontSize: Float, bengaliFontSize: Float, showTranslation: Boolean) -> Unit,
+    todayReadAyahNumbers: Set<Int> = emptySet()
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -136,6 +141,7 @@ fun QuranReaderScreen(
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
 
     val listState = rememberLazyListState()
+    val latestTodayReadAyahs by rememberUpdatedState(todayReadAyahNumbers)
 
     // Scroll to initial Ayah once loaded
     LaunchedEffect(surahDetail, initialAyahNumber) {
@@ -144,6 +150,32 @@ fun QuranReaderScreen(
             val targetIdx = (initialAyahNumber - 1).coerceIn(0, s.ayahs.size - 1)
             // +1 because item 0 is the Surah Header / Bismillah
             listState.animateScrollToItem(targetIdx + 1)
+        }
+    }
+
+    // Genuine visible-Ayah reading dwell tracker (~1.4s dwell prevents flick-cheating;
+    // DB unique daily key prevents double-counting when revisiting or scrolling back-and-forth)
+    LaunchedEffect(listState, surahDetail?.number) {
+        val detail = surahDetail ?: return@LaunchedEffect
+        val recordedInView = mutableSetOf<Int>()
+        snapshotFlow {
+            listState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
+                detail.ayahs.getOrNull(info.index - 1)?.numberInSurah
+            }
+        }.collectLatest { visibleAyahNumbers ->
+            if (visibleAyahNumbers.isEmpty()) return@collectLatest
+            delay(1400L)
+            visibleAyahNumbers.forEach { ayahNum ->
+                val alreadyCountedToday = ayahNum in latestTodayReadAyahs
+                if (!alreadyCountedToday && recordedInView.add(ayahNum)) {
+                    onRecordRead(detail.number, ayahNum, detail.nameBn, detail.nameAr)
+                }
+            }
+            val furthestVisible = visibleAyahNumbers.lastOrNull()
+            if (furthestVisible != null) {
+                recordedInView.add(furthestVisible)
+                onRecordRead(detail.number, furthestVisible, detail.nameBn, detail.nameAr)
+            }
         }
     }
 
@@ -362,6 +394,7 @@ fun QuranReaderScreen(
                 itemsIndexed(detail.ayahs) { index, ayah ->
                     val isPlaying = currentPlayingAyahIndex == index
                     val isBookmarked = bookmarks.any { it.surahNumber == detail.number && it.ayahNumber == ayah.numberInSurah }
+                    val isReadToday = ayah.numberInSurah in todayReadAyahNumbers
 
                     AyahCard(
                         ayah = ayah,
@@ -372,6 +405,7 @@ fun QuranReaderScreen(
                         showTranslation = goal.showTranslation,
                         isPlaying = isPlaying,
                         isBookmarked = isBookmarked,
+                        isReadToday = isReadToday,
                         onPlayClick = { playAyahAudio(index) },
                         onBookmarkClick = {
                             if (isBookmarked) {
@@ -661,6 +695,7 @@ private fun AyahCard(
     showTranslation: Boolean,
     isPlaying: Boolean,
     isBookmarked: Boolean,
+    isReadToday: Boolean = false,
     onPlayClick: () -> Unit,
     onBookmarkClick: () -> Unit,
     onReadAction: () -> Unit
@@ -719,6 +754,21 @@ private fun AyahCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    if (isReadToday) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            color = PrimaryGreen.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(4.dp)
+                        ) {
+                            Text(
+                                text = "✓ পঠিত",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PrimaryGreen,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
 
                     if (ayah.sajda) {
                         Spacer(modifier = Modifier.width(6.dp))

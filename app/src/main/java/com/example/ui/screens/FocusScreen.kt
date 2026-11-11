@@ -70,11 +70,17 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,15 +100,20 @@ import com.example.data.AppSettingsEntity
 import com.example.data.FocusSessionEntity
 import com.example.data.QuranLastReadEntity
 import com.example.services.ActiveFocusStatus
+import com.example.services.DigitalWellbeingAnalytics
+import com.example.services.DigitalWellbeingDashboardState
 import com.example.services.DigitalWellbeingFoundationService
 import com.example.services.FocusAnalyticsService
 import com.example.services.FocusCategory
 import com.example.services.FocusPeriodReport
+import com.example.services.FocusSessionPhase
 import com.example.services.FocusSessionStatus
 import com.example.services.FocusTimerEngine
+import com.example.services.QuranDailyProgressSummary
 import com.example.services.QuranService
 import com.example.services.ReminderService
 import com.example.services.SurahMeta
+import com.example.services.WellbeingPeriodReport
 import com.example.state.DinlipiUiState
 import com.example.ui.components.DinlipiEmptyState
 import com.example.ui.theme.DarkPrimaryGreen
@@ -135,9 +146,29 @@ fun FocusScreen(
     onDeleteSession: (String) -> Unit,
     onUpdateGoalMinutes: (Int) -> Unit,
     onUpdateSettings: ((AppSettingsEntity) -> AppSettingsEntity) -> Unit,
-    onShowToast: (String) -> Unit
+    onShowToast: (String) -> Unit,
+    wellbeingState: DigitalWellbeingDashboardState = DigitalWellbeingFoundationService.emptyDashboardState(),
+    quranDailySummary: QuranDailyProgressSummary? = null,
+    onRefreshWellbeing: () -> Unit = {},
+    onSetWellbeingEnabled: (Boolean) -> Unit = {},
+    onUpdateWellbeingDailyLimit: (Int) -> Unit = {},
+    onSetWellbeingLimitReminderEnabled: (Boolean) -> Unit = {},
+    onDismissWellbeingBannerToday: () -> Unit = {},
+    onResetWellbeingPreferences: () -> Unit = {},
+    onUpdatePomodoroSettings: (
+        enabled: Boolean,
+        focusMins: Int,
+        shortBreakMins: Int,
+        longBreakMins: Int,
+        cyclesBeforeLong: Int,
+        autoStartBreak: Boolean,
+        sound: Boolean,
+        vibration: Boolean,
+        breakReminder: Boolean
+    ) -> Unit = { _, _, _, _, _, _, _, _, _ -> }
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val isDark = state.settings.darkThemeEnabled || isSystemInDarkTheme()
     val emeraldAccent = if (isDark) DarkPrimaryGreen else PrimaryGreen
     val goldAccent = if (isDark) DarkSoftGold else SoftGoldDark
@@ -145,8 +176,25 @@ fun FocusScreen(
     var activeView by remember { mutableStateOf(FocusSubView.HOME) }
     var startDialogCategory by remember { mutableStateOf<FocusCategory?>(null) }
     var showGoalDialog by remember { mutableStateOf(false) }
+    var showPomodoroDialog by remember { mutableStateOf(false) }
     var selectedSessionDetail by remember { mutableStateOf<FocusSessionEntity?>(null) }
     var pendingDeleteSession by remember { mutableStateOf<FocusSessionEntity?>(null) }
+
+    LaunchedEffect(activeView) {
+        if (activeView == FocusSubView.WELLBEING) {
+            onRefreshWellbeing()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                onRefreshWellbeing()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val surahs = remember { runCatching { QuranService.getSurahsMeta(context) }.getOrDefault(emptyList()) }
 
@@ -192,8 +240,12 @@ fun FocusScreen(
         val activeSnap = state.focusTimerSnapshot
         if (activeSnap != null) {
             val activeCat = FocusCategory.fromId(activeSnap.activeSession.category)
+            val isBreak = FocusSessionPhase.isBreak(activeSnap.activeSession.sessionPhase)
             val isAwaiting = activeSnap.activeSession.status == ActiveFocusStatus.AWAITING_COMPLETION || activeSnap.hasReachedTarget
             val statusLabel = when {
+                isBreak && isAwaiting -> "বিরতি সম্পন্ন — পরবর্তী ফোকাস শুরু করুন"
+                isBreak && activeSnap.activeSession.status == ActiveFocusStatus.PAUSED -> "বিরতি থামানো · ${FocusTimerEngine.formatClockBn(activeSnap.remainingSeconds)} বাকি"
+                isBreak -> "শান্তির বিরতি · ${FocusTimerEngine.formatClockBn(activeSnap.remainingSeconds)} বাকি"
                 isAwaiting -> "সেশন সমাপ্ত — সংরক্ষণ করুন"
                 activeSnap.activeSession.status == ActiveFocusStatus.PAUSED -> "বিরতিতে · ${FocusTimerEngine.formatClockBn(activeSnap.remainingSeconds)} বাকি"
                 else -> "চলমান · ${FocusTimerEngine.formatClockBn(activeSnap.remainingSeconds)} বাকি"
@@ -263,6 +315,7 @@ fun FocusScreen(
                 emeraldAccent = emeraldAccent,
                 goldAccent = goldAccent,
                 isDark = isDark,
+                quranDailySummary = quranDailySummary,
                 onQuickStartClick = {
                     if (state.activeFocusSession != null) {
                         onOpenActiveSession()
@@ -278,6 +331,7 @@ fun FocusScreen(
                     }
                 },
                 onEditGoalClick = { showGoalDialog = true },
+                onOpenPomodoroSettings = { showPomodoroDialog = true },
                 onViewReportsClick = { activeView = FocusSubView.REPORTS },
                 onViewHistoryClick = { activeView = FocusSubView.HISTORY },
                 onSessionClick = { selectedSessionDetail = it }
@@ -294,12 +348,33 @@ fun FocusScreen(
                 goldAccent = goldAccent,
                 isDark = isDark
             )
-            FocusSubView.WELLBEING -> DigitalWellbeingFoundationContent(
+            FocusSubView.WELLBEING -> DigitalWellbeingDashboardContent(
                 state = state,
+                wellbeingState = wellbeingState,
                 emeraldAccent = emeraldAccent,
-                goldAccent = goldAccent
+                goldAccent = goldAccent,
+                isDark = isDark,
+                onRefreshWellbeing = onRefreshWellbeing,
+                onSetWellbeingEnabled = onSetWellbeingEnabled,
+                onUpdateWellbeingDailyLimit = onUpdateWellbeingDailyLimit,
+                onSetWellbeingLimitReminderEnabled = onSetWellbeingLimitReminderEnabled,
+                onDismissWellbeingBannerToday = onDismissWellbeingBannerToday,
+                onResetWellbeingPreferences = onResetWellbeingPreferences,
+                onShowToast = onShowToast
             )
         }
+    }
+
+    if (showPomodoroDialog) {
+        PomodoroConfigDialog(
+            settings = state.settings,
+            emeraldAccent = emeraldAccent,
+            onDismiss = { showPomodoroDialog = false },
+            onSave = { en, fMin, sMin, lMin, cycles, autoBrk, snd, vib, brkRem ->
+                onUpdatePomodoroSettings(en, fMin, sMin, lMin, cycles, autoBrk, snd, vib, brkRem)
+                showPomodoroDialog = false
+            }
+        )
     }
 
     // Start Focus Dialog (Category + Mode Configuration + Presets + Custom Duration + Notif Opt-in)
@@ -448,6 +523,8 @@ private fun FocusHomeDashboardContent(
     onQuickStartClick: () -> Unit,
     onCategoryShortcutClick: (FocusCategory) -> Unit,
     onEditGoalClick: () -> Unit,
+    onOpenPomodoroSettings: () -> Unit = {},
+    quranDailySummary: QuranDailyProgressSummary? = null,
     onViewReportsClick: () -> Unit,
     onViewHistoryClick: () -> Unit,
     onSessionClick: (FocusSessionEntity) -> Unit
@@ -577,6 +654,64 @@ private fun FocusHomeDashboardContent(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedButton(
+                        onClick = onOpenPomodoroSettings,
+                        border = BorderStroke(1.dp, goldAccent.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 44.dp)
+                            .testTag("focus_pomodoro_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Tune,
+                            contentDescription = null,
+                            tint = goldAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (state.settings.pomodoroEnabled) {
+                                "পোমোডোরো: ${BengaliFormat.number(state.settings.pomodoroFocusMinutes)}/${BengaliFormat.number(state.settings.pomodoroShortBreakMinutes)}/${BengaliFormat.number(state.settings.pomodoroLongBreakMinutes)} মি."
+                            } else {
+                                "পোমোডোরো ও বিরতির সময় কনফিগার করুন"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (quranDailySummary != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "আজকের কুরআন পাঠ",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "${BengaliFormat.number(quranDailySummary.completedAyahs)} / ${BengaliFormat.number(quranDailySummary.targetAyahs)} আয়াত",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = goldAccent
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1365,7 +1500,11 @@ private fun StartFocusSessionDialog(
 ) {
     val context = LocalContext.current
     var category by remember { mutableStateOf(initialCategory) }
-    var selectedPresetMinutes by remember { mutableIntStateOf(25) }
+    var selectedPresetMinutes by remember {
+        mutableIntStateOf(
+            if (settings.pomodoroEnabled) settings.pomodoroFocusMinutes.coerceIn(5, 180) else 25
+        )
+    }
     var isCustomDuration by remember { mutableStateOf(false) }
     var customMinutesText by remember { mutableStateOf("40") }
     var topicInput by remember(initialCategory) { mutableStateOf("") }
@@ -1766,5 +1905,796 @@ private fun categoryIcon(category: FocusCategory): ImageVector = when (category)
     FocusCategory.WORK -> Icons.Default.WorkOutline
     FocusCategory.PERSONAL_GROWTH -> Icons.Default.Psychology
     FocusCategory.CUSTOM -> Icons.Default.Timer
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DigitalWellbeingDashboardContent(
+    state: DinlipiUiState,
+    wellbeingState: DigitalWellbeingDashboardState,
+    emeraldAccent: Color,
+    goldAccent: Color,
+    isDark: Boolean,
+    onRefreshWellbeing: () -> Unit,
+    onSetWellbeingEnabled: (Boolean) -> Unit,
+    onUpdateWellbeingDailyLimit: (Int) -> Unit,
+    onSetWellbeingLimitReminderEnabled: (Boolean) -> Unit,
+    onDismissWellbeingBannerToday: () -> Unit,
+    onResetWellbeingPreferences: () -> Unit,
+    onShowToast: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val settings = state.settings
+    var selectedPeriodIndex by remember { mutableIntStateOf(0) } // 0 = Today, 1 = 7d, 2 = 30d
+    var customLimitInput by remember(settings.wellbeingDailyLimitMinutes) {
+        mutableStateOf(settings.wellbeingDailyLimitMinutes.toString())
+    }
+    var limitErrorText by remember { mutableStateOf<String?>(null) }
+
+    val selectedReport: WellbeingPeriodReport = when (selectedPeriodIndex) {
+        1 -> wellbeingState.weeklyReport
+        2 -> wellbeingState.monthlyReport
+        else -> wellbeingState.todayReport
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("focus_wellbeing_foundation")
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("focus_wellbeing_dashboard"),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // 1. Privacy Control & Opt-in Header Card
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, goldAccent.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Shield,
+                                    contentDescription = null,
+                                    tint = emeraldAccent,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = "ডিজিটাল সুস্থতা ও স্ক্রিন ব্যবহার",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "সম্পূর্ণ অফলাইন — কোনো তথ্য বাইরে পাঠানো হয় না",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = settings.wellbeingEnabled,
+                                onCheckedChange = { want ->
+                                    onSetWellbeingEnabled(want)
+                                },
+                                modifier = Modifier.testTag("wellbeing_opt_in_switch")
+                            )
+                        }
+
+                        Text(
+                            text = "দিনলিপি কখনোই গোপনে সংগ্রহ করে না — আপনি চাইলে যেকোনো সময় এটি বন্ধ রাখতে পারেন এবং সব তথ্য শুধু ফোনের ভেতরেই থাকে।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+        // 2. Disabled / Opted-out State
+        if (!settings.wellbeingEnabled) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("wellbeing_disabled_state")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "ডিজিটাল সুস্থতা বর্তমানে বন্ধ রয়েছে",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "উপরের সুইচটি চালু করলে আপনার ফোনের প্রকৃত দৈনিক স্ক্রিন-টাইম, শীর্ষ ব্যবহৃত অ্যাপ ও সাপ্তাহিক প্রবণতা দেখতে পারবেন।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else if (!wellbeingState.hasUsagePermission) {
+            // 3. Clear Permission Onboarding State
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, goldAccent.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("wellbeing_permission_needed_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Usage Access অনুমতি প্রয়োজন",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "আপনার ডিভাইসের প্রকৃত অ্যাপ-ব্যবহার সময় দেখানোর জন্য অ্যান্ড্রয়েড সিস্টেমের Usage Access অনুমতি প্রয়োজন। দিনলিপি কখনোই কাল্পনিক বা অনুমানভিত্তিক স্ক্রিন-টাইম দেখায় না।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "• দিনলিপি কোনো মেসেজ, পাসওয়ার্ড বা পর্দার লেখা পড়ে না\n• শুধু ফোনের সিস্টেম UsageStats সারসংক্ষেপ লোকালি দেখায়\n• ফিরে এলেই অনুমতি স্বয়ংক্রিয়ভাবে যাচাই হবে",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    DigitalWellbeingFoundationService.openUsageAccessSettings(context)
+                                        .onFailure {
+                                            onShowToast(it.message ?: "সিস্টেম সেটিংস খোলা যায়নি")
+                                        }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("wellbeing_grant_permission_button")
+                            ) {
+                                Text("অনুমতি দিন", fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = onRefreshWellbeing,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text("পুনঃযাচাই")
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // 4. Gentle Dismissible Daily Limit Banner (if exceeded today and not dismissed)
+            val todayKey = FocusAnalyticsService.localDateKey(System.currentTimeMillis())
+            val bannerDismissedToday = wellbeingState.isLimitBannerDismissedToday ||
+                settings.wellbeingBannerDismissedDate == todayKey
+            if (wellbeingState.isDailyLimitReached && !bannerDismissedToday) {
+                item {
+                    Surface(
+                        color = if (isDark) Color(0xFF2B2412) else Color(0xFFFFF8E6),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, goldAccent.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("wellbeing_limit_banner")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "আজকের সচেতনতা স্মরণ",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = goldAccent
+                            )
+                            Text(
+                                text = "আজকের আনুমানিক স্ক্রিন ব্যবহার (${DigitalWellbeingAnalytics.formatDurationBn(wellbeingState.todayReport.totalMillis)}) আপনার নির্ধারিত ${BengaliFormat.number(wellbeingState.dailyLimitMinutes)} মিনিটের সীমা ছাড়িয়েছে। চাইলে চোখকে কিছুক্ষণ বিশ্রাম দিতে পারেন।",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            TextButton(
+                                onClick = onDismissWellbeingBannerToday,
+                                contentPadding = PaddingValues(horizontal = 4.dp)
+                            ) {
+                                Text("আজকের জন্য বন্ধ করুন", color = emeraldAccent, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Period Switcher (Today / 7d / 30d) + Core Metrics Card
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf("আজকের হিসাব", "৭ দিন", "৩০ দিন").forEachIndexed { idx, label ->
+                                FilterChip(
+                                    selected = selectedPeriodIndex == idx,
+                                    onClick = { selectedPeriodIndex = idx },
+                                    modifier = Modifier.testTag("wellbeing_period_$idx"),
+                                    label = { Text(label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = emeraldAccent
+                                    )
+                                )
+                            }
+                        }
+
+                        val hasAnyUsage = selectedReport.totalMillis > 0L
+                        if (!hasAnyUsage) {
+                            Text(
+                                text = "এই সময়সীমায় কোনো ফোরগ্রাউন্ড অ্যাপ ব্যবহারের রেকর্ড পাওয়া যায়নি।",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("wellbeing_empty_usage_text")
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                FocusStatBox(
+                                    label = if (selectedPeriodIndex == 0) "আজকের স্ক্রিন সময়" else "মোট স্ক্রিন সময়",
+                                    value = DigitalWellbeingAnalytics.formatDurationBn(selectedReport.totalMillis),
+                                    accentColor = emeraldAccent,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FocusStatBox(
+                                    label = "ব্যবহৃত অ্যাপ",
+                                    value = "${BengaliFormat.number(selectedReport.distinctAppsCount)} টি",
+                                    accentColor = goldAccent,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            if (selectedPeriodIndex == 0) {
+                                val limitProgress = (wellbeingState.todayReport.totalMillis.toFloat() /
+                                    (wellbeingState.dailyLimitMinutes.coerceAtLeast(1) * 60_000f)).coerceIn(0f, 1f)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "দৈনিক সীমা: ${BengaliFormat.number(wellbeingState.dailyLimitMinutes)} মি.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${BengaliFormat.number((limitProgress * 100).toInt())}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (wellbeingState.isDailyLimitReached) goldAccent else emeraldAccent
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { limitProgress },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(7.dp)
+                                        .clip(RoundedCornerShape(4.dp)),
+                                    color = if (wellbeingState.isDailyLimitReached) goldAccent else emeraldAccent,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            } else {
+                                Text(
+                                    text = "দৈনিক গড় (রেকর্ডকৃত দিন): ${DigitalWellbeingAnalytics.formatDurationBn(selectedReport.dailyAverageMillis)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = emeraldAccent
+                                )
+                            }
+
+                            // Honest Period Comparison (only when previous window has real recorded data)
+                            val pct = selectedReport.comparisonDeltaPercent
+                            Text(
+                                text = when {
+                                    !selectedReport.hasSufficientComparisonData || pct == null ->
+                                        "পূর্ববর্তী সময়ের পর্যাপ্ত ডেটা না থাকায় তুলনা দেখানো হচ্ছে না।"
+                                    pct > 0 ->
+                                        "পূর্ববর্তী সময়ের তুলনায় ব্যবহার ${BengaliFormat.number(pct)}% বেশি।"
+                                    pct < 0 ->
+                                        "পূর্ববর্তী সময়ের তুলনায় ব্যবহার ${BengaliFormat.number(-pct)}% কম।"
+                                    else ->
+                                        "ব্যবহার পূর্ববর্তী সময়ের প্রায় সমান।"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 6. Multi-day Trend Bar View (shown for 7d and 30d when usage exists)
+            if (selectedPeriodIndex > 0 && selectedReport.totalMillis > 0L) {
+                item {
+                    val maxPointMs = (selectedReport.dailyPoints.maxOfOrNull { it.totalMillis } ?: 1L)
+                        .coerceAtLeast(1L)
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = if (selectedPeriodIndex == 1) "৭ দিনের দৈনিক প্রবণতা" else "৩০ দিনের ব্যবহার চিত্র",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            val displayPoints = if (selectedPeriodIndex == 2) {
+                                selectedReport.dailyPoints.takeLast(14)
+                            } else {
+                                selectedReport.dailyPoints
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(78.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                displayPoints.forEach { pt ->
+                                    val ratio = if (pt.totalMillis > 0L) {
+                                        (pt.totalMillis.toFloat() / maxPointMs.toFloat()).coerceIn(0.14f, 1f)
+                                    } else {
+                                        0.08f
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.75f)
+                                                .height((56 * ratio).dp)
+                                                .background(
+                                                    color = if (pt.totalMillis > 0L) emeraldAccent else MaterialTheme.colorScheme.surfaceVariant,
+                                                    shape = RoundedCornerShape(4.dp)
+                                                )
+                                        )
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        if (displayPoints.size <= 7) {
+                                            Text(
+                                                text = pt.dayShortBn,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 7. Top Used Apps Breakdown
+            if (selectedReport.topApps.isNotEmpty()) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "সর্বাধিক ব্যবহৃত অ্যাপসমূহ",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            selectedReport.topApps.take(10).forEachIndexed { idx, app ->
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${BengaliFormat.number(idx + 1)}. ${app.appName}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "${DigitalWellbeingAnalytics.formatDurationBn(app.foregroundMillis)} (${BengaliFormat.number((app.shareFraction * 100).toInt())}%)",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (idx == 0) goldAccent else emeraldAccent
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { app.shareFraction.coerceIn(0.02f, 1f) },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(3.dp)),
+                                        color = if (idx == 0) goldAccent else emeraldAccent,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 8. Daily Usage Limit Preferences (Soft Guidance ONLY — never claims blocking)
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "দৈনিক ব্যবহারের সচেতন সীমা",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(120 to "২ ঘণ্টা", 180 to "৩ ঘণ্টা", 240 to "৪ ঘণ্টা").forEach { (mins, label) ->
+                                FilterChip(
+                                    selected = settings.wellbeingDailyLimitMinutes == mins,
+                                    onClick = {
+                                        limitErrorText = null
+                                        customLimitInput = mins.toString()
+                                        onUpdateWellbeingDailyLimit(mins)
+                                    },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = customLimitInput,
+                                onValueChange = {
+                                    customLimitInput = it
+                                    limitErrorText = null
+                                },
+                                label = { Text("কাস্টম (মিনিট)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = {
+                                    val mins = customLimitInput.trim().toIntOrNull() ?: -1
+                                    val valid = DigitalWellbeingAnalytics.validateDailyLimitMinutes(mins)
+                                    if (valid.isFailure) {
+                                        limitErrorText = valid.exceptionOrNull()?.message
+                                    } else {
+                                        limitErrorText = null
+                                        onUpdateWellbeingDailyLimit(valid.getOrThrow())
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text("সেট")
+                            }
+                        }
+                        if (limitErrorText != null) {
+                            Text(
+                                text = limitErrorText!!,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("সীমা অতিক্রম করলে দৈনিক স্মরণ (দিনে ১ বার)", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                                Text("নীরব ঘণ্টায় স্মরণ পাঠানো হয় না", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(
+                                checked = settings.wellbeingLimitReminderEnabled,
+                                onCheckedChange = onSetWellbeingLimitReminderEnabled
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 9. Honest Limitations, System DND & Reset Preferences
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "তথ্যের সীমাবদ্ধতা ও বাস্তব নিয়ন্ত্রণ",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "• অ্যান্ড্রয়েডের UsageStats API সাধারণত সীমিত দিনের ইতিহাস রাখে ও কিছু ডিভাইসে স্প্লিট-স্ক্রিন বা সিস্টেম অ্যাপ ভিন্নভাবে গণনা হতে পারে।\n• দিনলিপি কোনো অ্যাপ জোরপূর্বক ব্লক করে না — শুধু সচেতনতা ও ফোকাসে সহায়তা করে।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(DigitalWellbeingFoundationService.createSoundOrDndSettingsIntent())
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 46.dp)
+                        ) {
+                            Text("ফোনের DND সেটিংস")
+                        }
+                        OutlinedButton(
+                            onClick = onResetWellbeingPreferences,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 46.dp)
+                                .testTag("wellbeing_reset_preferences_button")
+                        ) {
+                            Text("সুস্থতা পছন্দ রিসেট")
+                        }
+                    }
+                }
+            }
+        }
+    }
+    }
+}
+
+@Composable
+private fun PomodoroConfigDialog(
+    settings: AppSettingsEntity,
+    emeraldAccent: Color,
+    onDismiss: () -> Unit,
+    onSave: (
+        enabled: Boolean,
+        focusMins: Int,
+        shortBreakMins: Int,
+        longBreakMins: Int,
+        cyclesBeforeLong: Int,
+        autoStartBreak: Boolean,
+        sound: Boolean,
+        vibration: Boolean,
+        breakReminder: Boolean
+    ) -> Unit
+) {
+    var enabled by remember { mutableStateOf(settings.pomodoroEnabled) }
+    var focusText by remember { mutableStateOf(settings.pomodoroFocusMinutes.toString()) }
+    var shortText by remember { mutableStateOf(settings.pomodoroShortBreakMinutes.toString()) }
+    var longText by remember { mutableStateOf(settings.pomodoroLongBreakMinutes.toString()) }
+    var cyclesText by remember { mutableStateOf(settings.pomodoroSessionsBeforeLongBreak.toString()) }
+    var autoBreak by remember { mutableStateOf(settings.pomodoroAutoStartBreak) }
+    var sound by remember { mutableStateOf(settings.pomodoroSoundEnabled) }
+    var vibration by remember { mutableStateOf(settings.pomodoroVibrationEnabled) }
+    var breakReminder by remember { mutableStateOf(settings.pomodoroBreakReminderEnabled) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("পোমোডোরো ও বিরতি কনফিগারেশন", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("পোমোডোরো চক্র চালু করুন", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = focusText,
+                        onValueChange = { focusText = it; errorMsg = null },
+                        label = { Text("ফোকাস (মি.)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = shortText,
+                        onValueChange = { shortText = it; errorMsg = null },
+                        label = { Text("ছোট বিরতি") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = longText,
+                        onValueChange = { longText = it; errorMsg = null },
+                        label = { Text("দীর্ঘ বিরতি") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = cyclesText,
+                        onValueChange = { cyclesText = it; errorMsg = null },
+                        label = { Text("চক্র (সেশন)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (errorMsg != null) {
+                    Text(errorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("স্বয়ংক্রিয় বিরতি শুরু", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    Switch(checked = autoBreak, onCheckedChange = { autoBreak = it })
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("সমাপ্তিতে শব্দ সংকেত", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    Switch(checked = sound, onCheckedChange = { sound = it })
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("হালকা ভাইব্রেশন", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    Switch(checked = vibration, onCheckedChange = { vibration = it })
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("বিরতি সমাপ্তি রিমাইন্ডার", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    Switch(checked = breakReminder, onCheckedChange = { breakReminder = it })
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val fMin = focusText.trim().toIntOrNull() ?: -1
+                    val sMin = shortText.trim().toIntOrNull() ?: -1
+                    val lMin = longText.trim().toIntOrNull() ?: -1
+                    val cycles = cyclesText.trim().toIntOrNull() ?: -1
+                    val validFocus = FocusTimerEngine.validateDurationMinutes(fMin)
+                    val validShort = FocusTimerEngine.validateBreakMinutes(sMin, isLongBreak = false)
+                    val validLong = FocusTimerEngine.validateBreakMinutes(lMin, isLongBreak = true)
+                    if (validFocus.isFailure) {
+                        errorMsg = validFocus.exceptionOrNull()?.message
+                        return@Button
+                    }
+                    if (validShort.isFailure) {
+                        errorMsg = validShort.exceptionOrNull()?.message
+                        return@Button
+                    }
+                    if (validLong.isFailure) {
+                        errorMsg = validLong.exceptionOrNull()?.message
+                        return@Button
+                    }
+                    if (cycles !in 2..8) {
+                        errorMsg = "চক্র সংখ্যা ২ থেকে ৮ সেশনের মধ্যে দিন।"
+                        return@Button
+                    }
+                    onSave(
+                        enabled,
+                        validFocus.getOrThrow(),
+                        validShort.getOrThrow(),
+                        validLong.getOrThrow(),
+                        cycles,
+                        autoBreak,
+                        sound,
+                        vibration,
+                        breakReminder
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)
+            ) {
+                Text("সংরক্ষণ")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("বাতিল") }
+        }
+    )
 }
 

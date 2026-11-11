@@ -347,6 +347,22 @@ interface DinlipiDao {
     @Query("DELETE FROM quran_goals")
     suspend fun clearQuranGoal()
 
+    // --- Quran Daily Unique Ayah Progress (Sprint 2.7) ---
+    @Query("SELECT * FROM quran_daily_ayah_progress ORDER BY createdAtMillis DESC")
+    fun observeAllQuranDailyAyahProgress(): Flow<List<QuranDailyAyahProgressEntity>>
+
+    @Query("SELECT * FROM quran_daily_ayah_progress")
+    suspend fun getAllQuranDailyAyahProgressOnce(): List<QuranDailyAyahProgressEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertQuranDailyAyahProgressIgnore(entry: QuranDailyAyahProgressEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertQuranDailyAyahProgressListIgnore(entries: List<QuranDailyAyahProgressEntity>)
+
+    @Query("DELETE FROM quran_daily_ayah_progress")
+    suspend fun clearQuranDailyAyahProgress()
+
     // --- After Prayer Amal Logs ---
     @Query("SELECT * FROM after_prayer_amal_logs WHERE date = :date AND prayerKey = :prayerKey")
     fun observeAmalLogsForPrayer(date: String, prayerKey: String): Flow<List<AfterPrayerAmalLogEntity>>
@@ -635,6 +651,7 @@ interface DinlipiDao {
         clearQuranHistory()
         clearQuranLastRead()
         clearQuranGoal()
+        clearQuranDailyAyahProgress()
         clearAfterPrayerAmalLogs()
         clearDhikrs()
         clearTasbihSessions()
@@ -672,7 +689,8 @@ interface DinlipiDao {
         morningEveningAdhkarLogs: List<MorningEveningAdhkarLogEntity> = emptyList(),
         gardenPlants: List<GardenPlantEntity> = emptyList(),
         gardenActivities: List<GardenActivityEntity> = emptyList(),
-        focusSessions: List<FocusSessionEntity> = emptyList()
+        focusSessions: List<FocusSessionEntity> = emptyList(),
+        quranDailyAyahProgress: List<QuranDailyAyahProgressEntity> = emptyList()
     ) {
         clearDeeds()
         clearHabitLogs()
@@ -690,6 +708,7 @@ interface DinlipiDao {
         clearQuranHistory()
         clearQuranLastRead()
         clearQuranGoal()
+        clearQuranDailyAyahProgress()
         clearAfterPrayerAmalLogs()
         clearDhikrs()
         clearTasbihSessions()
@@ -720,6 +739,9 @@ interface DinlipiDao {
         if (quranGoal != null) {
             upsertQuranGoal(quranGoal)
         }
+        insertQuranDailyAyahProgressListIgnore(
+            quranDailyAyahProgress.distinctBy { "${it.dateKey}_${it.surahNumber}_${it.ayahNumber}_${it.progressType}" }
+        )
         insertAmalLogs(afterPrayerAmalLogs)
         insertDhikrs(dhikrs)
         insertTasbihSessions(tasbihSessions)
