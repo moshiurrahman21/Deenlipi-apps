@@ -138,7 +138,7 @@ object BackupRestoreService {
             val payload = adapter.fromJson(trimmed)
                 ?: return Result.failure(IllegalArgumentException("অকার্যকর ব্যাকআপ ফরম্যাট।"))
 
-            if (payload.schemaVersion !in 1..9) {
+            if (payload.schemaVersion !in 1..10) {
                 return Result.failure(
                     IllegalArgumentException("ব্যাকআপ স্কিমা ভার্সন (${payload.schemaVersion}) সমর্থিত নয়।")
                 )
@@ -147,7 +147,9 @@ object BackupRestoreService {
                 payload.settings.pomodoroShortBreakMinutes !in 1..60 ||
                 payload.settings.pomodoroLongBreakMinutes !in 1..90 ||
                 payload.settings.pomodoroSessionsBeforeLongBreak !in 1..12 ||
-                payload.settings.wellbeingDailyLimitMinutes !in 15..720
+                payload.settings.wellbeingDailyLimitMinutes !in 15..720 ||
+                payload.settings.lastAudioSurahNumber !in 1..114 ||
+                payload.settings.lastAudioPositionMs < 0L
             ) {
                 return Result.failure(IllegalArgumentException("ব্যাকআপে ফোকাস বা ডিজিটাল সুস্থতার সময়সীমা সঠিক নয়।"))
             }

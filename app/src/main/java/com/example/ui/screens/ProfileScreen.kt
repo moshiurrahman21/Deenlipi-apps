@@ -55,6 +55,7 @@ import com.example.services.CalculationMethodOption
 import com.example.services.PrayerTimesService
 import com.example.services.ReminderService
 import com.example.state.DinlipiUiState
+import com.example.ui.components.DinlipiTimePickerField
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.DarkText
@@ -456,10 +457,34 @@ fun ProfileScreen(
                     }
 
                     Text(
-                        text = "নীরব সময় (Quiet Hours): রাত ${BengaliFormat.toBengaliDigits(s.quietStart)} থেকে ভোর ${BengaliFormat.toBengaliDigits(s.quietEnd)} · দৈনিক সর্বোচ্চ ${BengaliFormat.number(s.dailyReminderCap)} টি রিমাইন্ডার",
+                        text = "নীরব সময় (Quiet Hours): ${BengaliFormat.formatTime24ToBn12(s.quietStart)} থেকে ${BengaliFormat.formatTime24ToBn12(s.quietEnd)} · দৈনিক সর্বোচ্চ ${BengaliFormat.number(s.dailyReminderCap)} টি রিমাইন্ডার",
                         style = MaterialTheme.typography.bodySmall,
                         color = DeepEmerald
                     )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DinlipiTimePickerField(
+                            label = "নীরব সময় শুরু",
+                            selectedTime24 = s.quietStart,
+                            onTimeSelected = { chosen ->
+                                onUpdateSettings { st -> st.copy(quietStart = chosen) }
+                                onShowToast("নীরব সময়ের শুরু আপডেট হয়েছে")
+                            },
+                            defaultHour = 22,
+                            defaultMinute = 0,
+                            fieldTag = "profile_quiet_start_picker"
+                        )
+                        DinlipiTimePickerField(
+                            label = "নীরব সময় শেষ",
+                            selectedTime24 = s.quietEnd,
+                            onTimeSelected = { chosen ->
+                                onUpdateSettings { st -> st.copy(quietEnd = chosen) }
+                                onShowToast("নীরব সময়ের শেষ আপডেট হয়েছে")
+                            },
+                            defaultHour = 5,
+                            defaultMinute = 0,
+                            fieldTag = "profile_quiet_end_picker"
+                        )
+                    }
                     Text(
                         text = "এক্স্যাক্ট অ্যালার্ম স্ট্যাটাস: ${if (canExact) "সক্রিয়" else "ব্যাটারি সেভার / সিস্টেম সেটিংস সাপেক্ষে"}",
                         style = MaterialTheme.typography.labelSmall,

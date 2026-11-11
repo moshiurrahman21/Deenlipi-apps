@@ -14,7 +14,7 @@ object AppConfig {
     const val APP_NAME_BN = "দিনলিপি"
     const val TAGLINE = "ছোট পদক্ষেপ। ধারাবাহিকতা। আত্মউন্নয়ন। সুন্দর জীবন।"
     const val APP_VERSION = "1.0.0"
-    const val BACKUP_SCHEMA_VERSION = 1
+    const val BACKUP_SCHEMA_VERSION = 10
 
     const val SCALE_DISCLAIMER =
         "এই হিসাব শুধু নিজের অভ্যাস ও কাজের মূল্যায়নের জন্য। আল্লাহর কাছে আমলের প্রকৃত মূল্য একমাত্র আল্লাহই জানেন।"
@@ -24,6 +24,10 @@ object AppConfig {
         "গণনা করা সময় — স্থানীয় মসজিদের সময়সূচির সাথে মিলিয়ে নিন"
     const val SHARE_CARD_FOOTER =
         "ব্যক্তিগত অভ্যাস-ট্র্যাকিং, আমলের মাপ নয়"
+    const val SHARE_CARD_BRAND_TAGLINE_BN =
+        "দিনলিপি — ইবাদত, আত্মশুদ্ধি ও সুন্দর জীবনের প্রতিদিনের সঙ্গী।"
+    const val SHARE_CARD_INVITE_BN =
+        "ভালো লাগলে প্রিয়জনদের সঙ্গে শেয়ার করুন।"
     const val SADAQAH_DISCLAIMER =
         "এই অ্যাপ শুধু আপনার সঞ্চয়ের হিসাব রাখে; এটি কোনো অর্থ সংগ্রহ, সংরক্ষণ বা বিতরণ করে না।"
     const val CHARTS_DISCLAIMER =

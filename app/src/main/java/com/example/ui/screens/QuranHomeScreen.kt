@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,10 +29,13 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,9 +47,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,7 +65,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.config.BengaliFormat
 import com.example.data.QuranBookmarkEntity
 import com.example.data.QuranGoalEntity
@@ -72,6 +79,7 @@ import com.example.services.QuranProgressService
 import com.example.services.QuranService
 import com.example.services.QuranWeeklyDayProgress
 import com.example.services.SurahMeta
+import com.example.ui.components.DinlipiDatePickerField
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DeepEmerald
 import com.example.ui.theme.LightGreen
@@ -80,7 +88,9 @@ import com.example.ui.theme.MutedText
 import com.example.ui.theme.OffWhite
 import com.example.ui.theme.PrimaryGreen
 import com.example.ui.theme.SoftGold
+import com.example.ui.theme.arabicTextStyle
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuranHomeScreen(
     lastRead: QuranLastReadEntity?,
@@ -92,7 +102,10 @@ fun QuranHomeScreen(
     onUpdateBookmarkNote: (surahNumber: Int, ayahNumber: Int, note: String) -> Unit,
     onUpdateGoal: (dailyTargetAyahs: Int, khatamTargetDays: Int, khatamStartDate: String) -> Unit,
     dailyProgressSummary: QuranDailyProgressSummary? = null,
-    weeklyProgress: List<QuranWeeklyDayProgress> = emptyList()
+    weeklyProgress: List<QuranWeeklyDayProgress> = emptyList(),
+    onOpenAudioLibrary: (initialTab: Int) -> Unit = {},
+    onPlaySurahAudio: (SurahMeta) -> Unit = {},
+    arabicFontStyleId: String = "UTHMANI"
 ) {
     val context = LocalContext.current
 
@@ -148,6 +161,14 @@ fun QuranHomeScreen(
                 )
             }
 
+            // 1b. Quran Recitation & Islamic Audio Library Banner
+            item {
+                QuranAudioEntryCard(
+                    onOpenQuranRecitation = { onOpenAudioLibrary(0) },
+                    onOpenNasheedCollection = { onOpenAudioLibrary(1) }
+                )
+            }
+
             // 2. Daily Goal & Khatam Planner Card
             item {
                 QuranGoalAndKhatamCard(
@@ -161,11 +182,12 @@ fun QuranHomeScreen(
 
             // 3. Tab Selector
             item {
-                TabRow(
+                ScrollableTabRow(
                     selectedTabIndex = selectedTab,
+                    edgePadding = 12.dp,
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(vertical = 6.dp)
                 ) {
                     tabTitles.forEachIndexed { index, title ->
                         Tab(
@@ -176,7 +198,10 @@ fun QuranHomeScreen(
                                 Text(
                                     text = title,
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Medium
+                                    fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         )
@@ -238,6 +263,8 @@ fun QuranHomeScreen(
                         items(filteredSurahs, key = { it.number }) { surah ->
                             SurahListItem(
                                 surah = surah,
+                                arabicFontStyleId = arabicFontStyleId,
+                                onPlayAudio = { onPlaySurahAudio(surah) },
                                 onClick = { onOpenSurah(surah.number, 1) }
                             )
                         }
@@ -306,6 +333,9 @@ fun QuranHomeScreen(
     if (showGoalDialog) {
         var tempDailyTarget by remember { mutableStateOf(goal.dailyTargetAyahs.toString()) }
         var tempKhatamDays by remember { mutableStateOf(goal.khatamTargetDays.toString()) }
+        var tempStartDate by remember {
+            mutableStateOf(goal.khatamStartDate.ifBlank { BengaliFormat.todayDateKey() })
+        }
 
         AlertDialog(
             onDismissRequest = { showGoalDialog = false },
@@ -346,6 +376,15 @@ fun QuranHomeScreen(
                         placeholder = { Text("৩০") }
                     )
 
+                    Spacer(modifier = Modifier.height(12.dp))
+                    DinlipiDatePickerField(
+                        label = "খতম শুরুর তারিখ",
+                        selectedDateKey = tempStartDate,
+                        onDateSelected = { tempStartDate = it },
+                        optional = false,
+                        fieldTag = "khatam_start_date_picker"
+                    )
+
                     Spacer(modifier = Modifier.height(8.dp))
                     val dailyForKhatam = (6236.0 / (tempKhatamDays.toIntOrNull() ?: 30)).toInt().coerceAtLeast(1)
                     Text(
@@ -360,7 +399,7 @@ fun QuranHomeScreen(
                     onClick = {
                         val daily = tempDailyTarget.toIntOrNull()?.coerceIn(1, 1000) ?: 10
                         val days = tempKhatamDays.toIntOrNull()?.coerceIn(1, 1000) ?: 30
-                        val startDate = goal.khatamStartDate.ifBlank { BengaliFormat.todayDateKey() }
+                        val startDate = tempStartDate.ifBlank { BengaliFormat.todayDateKey() }
                         onUpdateGoal(daily, days, startDate)
                         showGoalDialog = false
                     }
@@ -681,9 +720,122 @@ private fun QuranGoalAndKhatamCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuranAudioEntryCard(
+    onOpenQuranRecitation: () -> Unit,
+    onOpenNasheedCollection: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Headphones,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "তিলাওয়াত ও ইসলামিক অডিও",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "মুরাত্তাল সূরা ও ওপেন-লাইসেন্সড নাশিদ শুনুন",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier
+                        .testTag("quran_home_open_recitation_btn")
+                        .clickable { onOpenQuranRecitation() }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.VolumeUp,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "কুরআন তিলাওয়াত",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .testTag("quran_home_open_nasheed_btn")
+                        .clickable { onOpenNasheedCollection() }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "নাশিদ ও আযান",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SurahListItem(
     surah: SurahMeta,
+    arabicFontStyleId: String = "UTHMANI",
+    onPlayAudio: () -> Unit = {},
     onClick: () -> Unit
 ) {
     Card(
@@ -702,7 +854,10 @@ private fun SurahListItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
                 // Surah Number Diamond/Badge
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
@@ -722,13 +877,15 @@ private fun SurahListItem(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = surah.nameBn,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Surface(
@@ -739,30 +896,50 @@ private fun SurahListItem(
                                 text = surah.revelationTypeBn,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
                     Text(
                         text = "${surah.meaningBn} • ${BengaliFormat.number(surah.totalAyahs)} আয়াত",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = surah.nameAr,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "পৃষ্ঠা ${BengaliFormat.number(surah.startPage)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = surah.nameAr,
+                        style = arabicTextStyle(
+                            fontSize = 18.sp,
+                            styleId = arabicFontStyleId,
+                            lineHeightMultiplier = 1.9f
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "পৃষ্ঠা ${BengaliFormat.number(surah.startPage)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = onPlayAudio,
+                    modifier = Modifier.testTag("play_surah_audio_${surah.number}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = "তিলাওয়াত শুনুন",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
     }

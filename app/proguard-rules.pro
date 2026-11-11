@@ -33,7 +33,12 @@
 # Android BroadcastReceiver & FileProvider entry points referenced in AndroidManifest.xml
 -keep class com.example.MainActivity { *; }
 -keep class com.example.services.ReminderBroadcastReceiver { *; }
+-keep class com.example.services.DinlipiMediaPlaybackService { *; }
 -keep class androidx.core.content.FileProvider { *; }
+
+# AndroidX Media3 / ExoPlayer & MediaSession
+-keep class androidx.media3.** { *; }
+-dontwarn androidx.media3.**
 
 # Coroutines & Google Play / optional Firebase suppressions
 -dontwarn java.lang.instrument.**

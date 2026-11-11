@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +43,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -87,11 +91,15 @@ import com.example.ui.theme.MutedText
 import com.example.ui.theme.OffWhite
 import com.example.ui.theme.PrimaryGreen
 import com.example.ui.theme.QuranArabicFontFamily
+import com.example.ui.theme.QuranArabicScriptStyle
 import com.example.ui.theme.SoftGold
+import com.example.ui.theme.arabicTextStyle
+import com.example.ui.theme.quranFontFamily
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuranReaderScreen(
     surahNumber: Int,
@@ -103,7 +111,11 @@ fun QuranReaderScreen(
     onToggleBookmark: (surahNumber: Int, ayahNumber: Int, surahNameBn: String, note: String) -> Unit,
     onRecordRead: (surahNumber: Int, ayahNumber: Int, surahNameBn: String, surahNameAr: String) -> Unit,
     onUpdateDisplaySettings: (arabicFontSize: Float, bengaliFontSize: Float, showTranslation: Boolean) -> Unit,
-    todayReadAyahNumbers: Set<Int> = emptySet()
+    todayReadAyahNumbers: Set<Int> = emptySet(),
+    arabicFontStyleId: String = QuranArabicScriptStyle.UTHMANI.id,
+    onSelectArabicFontStyle: (String) -> Unit = {},
+    onPauseBackgroundAudio: () -> Unit = {},
+    onOpenFullAudioLibrary: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -190,6 +202,7 @@ fun QuranReaderScreen(
     fun playAyahAudio(ayahIdx: Int) {
         val detail = surahDetail ?: return
         if (ayahIdx !in detail.ayahs.indices) return
+        onPauseBackgroundAudio()
 
         currentPlayingAyahIndex = ayahIdx
         isAudioBarVisible = true
@@ -388,7 +401,11 @@ fun QuranReaderScreen(
             ) {
                 // Header: Surah Name in Arabic & Bismillah
                 item {
-                    SurahHeaderCard(surah = detail)
+                    SurahHeaderCard(
+                        surah = detail,
+                        arabicFontStyleId = arabicFontStyleId,
+                        onOpenFullAudioLibrary = onOpenFullAudioLibrary
+                    )
                 }
 
                 itemsIndexed(detail.ayahs) { index, ayah ->
@@ -401,6 +418,7 @@ fun QuranReaderScreen(
                         surahNumber = detail.number,
                         surahNameBn = detail.nameBn,
                         arabicFontSize = goal.arabicFontSize,
+                        arabicFontStyleId = arabicFontStyleId,
                         bengaliFontSize = goal.bengaliFontSize,
                         showTranslation = goal.showTranslation,
                         isPlaying = isPlaying,
@@ -467,6 +485,7 @@ fun QuranReaderScreen(
 
     // --- Font & Display Settings Dialog ---
     if (showSettingsDialog) {
+        var tempFontStyleId by remember(arabicFontStyleId) { mutableStateOf(arabicFontStyleId) }
         AlertDialog(
             onDismissRequest = { showSettingsDialog = false },
             title = {
@@ -479,6 +498,37 @@ fun QuranReaderScreen(
             text = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
+                        text = "আরবি লিপি শৈলী (Script Style):",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        QuranArabicScriptStyle.entries.forEach { style ->
+                            val selected = tempFontStyleId == style.id
+                            FilterChip(
+                                selected = selected,
+                                onClick = { tempFontStyleId = style.id },
+                                label = {
+                                    Text(
+                                        text = style.labelBn,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
                         text = "আরবি ফন্ট সাইজ: ${tempArabicSize.toInt()} sp",
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -490,9 +540,11 @@ fun QuranReaderScreen(
                     )
                     Text(
                         text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
-                        fontFamily = QuranArabicFontFamily,
-                        fontSize = tempArabicSize.sp,
-                        lineHeight = (tempArabicSize * 2.0f).sp,
+                        style = arabicTextStyle(
+                            fontSize = tempArabicSize.sp,
+                            styleId = tempFontStyleId,
+                            lineHeightMultiplier = 2.0f
+                        ),
                         color = MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
@@ -540,6 +592,7 @@ fun QuranReaderScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        onSelectArabicFontStyle(tempFontStyleId)
                         onUpdateDisplaySettings(tempArabicSize, tempBengaliSize, tempShowTranslation)
                         showSettingsDialog = false
                     }
@@ -629,7 +682,11 @@ fun QuranReaderScreen(
 }
 
 @Composable
-private fun SurahHeaderCard(surah: SurahDetail) {
+private fun SurahHeaderCard(
+    surah: SurahDetail,
+    arabicFontStyleId: String = QuranArabicScriptStyle.UTHMANI.id,
+    onOpenFullAudioLibrary: () -> Unit = {}
+) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -646,8 +703,11 @@ private fun SurahHeaderCard(surah: SurahDetail) {
         ) {
             Text(
                 text = surah.nameAr,
-                fontFamily = QuranArabicFontFamily,
-                style = MaterialTheme.typography.headlineLarge,
+                style = arabicTextStyle(
+                    fontSize = 30.sp,
+                    styleId = arabicFontStyleId,
+                    lineHeightMultiplier = 1.9f
+                ),
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
@@ -666,6 +726,26 @@ private fun SurahHeaderCard(surah: SurahDetail) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = onOpenFullAudioLibrary,
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+            ) {
+                Icon(
+                    imageVector = Icons.Default.VolumeUp,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "অডিও লাইব্রেরিতে সম্পূর্ণ সূরা শুনুন",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
             // Bismillah banner (All Surahs except At-Tawbah (Surah 9))
             if (surah.number != 9) {
                 Spacer(modifier = Modifier.height(14.dp))
@@ -673,9 +753,11 @@ private fun SurahHeaderCard(surah: SurahDetail) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
-                    fontFamily = QuranArabicFontFamily,
-                    fontSize = 24.sp,
-                    lineHeight = 48.sp,
+                    style = arabicTextStyle(
+                        fontSize = 25.sp,
+                        styleId = arabicFontStyleId,
+                        lineHeightMultiplier = 1.95f
+                    ),
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
@@ -691,6 +773,7 @@ private fun AyahCard(
     surahNumber: Int,
     surahNameBn: String,
     arabicFontSize: Float,
+    arabicFontStyleId: String = QuranArabicScriptStyle.UTHMANI.id,
     bengaliFontSize: Float,
     showTranslation: Boolean,
     isPlaying: Boolean,
@@ -818,13 +901,14 @@ private fun AyahCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Arabic Uthmani text with diacritics (RTL, authentic Hafizi font)
+            // Arabic Uthmani / Hafizi Naskh text with diacritics (RTL)
             Text(
                 text = ayah.textAr,
-                fontFamily = QuranArabicFontFamily,
-                fontSize = arabicFontSize.sp,
-                lineHeight = (arabicFontSize * 2.0f).sp,
-                fontWeight = FontWeight.Normal,
+                style = arabicTextStyle(
+                    fontSize = arabicFontSize.sp,
+                    styleId = arabicFontStyleId,
+                    lineHeightMultiplier = 2.0f
+                ),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Right,
                 modifier = Modifier

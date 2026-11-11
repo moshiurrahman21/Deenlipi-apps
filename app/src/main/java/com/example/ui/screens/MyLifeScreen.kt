@@ -2,14 +2,17 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,9 +21,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
@@ -45,14 +51,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -83,6 +90,8 @@ import com.example.services.FocusCategory
 import com.example.services.GoalWithComputedProgress
 import com.example.services.QuranDailyProgressSummary
 import com.example.state.DinlipiUiState
+import com.example.ui.components.DinlipiDatePickerField
+import com.example.ui.components.DinlipiTimePickerField
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DarkText
 import com.example.ui.theme.DeepEmerald
@@ -149,8 +158,9 @@ fun MyLifeScreen(
     val subTabs = listOf("রুটিন", "কাজ", "লক্ষ্য", "ফোকাস")
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TabRow(
+        ScrollableTabRow(
             selectedTabIndex = selectedSubTab.coerceIn(0, 3),
+            edgePadding = 12.dp,
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.primary
         ) {
@@ -164,6 +174,8 @@ fun MyLifeScreen(
                             text = label,
                             style = MaterialTheme.typography.titleSmall,
                             maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                             fontWeight = if (selectedSubTab == index) FontWeight.Bold else FontWeight.Medium
                         )
                     }
@@ -213,6 +225,31 @@ fun MyLifeScreen(
     }
 }
 
+enum class RoutineTimelineStatus(val labelBn: String) {
+    COMPLETED("সম্পন্ন"),
+    CURRENT("এখন চলছে"),
+    UPCOMING("আসন্ন"),
+    MISSED("অসম্পূর্ণ")
+}
+
+fun resolveRoutineTimelineStatus(
+    routine: RoutineEntity,
+    isDoneToday: Boolean,
+    currentTime24: String
+): RoutineTimelineStatus {
+    if (isDoneToday) return RoutineTimelineStatus.COMPLETED
+    if (routine.isCurrentlyActive(currentTime24)) return RoutineTimelineStatus.CURRENT
+    return if (routine.startTime <= routine.endTime) {
+        if (currentTime24 < routine.startTime) RoutineTimelineStatus.UPCOMING else RoutineTimelineStatus.MISSED
+    } else {
+        if (currentTime24 < routine.startTime && currentTime24 > routine.endTime) {
+            RoutineTimelineStatus.UPCOMING
+        } else {
+            RoutineTimelineStatus.MISSED
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RoutineSubScreen(
@@ -245,7 +282,7 @@ private fun RoutineSubScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         item {
             Card(
@@ -301,6 +338,7 @@ private fun RoutineSubScreen(
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(14.dp))
         }
 
         if (sortedRoutines.isEmpty()) {
@@ -337,98 +375,213 @@ private fun RoutineSubScreen(
                 }
             }
         } else {
-            items(sortedRoutines, key = { it.id }) { routine ->
-                val isCurrent = routine.id == currentRoutineId
-                val isNext = routine.id == nextRoutineId
+            itemsIndexed(sortedRoutines, key = { _, r -> r.id }) { index, routine ->
+                val isFirst = index == 0
+                val isLast = index == sortedRoutines.lastIndex
                 val isDone = routine.id in completedIdsToday
+                val status = resolveRoutineTimelineStatus(
+                    routine = routine,
+                    isDoneToday = isDone,
+                    currentTime24 = state.currentTime24
+                )
+                val isCurrent = status == RoutineTimelineStatus.CURRENT
+                val isNext = routine.id == nextRoutineId && !isCurrent
 
-                val dashedModifier = if (isNext && !isCurrent) {
-                    Modifier.drawBehind {
-                        drawRoundRect(
-                            color = PrimaryGreen,
-                            style = Stroke(
-                                width = 3f,
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)
-                            ),
-                            cornerRadius = CornerRadius(18.dp.toPx())
-                        )
-                    }
-                } else Modifier
+                val nodeColor = when (status) {
+                    RoutineTimelineStatus.COMPLETED -> PrimaryGreen
+                    RoutineTimelineStatus.CURRENT -> PrimaryGreen
+                    RoutineTimelineStatus.UPCOMING -> SoftGold
+                    RoutineTimelineStatus.MISSED -> SupportAmber
+                }
 
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isCurrent) LightGreen else CardWhite
-                    ),
-                    border = if (isCurrent) BorderStroke(2.dp, PrimaryGreen) else null,
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(dashedModifier)
+                        .height(IntrinsicSize.Min)
+                        .testTag("routine_timeline_row_${routine.id}")
                 ) {
-                    Row(
+                    // Connected vertical timeline rail & node circle
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .width(28.dp)
+                            .fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Checkbox(
-                            checked = isDone,
-                            onCheckedChange = { onToggleRoutineToday(routine.id) },
-                            colors = CheckboxDefaults.colors(checkedColor = PrimaryGreen)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = routine.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = DeepEmerald,
-                                    fontWeight = FontWeight.SemiBold,
-                                    textDecoration = if (isDone) TextDecoration.LineThrough else null
+                        Box(
+                            modifier = Modifier
+                                .width(2.5.dp)
+                                .height(22.dp)
+                                .background(
+                                    if (isFirst) androidx.compose.ui.graphics.Color.Transparent
+                                    else MaterialTheme.colorScheme.outlineVariant
                                 )
-                                if (isCurrent) {
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Surface(color = PrimaryGreen, shape = RoundedCornerShape(6.dp)) {
-                                        Text(
-                                            text = "এখন",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = OffWhite,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .size(if (isCurrent) 22.dp else 18.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when (status) {
+                                        RoutineTimelineStatus.COMPLETED -> PrimaryGreen
+                                        RoutineTimelineStatus.CURRENT -> SoftGold
+                                        RoutineTimelineStatus.UPCOMING -> MaterialTheme.colorScheme.surface
+                                        RoutineTimelineStatus.MISSED -> SupportAmberLight
                                     }
-                                } else if (isNext) {
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Surface(color = SoftGold, shape = RoundedCornerShape(6.dp)) {
-                                        Text(
-                                            text = "পরবর্তী",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = DeepEmerald,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
+                                )
+                                .border(
+                                    width = if (isCurrent) 3.dp else 2.dp,
+                                    color = nodeColor,
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            when (status) {
+                                RoutineTimelineStatus.COMPLETED -> Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "সম্পন্ন",
+                                    tint = OffWhite,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                RoutineTimelineStatus.CURRENT -> Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(DeepEmerald)
+                                )
+                                else -> Unit
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .width(2.5.dp)
+                                .weight(1f)
+                                .background(
+                                    if (isLast) androidx.compose.ui.graphics.Color.Transparent
+                                    else MaterialTheme.colorScheme.outlineVariant
+                                )
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    val dashedModifier = if (isNext) {
+                        Modifier.drawBehind {
+                            drawRoundRect(
+                                color = PrimaryGreen,
+                                style = Stroke(
+                                    width = 2.5f,
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)
+                                ),
+                                cornerRadius = CornerRadius(18.dp.toPx())
+                            )
+                        }
+                    } else Modifier
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(bottom = if (isLast) 8.dp else 10.dp)
+                    ) {
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                else MaterialTheme.colorScheme.surface
+                            ),
+                            border = BorderStroke(
+                                width = if (isCurrent) 1.5.dp else 1.dp,
+                                color = if (isCurrent) PrimaryGreen else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(dashedModifier)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = isDone,
+                                    onCheckedChange = { onToggleRoutineToday(routine.id) },
+                                    colors = CheckboxDefaults.colors(checkedColor = PrimaryGreen)
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = when (status) {
+                                                RoutineTimelineStatus.COMPLETED -> PrimaryGreen.copy(alpha = 0.14f)
+                                                RoutineTimelineStatus.CURRENT -> PrimaryGreen
+                                                RoutineTimelineStatus.UPCOMING -> SoftGold.copy(alpha = 0.25f)
+                                                RoutineTimelineStatus.MISSED -> SupportAmberLight
+                                            }
+                                        ) {
+                                            Text(
+                                                text = if (isNext && status == RoutineTimelineStatus.UPCOMING) "পরবর্তী · আসন্ন" else status.labelBn,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = when (status) {
+                                                    RoutineTimelineStatus.CURRENT -> OffWhite
+                                                    RoutineTimelineStatus.COMPLETED -> PrimaryGreen
+                                                    RoutineTimelineStatus.UPCOMING -> MaterialTheme.colorScheme.onSurface
+                                                    RoutineTimelineStatus.MISSED -> DeepEmerald
+                                                },
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                        ) {
+                                            Text(
+                                                text = "${BengaliFormat.formatTime24ToBn12(routine.startTime)} – ${BengaliFormat.formatTime24ToBn12(routine.endTime)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Text(
+                                        text = routine.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textDecoration = if (isDone) TextDecoration.LineThrough else null
+                                    )
+
+                                    val daysLabel = routine.activeDaysList().joinToString(", ") {
+                                        BengaliFormat.dayOfWeekNameBn(it)
+                                    }
+                                    Text(
+                                        text = "দিন: $daysLabel",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    IconButton(onClick = {
+                                        editingRoutine = routine
+                                        showForm = true
+                                    }) {
+                                        Icon(Icons.Default.Edit, contentDescription = "সম্পাদনা", tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                    IconButton(onClick = { onDeleteRoutine(routine.id) }) {
+                                        Icon(Icons.Default.DeleteOutline, contentDescription = "মুছে ফেলুন", tint = SupportAmber)
                                     }
                                 }
                             }
-                            Text(
-                                text = "${BengaliFormat.formatTime24ToBn12(routine.startTime)} – ${BengaliFormat.formatTime24ToBn12(routine.endTime)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MutedText
-                            )
-                            val daysLabel = routine.activeDaysList().joinToString(", ") {
-                                BengaliFormat.dayOfWeekNameBn(it)
-                            }
-                            Text(
-                                text = "দিন: $daysLabel",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MutedText
-                            )
-                        }
-                        IconButton(onClick = {
-                            editingRoutine = routine
-                            showForm = true
-                        }) {
-                            Icon(Icons.Default.Edit, contentDescription = "সম্পাদনা", tint = DeepEmerald)
-                        }
-                        IconButton(onClick = { onDeleteRoutine(routine.id) }) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = "মুছে ফেলুন", tint = SupportAmber)
                         }
                     }
                 }
@@ -464,20 +617,22 @@ private fun RoutineSubScreen(
                             .fillMaxWidth()
                             .testTag("routine_title_input")
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = startTime,
-                            onValueChange = { startTime = it; errorMsg = null },
-                            label = { Text("শুরু (HH:mm)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DinlipiTimePickerField(
+                            label = "শুরুর সময়",
+                            selectedTime24 = startTime,
+                            onTimeSelected = { startTime = it; errorMsg = null },
+                            defaultHour = 6,
+                            defaultMinute = 0,
+                            fieldTag = "routine_start_time_picker"
                         )
-                        OutlinedTextField(
-                            value = endTime,
-                            onValueChange = { endTime = it; errorMsg = null },
-                            label = { Text("শেষ (HH:mm)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
+                        DinlipiTimePickerField(
+                            label = "শেষ সময়",
+                            selectedTime24 = endTime,
+                            onTimeSelected = { endTime = it; errorMsg = null },
+                            defaultHour = 7,
+                            defaultMinute = 0,
+                            fieldTag = "routine_end_time_picker"
                         )
                     }
                     Text("সপ্তাহের দিন:", style = MaterialTheme.typography.labelMedium)
@@ -582,7 +737,7 @@ private fun TasksSubScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         item {
             Row(
@@ -770,12 +925,12 @@ private fun TasksSubScreen(
                             .fillMaxWidth()
                             .testTag("task_title_input")
                     )
-                    OutlinedTextField(
-                        value = deadline,
-                        onValueChange = { deadline = it },
-                        label = { Text("শেষ তারিখ (YYYY-MM-DD)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    DinlipiDatePickerField(
+                        label = "শেষ তারিখ",
+                        selectedDateKey = deadline,
+                        onDateSelected = { deadline = it },
+                        optional = false,
+                        fieldTag = "task_deadline_picker"
                     )
                     Text("অগ্রাধিকার:", style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -881,7 +1036,7 @@ private fun GoalsSubScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         item {
             Row(
@@ -1083,12 +1238,13 @@ private fun GoalsSubScreen(
                             )
                         }
                     }
-                    OutlinedTextField(
-                        value = deadline,
-                        onValueChange = { deadline = it },
-                        label = { Text("লক্ষ্যমাত্রার তারিখ (ঐচ্ছিক YYYY-MM-DD)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    DinlipiDatePickerField(
+                        label = "লক্ষ্যমাত্রার তারিখ (ঐচ্ছিক)",
+                        selectedDateKey = deadline,
+                        onDateSelected = { deadline = it },
+                        optional = true,
+                        placeholder = "ঐচ্ছিক — তারিখ বাছাই করুন",
+                        fieldTag = "goal_deadline_picker"
                     )
                     if ((editingGoal?.linkedTaskCount ?: 0) == 0) {
                         Text(

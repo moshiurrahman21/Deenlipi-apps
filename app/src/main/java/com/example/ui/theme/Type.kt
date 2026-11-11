@@ -10,17 +10,60 @@ import com.example.R
 
 val HindSiliguriFontFamily = FontFamily(
     Font(R.font.hind_siliguri, FontWeight.Normal),
-    Font(R.font.hind_siliguri, FontWeight.Medium),
-    Font(R.font.hind_siliguri, FontWeight.SemiBold),
-    Font(R.font.hind_siliguri, FontWeight.Bold)
+    Font(R.font.hind_siliguri_medium, FontWeight.Medium),
+    Font(R.font.hind_siliguri_semibold, FontWeight.SemiBold),
+    Font(R.font.hind_siliguri_bold, FontWeight.Bold)
 )
 
-// Authentic Uthmani/Hafs Quran Arabic Font Family
+// Authentic Uthmani/Hafs Quran Arabic Font Family (Amiri Quran)
 val QuranArabicFontFamily = FontFamily(
     Font(R.font.amiri_quran, FontWeight.Normal)
 )
 
+// Hafizi / Indo-Pak inspired clear Naskh Arabic Font Family (Scheherazade New, SIL OFL)
+val ScheherazadeArabicFontFamily = FontFamily(
+    Font(R.font.scheherazade_new, FontWeight.Normal),
+    Font(R.font.scheherazade_new_bold, FontWeight.Bold)
+)
+
+// Balanced Classical Amiri Text Font Family for UI/Quotes/Adhkar headings (SIL OFL)
+val AmiriTextFontFamily = FontFamily(
+    Font(R.font.amiri_regular, FontWeight.Normal),
+    Font(R.font.amiri_bold, FontWeight.Bold)
+)
+
 val ArabicFontFamily: FontFamily = QuranArabicFontFamily
+
+enum class QuranArabicScriptStyle(val id: String, val labelBn: String, val descriptionBn: String) {
+    UTHMANI("UTHMANI", "মাদানী উসমানী (Amiri Quran)", "সুন্দর ও প্রামাণ্য উসমানী ক্যালিগ্রাফি"),
+    HAFIZI("HAFIZI", "হাফেজি স্পষ্ট নাসখ (Scheherazade)", "স্পষ্ট হরকত ও সহজপাঠ্য কুরআন শৈলী");
+
+    companion object {
+        fun fromId(id: String): QuranArabicScriptStyle =
+            entries.firstOrNull { it.id == id } ?: UTHMANI
+    }
+}
+
+fun quranFontFamily(styleId: String): FontFamily = when (QuranArabicScriptStyle.fromId(styleId)) {
+    QuranArabicScriptStyle.UTHMANI -> QuranArabicFontFamily
+    QuranArabicScriptStyle.HAFIZI -> ScheherazadeArabicFontFamily
+}
+
+/**
+ * Shared RTL Arabic text style with generous vertical line height so upper/lower
+ * harakat/tashkeel marks never clip in Jetpack Compose.
+ */
+fun arabicTextStyle(
+    fontSize: androidx.compose.ui.unit.TextUnit = 26.sp,
+    styleId: String = QuranArabicScriptStyle.UTHMANI.id,
+    lineHeightMultiplier: Float = 1.95f
+): TextStyle = TextStyle(
+    fontFamily = quranFontFamily(styleId),
+    fontWeight = FontWeight.Normal,
+    fontSize = fontSize,
+    lineHeight = fontSize * lineHeightMultiplier.coerceAtLeast(1.9f),
+    textDirection = androidx.compose.ui.text.style.TextDirection.Rtl
+)
 
 val Typography = Typography(
     headlineLarge = TextStyle(

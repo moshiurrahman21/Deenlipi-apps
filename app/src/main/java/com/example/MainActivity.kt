@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,18 +51,22 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.DinlipiDatabase
 import com.example.data.repositories.DinlipiRepository
 import com.example.services.ActiveFocusStatus
+import com.example.services.DinlipiAudioController
 import com.example.services.FocusCategory
 import com.example.services.FocusTimerEngine
 import com.example.services.GardenType
+import com.example.services.QuranService
 import com.example.services.ReminderService
 import com.example.state.DinlipiViewModel
 import com.example.ui.components.FirstLaunchOnboardingDialog
 import com.example.ui.components.InAppReminderOverlayDialog
 import com.example.ui.screens.AmalScreen
+import com.example.ui.screens.AudioLibraryScreen
 import com.example.ui.screens.DigitalTasbihScreen
 import com.example.ui.screens.FocusSessionScreen
 import com.example.ui.screens.GardenScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.MiniAudioPlayerBar
 import com.example.ui.screens.MorningEveningAdhkarScreen
 import com.example.ui.screens.MyLifeScreen
 import com.example.ui.screens.ProfileScreen
@@ -121,6 +126,8 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
     val quranWeeklyProgress by viewModel.quranWeeklyProgress.collectAsStateWithLifecycle()
     val wellbeingState by viewModel.wellbeingState.collectAsStateWithLifecycle()
     val focusPhaseCueEvent by viewModel.focusPhaseCueEvent.collectAsStateWithLifecycle()
+    val audioState by DinlipiAudioController.uiState.collectAsStateWithLifecycle()
+    val surahsMeta = remember { QuranService.getSurahsMeta(context) }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -164,6 +171,19 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
     var activeFullScreen by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(state.isInitialized) {
+        DinlipiAudioController.setPersistCallback { type, trackId, reciterId, surahNum, posMs ->
+            viewModel.persistLastAudioPlayback(type.id, trackId, reciterId, surahNum, posMs)
+        }
+        if (state.isInitialized) {
+            DinlipiAudioController.restoreSavedStateIfIdle(
+                lastAudioType = state.settings.lastAudioType,
+                lastAudioTrackId = state.settings.lastAudioTrackId,
+                lastAudioReciterId = state.settings.lastAudioReciterId,
+                lastAudioSurahNumber = state.settings.lastAudioSurahNumber,
+                lastAudioPositionMs = state.settings.lastAudioPositionMs,
+                surahs = surahsMeta
+            )
+        }
         if (state.isInitialized && state.activeFocusSession?.status == ActiveFocusStatus.AWAITING_COMPLETION) {
             activeFullScreen = "focus_session"
         }
@@ -194,7 +214,15 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            NavigationBar(
+            Column(modifier = Modifier.fillMaxWidth()) {
+                MiniAudioPlayerBar(
+                    audioState = audioState,
+                    onOpenAudioLibrary = { activeFullScreen = "audio_library_0" },
+                    onTogglePlayPause = { DinlipiAudioController.togglePlayPause(context, surahsMeta) },
+                    onSkipNext = { DinlipiAudioController.skipToNext(context, surahsMeta) },
+                    onDismiss = { DinlipiAudioController.stopAndDismiss() }
+                )
+                NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surface,
                 tonalElevation = 6.dp
             ) {
@@ -229,6 +257,7 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                         )
                     )
                 }
+            }
             }
         }
     ) { innerPadding ->
@@ -269,7 +298,15 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                 onResetDhikr = { d, t -> viewModel.resetDhikrSession(d, t) },
                                 onSaveCustomDhikr = { n, ar, pr, m, t -> viewModel.saveCustomDhikr(n, ar, pr, m, t) },
                                 onDeleteCustomDhikr = { viewModel.deleteCustomDhikr(it) },
-                                onBack = { activeFullScreen = null }
+                                onBack = { activeFullScreen = null },
+                                initialSoundEnabled = state.settings.tasbihCompletionSoundEnabled,
+                                initialHapticEnabled = state.settings.tasbihVibration,
+                                arabicFontStyleId = state.settings.quranArabicFontStyle,
+                                onUpdateDhikrTarget = { d, t -> viewModel.updateDhikrTarget(d, t) },
+                                onToggleSoundEnabled = { enabled -> viewModel.toggleTasbihCompletionSound(enabled) },
+                                onToggleHapticEnabled = { vib ->
+                                    viewModel.updateSettings { it.copy(tasbihVibration = vib) }
+                                }
                             )
                         }
                         activeFullScreen == "focus_session" -> {
@@ -344,6 +381,36 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                 },
                                 onSyncLifeSnapshot = { viewModel.syncLifeGrowthSnapshot() },
                                 onShowToast = { viewModel.showToast(it) },
+                                onBack = { activeFullScreen = null }
+                            )
+                        }
+                        activeFullScreen!!.startsWith("audio_library") -> {
+                            val initTab = if (activeFullScreen == "audio_library_1") 1 else 0
+                            AudioLibraryScreen(
+                                audioState = audioState,
+                                preferredReciterId = state.settings.lastAudioReciterId.ifBlank { "alafasy" },
+                                arabicFontStyleId = state.settings.quranArabicFontStyle,
+                                initialTab = initTab,
+                                onSelectReciter = { reciterId ->
+                                    viewModel.updateSettings { it.copy(lastAudioReciterId = reciterId) }
+                                },
+                                onPlayQuranSurah = { surah, all, recId ->
+                                    DinlipiAudioController.playQuranSurah(context, surah, all, recId)
+                                },
+                                onPlayNasheed = { track ->
+                                    DinlipiAudioController.playNasheedTrack(context, track)
+                                },
+                                onTogglePlayPause = {
+                                    DinlipiAudioController.togglePlayPause(context, surahsMeta)
+                                },
+                                onSeekTo = { posMs -> DinlipiAudioController.seekTo(posMs) },
+                                onSkipNext = { DinlipiAudioController.skipToNext(context, surahsMeta) },
+                                onSkipPrevious = { DinlipiAudioController.skipToPrevious(context, surahsMeta) },
+                                onOpenSurahInReader = { _ ->
+                                    activeFullScreen = null
+                                    viewModel.selectTab(2)
+                                    viewModel.selectAmalSubTab(1)
+                                },
                                 onBack = { activeFullScreen = null }
                             )
                         }
@@ -540,6 +607,24 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                         onOpenJannahGarden = {
                             activeFullScreen = "garden_JANNAH"
                         },
+                        onOpenAudioLibrary = { tabIdx ->
+                            activeFullScreen = if (tabIdx == 1) "audio_library_1" else "audio_library_0"
+                        },
+                        onPlaySurahAudio = { surahMeta ->
+                            DinlipiAudioController.playQuranSurah(
+                                context = context,
+                                surah = surahMeta,
+                                allSurahs = surahsMeta,
+                                reciterId = state.settings.lastAudioReciterId.ifBlank { "alafasy" }
+                            )
+                        },
+                        onPauseBackgroundAudio = { DinlipiAudioController.pauseIfPlaying() },
+                        onSelectArabicFontStyle = { styleId ->
+                            viewModel.updateQuranArabicFontStyle(styleId)
+                        },
+                        onIncrementActiveDhikr = { d -> viewModel.incrementDhikrCount(d) },
+                        onResetActiveDhikr = { d -> viewModel.resetDhikrSession(d) },
+                        onSelectActiveDhikr = { id -> viewModel.selectDhikr(id) },
                         quranDailyProgressEntries = quranDailyAyahProgress,
                         quranDailyProgressSummary = quranDailyProgressSummary,
                         quranWeeklyProgress = quranWeeklyProgress

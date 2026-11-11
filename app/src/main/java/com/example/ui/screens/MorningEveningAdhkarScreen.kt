@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.config.BengaliFormat
@@ -69,6 +70,7 @@ import com.example.ui.theme.OffWhite
 import com.example.ui.theme.PrimaryGreen
 import com.example.ui.theme.QuranArabicFontFamily
 import com.example.ui.theme.SoftGold
+import com.example.ui.theme.arabicTextStyle
 
 @Composable
 fun MorningEveningAdhkarScreen(
@@ -169,6 +171,9 @@ fun MorningEveningAdhkarScreen(
                         text = {
                             Text(
                                 text = "সকালের জিকির",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                                 fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal,
                                 color = if (selectedTab == 0) SoftGold else Color.White.copy(alpha = 0.7f)
                             )
@@ -183,6 +188,9 @@ fun MorningEveningAdhkarScreen(
                         text = {
                             Text(
                                 text = "সন্ধ্যার জিকির",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                                 fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal,
                                 color = if (selectedTab == 1) SoftGold else Color.White.copy(alpha = 0.7f)
                             )
@@ -355,13 +363,14 @@ fun MorningEveningAdhkarScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Arabic Text (Authentic Hafizi Uthmani with Amiri font & 2.0x line-height)
+                    // Arabic Text (Authentic Uthmani/Naskh with explicit RTL & >=1.95x line-height)
                     Text(
                         text = currentItem.arabicText,
-                        fontFamily = QuranArabicFontFamily,
-                        fontSize = 24.sp,
-                        lineHeight = 48.sp,
-                        color = DeepEmerald,
+                        style = arabicTextStyle(
+                            fontSize = 25.sp,
+                            lineHeightMultiplier = 1.95f
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Right,
                         modifier = Modifier
                             .fillMaxWidth()

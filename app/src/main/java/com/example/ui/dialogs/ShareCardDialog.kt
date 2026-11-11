@@ -257,7 +257,11 @@ fun ShareCardDialog(
                     // Share
                     Button(
                         onClick = {
-                            ShareCardRenderer.shareBitmapCard(context, previewBitmap)
+                            val caption = IslamicInspirationShareService.buildInspirationShareCaption(
+                                quote = selectedQuote,
+                                customNote = customNote
+                            )
+                            ShareCardRenderer.shareBitmapCard(context, previewBitmap, caption)
                         },
                         modifier = Modifier
                             .weight(1f)

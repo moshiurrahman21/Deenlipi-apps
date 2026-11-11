@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
@@ -49,12 +50,14 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import com.example.config.AppConfig
 import com.example.config.BengaliFormat
 import com.example.data.AppSettingsEntity
+import com.example.data.DhikrEntity
 import com.example.data.HabitEntity
 import com.example.data.QuranBookmarkEntity
 import com.example.data.QuranDailyAyahProgressEntity
@@ -81,7 +85,11 @@ import com.example.data.SavingsGoalEntity
 import com.example.services.QuranDailyProgressSummary
 import com.example.services.QuranProgressService
 import com.example.services.QuranWeeklyDayProgress
+import com.example.services.SurahMeta
+import com.example.services.TasbihCompletionCueHelper
+import com.example.ui.theme.arabicTextStyle
 import com.example.state.DinlipiUiState
+import com.example.ui.components.DinlipiDatePickerField
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DarkText
 import com.example.ui.theme.DeepEmerald
@@ -128,6 +136,13 @@ fun AmalScreen(
     onGoToMorningEveningAdhkar: (String) -> Unit = {},
     onGoToTasbih: () -> Unit = {},
     onOpenJannahGarden: () -> Unit = {},
+    onOpenAudioLibrary: (Int) -> Unit = {},
+    onPlaySurahAudio: (SurahMeta) -> Unit = {},
+    onPauseBackgroundAudio: () -> Unit = {},
+    onSelectArabicFontStyle: (String) -> Unit = {},
+    onIncrementActiveDhikr: (DhikrEntity) -> Unit = {},
+    onResetActiveDhikr: (DhikrEntity) -> Unit = {},
+    onSelectActiveDhikr: (String) -> Unit = {},
     quranDailyProgressEntries: List<QuranDailyAyahProgressEntity> = emptyList(),
     quranDailyProgressSummary: QuranDailyProgressSummary? = null,
     quranWeeklyProgress: List<QuranWeeklyDayProgress> = emptyList()
@@ -138,8 +153,9 @@ fun AmalScreen(
     var activeReaderAyahNumber by remember { mutableStateOf(1) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TabRow(
+        ScrollableTabRow(
             selectedTabIndex = selectedSubTab.coerceIn(0, 4),
+            edgePadding = 12.dp,
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.primary
         ) {
@@ -157,7 +173,10 @@ fun AmalScreen(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = if (selectedSubTab == index) FontWeight.Bold else FontWeight.Medium
+                            fontWeight = if (selectedSubTab == index) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 )
@@ -196,7 +215,11 @@ fun AmalScreen(
                         onToggleBookmark = onToggleQuranBookmark,
                         onRecordRead = onRecordQuranRead,
                         onUpdateDisplaySettings = onUpdateQuranDisplaySettings,
-                        todayReadAyahNumbers = todaySurahReadSet
+                        todayReadAyahNumbers = todaySurahReadSet,
+                        arabicFontStyleId = state.settings.quranArabicFontStyle,
+                        onSelectArabicFontStyle = onSelectArabicFontStyle,
+                        onPauseBackgroundAudio = onPauseBackgroundAudio,
+                        onOpenFullAudioLibrary = { onOpenAudioLibrary(0) }
                     )
                 } else {
                     QuranHomeScreen(
@@ -212,7 +235,10 @@ fun AmalScreen(
                         onUpdateBookmarkNote = onUpdateQuranBookmarkNote,
                         onUpdateGoal = onUpdateQuranGoal,
                         dailyProgressSummary = quranDailyProgressSummary,
-                        weeklyProgress = quranWeeklyProgress
+                        weeklyProgress = quranWeeklyProgress,
+                        onOpenAudioLibrary = onOpenAudioLibrary,
+                        onPlaySurahAudio = onPlaySurahAudio,
+                        arabicFontStyleId = state.settings.quranArabicFontStyle
                     )
                 }
             }
@@ -232,7 +258,17 @@ fun AmalScreen(
                 onOpenQuran = { onSelectSubTab(1) },
                 onGoToMorningEveningAdhkar = onGoToMorningEveningAdhkar,
                 onGoToTasbih = onGoToTasbih,
-                onOpenJannahGarden = onOpenJannahGarden
+                onOpenJannahGarden = onOpenJannahGarden,
+                onOpenAudioLibrary = onOpenAudioLibrary,
+                onIncrementActiveDhikr = onIncrementActiveDhikr,
+                onResetActiveDhikr = onResetActiveDhikr,
+                onSelectActiveDhikr = onSelectActiveDhikr,
+                onToggleTasbihSound = { enabled ->
+                    onUpdateSettings { it.copy(tasbihCompletionSoundEnabled = enabled) }
+                },
+                onToggleTasbihVibration = { vib ->
+                    onUpdateSettings { it.copy(tasbihVibration = vib) }
+                }
             )
             else -> SadaqahSavingsSubScreen(
                 state = state,
@@ -245,6 +281,7 @@ fun AmalScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HabitTrackerSubScreen(
     state: DinlipiUiState,
@@ -386,10 +423,10 @@ private fun HabitTrackerSubScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // +/- Counter Controls & 7-Day Dots
-                    Row(
+                    // +/- Counter Controls & 7-Day Dots (responsive FlowRow wraps cleanly on narrow screens)
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         // 7-day dot strip
@@ -399,7 +436,7 @@ private fun HabitTrackerSubScreen(
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Box(
                                         modifier = Modifier
-                                            .size(18.dp)
+                                            .size(20.dp)
                                             .clip(CircleShape)
                                             .background(if (dayDone) PrimaryGreen else LightGreen),
                                         contentAlignment = Alignment.Center
@@ -526,7 +563,13 @@ private fun IslamicCornerSubScreen(
     onOpenQuran: () -> Unit = {},
     onGoToMorningEveningAdhkar: (String) -> Unit = {},
     onGoToTasbih: () -> Unit = {},
-    onOpenJannahGarden: () -> Unit = {}
+    onOpenJannahGarden: () -> Unit = {},
+    onOpenAudioLibrary: (Int) -> Unit = {},
+    onIncrementActiveDhikr: (DhikrEntity) -> Unit = {},
+    onResetActiveDhikr: (DhikrEntity) -> Unit = {},
+    onSelectActiveDhikr: (String) -> Unit = {},
+    onToggleTasbihSound: (Boolean) -> Unit = {},
+    onToggleTasbihVibration: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     var showDistrictPicker by remember { mutableStateOf(false) }
@@ -543,7 +586,8 @@ private fun IslamicCornerSubScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(16.dp)
+            .testTag("islamic_corner_lazy_list"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // 0. Quick Hub: Morning & Evening Adhkar and Smart Tasbih 2.0
@@ -617,6 +661,59 @@ private fun IslamicCornerSubScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    // Direct Audio Library Entry Tile in Islamic Corner
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("islamic_corner_audio_shortcut")
+                            .clickable { onOpenAudioLibrary(0) }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Headphones,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "কুরআন তিলাওয়াত ও ইসলামিক অডিও",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        text = "১১৪ সূরা তিলাওয়াত, ওপেন-লাইসেন্সড নাশিদ ও আযান",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = "খুলুন",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
                     val plantedJannah = state.jannahPlants.count { it.isPlanted }
                     Surface(
                         color = PrimaryGreen.copy(alpha = 0.08f),
@@ -668,8 +765,14 @@ private fun IslamicCornerSubScreen(
             }
         }
 
-        // 1. Interactive Tasbih Counter
+        // 1. Unified Interactive Tasbih Counter (Synced with Smart Tasbih 2.0 DhikrEntity)
         item {
+            val activeDhikr = state.dhikrs.firstOrNull { it.id == state.activeDhikrId }
+                ?: state.dhikrs.firstOrNull()
+            val currentCount = activeDhikr?.currentCount ?: state.settings.tasbihCount
+            val currentTarget = activeDhikr?.targetCount ?: state.settings.tasbihTarget
+            val activeArabic = activeDhikr?.arabicText.orEmpty()
+
             Card(
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = DeepEmerald),
@@ -689,13 +792,16 @@ private fun IslamicCornerSubScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "ডিজিটাল তাসবিহ কাউন্টার",
+                            text = "স্মার্ট তাসবিহ কাউন্টার",
                             style = MaterialTheme.typography.titleLarge,
                             color = SoftGold,
                             fontWeight = FontWeight.Bold
                         )
                         IconButton(
-                            onClick = onResetTasbih,
+                            onClick = {
+                                if (activeDhikr != null) onResetActiveDhikr(activeDhikr)
+                                else onResetTasbih()
+                            },
                             modifier = Modifier.testTag("tasbih_reset_button")
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = "রিসেট করুন", tint = SoftGold)
@@ -704,37 +810,75 @@ private fun IslamicCornerSubScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Phrase selector chips
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        tasbihPhrases.forEach { phrase ->
-                            val selected = state.settings.tasbihPhrase == phrase
-                            Surface(
-                                color = if (selected) SoftGold else OffWhite.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.clickable {
-                                    onUpdateTasbihConfig(
-                                        phrase,
-                                        state.settings.tasbihTarget,
-                                        state.settings.tasbihVibration
+                    // Unified Zikr chips backed by DhikrEntity
+                    if (state.dhikrs.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            state.dhikrs.take(6).forEach { dhikr ->
+                                val selected = dhikr.id == activeDhikr?.id
+                                Surface(
+                                    color = if (selected) SoftGold else OffWhite.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.clickable { onSelectActiveDhikr(dhikr.id) }
+                                ) {
+                                    Text(
+                                        text = dhikr.nameBn,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) DeepEmerald else OffWhite,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                     )
                                 }
-                            ) {
-                                Text(
-                                    text = phrase,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) DeepEmerald else OffWhite,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
+                            }
+                        }
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            tasbihPhrases.forEach { phrase ->
+                                val selected = state.settings.tasbihPhrase == phrase
+                                Surface(
+                                    color = if (selected) SoftGold else OffWhite.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.clickable {
+                                        onUpdateTasbihConfig(
+                                            phrase,
+                                            state.settings.tasbihTarget,
+                                            state.settings.tasbihVibration
+                                        )
+                                    }
+                                ) {
+                                    Text(
+                                        text = phrase,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) DeepEmerald else OffWhite,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    if (activeArabic.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = activeArabic,
+                            style = arabicTextStyle(
+                                fontSize = 23.sp,
+                                styleId = state.settings.quranArabicFontStyle,
+                                lineHeightMultiplier = 1.95f
+                            ),
+                            color = OffWhite,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
-                    // Big Tap Circle
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Big Tap Circle (Synced live with Full-Screen DigitalTasbihScreen)
                     Surface(
                         shape = CircleShape,
                         color = PrimaryGreen,
@@ -743,10 +887,24 @@ private fun IslamicCornerSubScreen(
                             .size(160.dp)
                             .clip(CircleShape)
                             .clickable {
+                                val nextCount = currentCount + 1
                                 if (state.settings.tasbihVibration) {
                                     triggerGentleHaptic(context)
                                 }
-                                onIncrementTasbih()
+                                if (TasbihCompletionCueHelper.shouldPlayCompletionCue(
+                                        previousCount = currentCount,
+                                        newCount = nextCount,
+                                        targetCount = currentTarget,
+                                        soundEnabled = state.settings.tasbihCompletionSoundEnabled
+                                    )
+                                ) {
+                                    TasbihCompletionCueHelper.playGentleCompletionTone()
+                                }
+                                if (activeDhikr != null) {
+                                    onIncrementActiveDhikr(activeDhikr)
+                                } else {
+                                    onIncrementTasbih()
+                                }
                             }
                             .testTag("tasbih_tap_button")
                     ) {
@@ -755,13 +913,13 @@ private fun IslamicCornerSubScreen(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Text(
-                                text = BengaliFormat.number(state.settings.tasbihCount),
+                                text = BengaliFormat.number(currentCount),
                                 style = MaterialTheme.typography.headlineLarge,
                                 color = OffWhite,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "লক্ষ্য: ${BengaliFormat.number(state.settings.tasbihTarget)}",
+                                text = if (currentTarget > 0) "লক্ষ্য: ${BengaliFormat.number(currentTarget)}" else "সীমাহীন",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = SoftGold
                             )
@@ -774,51 +932,40 @@ private fun IslamicCornerSubScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            tasbihTargets.forEach { t ->
-                                val selected = state.settings.tasbihTarget == t
-                                Surface(
-                                    color = if (selected) SoftGold else OffWhite.copy(alpha = 0.14f),
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.clickable {
-                                        onUpdateTasbihConfig(
-                                            state.settings.tasbihPhrase,
-                                            t,
-                                            state.settings.tasbihVibration
-                                        )
-                                    }
-                                ) {
-                                    Text(
-                                        text = BengaliFormat.number(t),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (selected) DeepEmerald else OffWhite,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("ভাইব্রেশন", style = MaterialTheme.typography.labelSmall, color = OffWhite)
+                            Text("কম্পন", style = MaterialTheme.typography.labelSmall, color = OffWhite)
                             Spacer(modifier = Modifier.width(6.dp))
                             Switch(
                                 checked = state.settings.tasbihVibration,
-                                onCheckedChange = {
-                                    onUpdateTasbihConfig(
-                                        state.settings.tasbihPhrase,
-                                        state.settings.tasbihTarget,
-                                        it
-                                    )
-                                }
+                                onCheckedChange = { onToggleTasbihVibration(it) }
                             )
                         }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("লক্ষ্য শব্দ", style = MaterialTheme.typography.labelSmall, color = OffWhite)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Switch(
+                                checked = state.settings.tasbihCompletionSoundEnabled,
+                                onCheckedChange = { onToggleTasbihSound(it) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TextButton(onClick = onGoToTasbih) {
+                        Text(
+                            text = "কাস্টম জিকির যোগ করুন / পূর্ণ স্ক্রিন মোড ➔",
+                            color = SoftGold,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -1212,12 +1359,13 @@ private fun SadaqahSavingsSubScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = deadline,
-                        onValueChange = { deadline = it },
-                        label = { Text("শেষ তারিখ (ঐচ্ছিক YYYY-MM-DD)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    DinlipiDatePickerField(
+                        label = "শেষ তারিখ (ঐচ্ছিক)",
+                        selectedDateKey = deadline,
+                        onDateSelected = { deadline = it },
+                        optional = true,
+                        placeholder = "ঐচ্ছিক — তারিখ বাছাই করুন",
+                        fieldTag = "savings_deadline_picker"
                     )
                     if (errorMsg != null) {
                         Text(errorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)

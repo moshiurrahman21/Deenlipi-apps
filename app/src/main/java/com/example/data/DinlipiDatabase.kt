@@ -36,7 +36,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ActiveFocusSessionEntity::class,
         QuranDailyAyahProgressEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class DinlipiDatabase : RoomDatabase() {
@@ -517,6 +517,18 @@ abstract class DinlipiDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `tasbihCompletionSoundEnabled` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `quranArabicFontStyle` TEXT NOT NULL DEFAULT 'UTHMANI'")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `lastAudioType` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `lastAudioTrackId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `lastAudioReciterId` TEXT NOT NULL DEFAULT 'alafasy'")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `lastAudioSurahNumber` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `lastAudioPositionMs` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): DinlipiDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -532,7 +544,8 @@ abstract class DinlipiDatabase : RoomDatabase() {
                         MIGRATION_5_6,
                         MIGRATION_6_7,
                         MIGRATION_7_8,
-                        MIGRATION_8_9
+                        MIGRATION_8_9,
+                        MIGRATION_9_10
                     )
                     // Note: Destructive migration is strictly forbidden to preserve user data
                     .build()

@@ -294,7 +294,11 @@ object ShareCardRenderer {
         canvas.drawPath(path, heartPaint)
     }
 
-    fun shareBitmapCard(context: Context, bitmap: Bitmap): Result<Unit> {
+    fun shareBitmapCard(
+        context: Context,
+        bitmap: Bitmap,
+        shareText: String = "${AppConfig.APP_NAME_BN} (${AppConfig.APP_NAME}) — ${AppConfig.SHARE_CARD_BRAND_TAGLINE_BN}"
+    ): Result<Unit> {
         return try {
             val dir = File(context.cacheDir, "share_cards").apply { mkdirs() }
             val file = File(dir, "dinlipi_share_${System.currentTimeMillis()}.png")
@@ -309,10 +313,7 @@ object ShareCardRenderer {
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(
-                    Intent.EXTRA_TEXT,
-                    "${AppConfig.APP_NAME_BN} (${AppConfig.APP_NAME}) — ${AppConfig.SHARE_CARD_FOOTER}"
-                )
+                putExtra(Intent.EXTRA_TEXT, shareText)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val chooser = Intent.createChooser(shareIntent, "শেয়ার কার্ড পাঠান").apply {

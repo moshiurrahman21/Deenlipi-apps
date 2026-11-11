@@ -661,6 +661,23 @@ class DinlipiViewModel(
         }
     }
 
+    fun updateDhikrTarget(dhikr: DhikrEntity, targetCount: Int) {
+        viewModelScope.launch {
+            repository.saveDhikr(
+                id = dhikr.id,
+                nameBn = dhikr.nameBn,
+                arabicText = dhikr.arabicText,
+                pronunciationBn = dhikr.pronunciationBn,
+                meaningBn = dhikr.meaningBn,
+                targetCount = targetCount.coerceAtLeast(0)
+            )
+            showToast(
+                if (targetCount > 0) "লক্ষ্য ${BengaliFormat.number(targetCount)} এ আপডেট হয়েছে"
+                else "সীমাহীন জিকির মোড চালু হয়েছে"
+            )
+        }
+    }
+
     fun deleteCustomDhikr(dhikrId: String) {
         viewModelScope.launch {
             repository.deleteDhikr(dhikrId)
@@ -1130,6 +1147,38 @@ class DinlipiViewModel(
     ) {
         viewModelScope.launch {
             repository.updateQuranDisplaySettings(arabicFontSize, bengaliFontSize, showTranslation)
+        }
+    }
+
+    fun updateQuranArabicFontStyle(styleId: String) {
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(quranArabicFontStyle = styleId) }
+        }
+    }
+
+    fun toggleTasbihCompletionSound(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(tasbihCompletionSoundEnabled = enabled) }
+        }
+    }
+
+    fun persistLastAudioPlayback(
+        typeId: String,
+        trackId: String,
+        reciterId: String,
+        surahNumber: Int,
+        positionMs: Long
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.updateSettings {
+                it.copy(
+                    lastAudioType = typeId,
+                    lastAudioTrackId = trackId,
+                    lastAudioReciterId = reciterId,
+                    lastAudioSurahNumber = surahNumber.coerceIn(1, 114),
+                    lastAudioPositionMs = positionMs.coerceAtLeast(0L)
+                )
+            }
         }
     }
 

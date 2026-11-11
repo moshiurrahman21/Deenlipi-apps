@@ -128,6 +128,7 @@ import com.example.ui.theme.MutedText
 import com.example.ui.theme.OffWhite
 import com.example.ui.theme.PrimaryGreen
 import com.example.ui.theme.SoftGold
+import com.example.ui.theme.arabicTextStyle
 import com.example.ui.theme.SupportAmber
 import com.example.ui.theme.SupportAmberLight
 import java.text.SimpleDateFormat
@@ -542,6 +543,16 @@ private fun LiveWaqtCountdownBanner(
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                     )
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { schedule.intervalProgressFraction },
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(50))
+                )
             }
 
             Surface(
@@ -1897,11 +1908,11 @@ private fun AfterPrayerAmalCard(
             // Arabic text (Uthmani style, Right-to-Left)
             Text(
                 text = amal.arabicText,
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = 20.sp,
-                    lineHeight = 32.sp
+                style = arabicTextStyle(
+                    fontSize = 22.sp,
+                    lineHeightMultiplier = 1.95f
                 ),
-                color = DeepEmerald,
+                color = MaterialTheme.colorScheme.primary,
                 textAlign = TextAlign.End,
                 modifier = Modifier.fillMaxWidth()
             )

@@ -10,9 +10,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +46,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -70,8 +75,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Brush
 import com.example.config.AppConfig
 import com.example.config.BengaliFormat
 import com.example.data.QuranLastReadEntity
@@ -94,6 +101,7 @@ import com.example.ui.theme.OffWhite
 import com.example.ui.theme.PrimaryGreen
 import com.example.ui.theme.QuranArabicFontFamily
 import com.example.ui.theme.SoftGold
+import com.example.ui.theme.arabicTextStyle
 import com.example.ui.theme.SupportAmber
 import com.example.ui.theme.SupportAmberLight
 import java.util.Calendar
@@ -236,6 +244,7 @@ fun HomeScreen(
         item {
             NextPrayerHomeCard(
                 schedule = state.prayerSchedule,
+                currentTime24 = state.currentTime24,
                 onDistrictClick = { showDistrictPicker = true },
                 onGoToPrayerTracker = onGoToPrayerTracker
             )
@@ -296,6 +305,7 @@ fun HomeScreen(
         item {
             DailyInspirationCard(
                 quote = dailyQuote,
+                arabicFontStyleId = state.settings.quranArabicFontStyle,
                 onShareClick = { showInspirationShareDialog = true }
             )
         }
@@ -436,9 +446,11 @@ private fun HomeHeaderBar(
 // ----------------------------------------------------------------------------
 // 2. Next Prayer Information Card
 // ----------------------------------------------------------------------------
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NextPrayerHomeCard(
     schedule: DailyPrayerSchedule,
+    currentTime24: String,
     onDistrictClick: () -> Unit,
     onGoToPrayerTracker: () -> Unit
 ) {
@@ -456,10 +468,10 @@ private fun NextPrayerHomeCard(
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -475,6 +487,18 @@ private fun NextPrayerHomeCard(
                         fontWeight = FontWeight.Bold,
                         color = SoftGold
                     )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        color = Color.White.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "এখন ${BengaliFormat.formatTime24ToBn12(currentTime24)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
                 }
 
                 Surface(
@@ -502,22 +526,23 @@ private fun NextPrayerHomeCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             val hours = schedule.countdownSeconds / 3600
             val minutes = (schedule.countdownSeconds % 3600) / 60
-            val countdownText = if (hours > 0) {
-                "${BengaliFormat.number(hours.toInt())} ঘণ্টা ${BengaliFormat.number(minutes.toInt())} মিনিট"
-            } else {
-                "${BengaliFormat.number(minutes.toInt())} মিনিট"
+            val countdownText = when {
+                hours > 0 -> "${BengaliFormat.number(hours.toInt())} ঘণ্টা ${BengaliFormat.number(minutes.toInt())} মিনিট"
+                minutes > 0 -> "${BengaliFormat.number(minutes.toInt())} মিনিট"
+                else -> "১ মিনিটের কম"
             }
+            val progressPct = BengaliFormat.number((schedule.intervalProgressFraction * 100f).toInt().coerceIn(0, 100))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = schedule.nextPrayerNameBn,
                         style = MaterialTheme.typography.headlineMedium,
@@ -529,24 +554,71 @@ private fun NextPrayerHomeCard(
                         style = MaterialTheme.typography.bodyMedium,
                         color = SoftGold
                     )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "বাকি আছে: $countdownText",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
                 }
 
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = "বাকি আছে",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.7f)
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(66.dp)
+                        .testTag("home_prayer_countdown_ring")
+                ) {
+                    CircularProgressIndicator(
+                        progress = { schedule.intervalProgressFraction },
+                        color = SoftGold,
+                        trackColor = Color.White.copy(alpha = 0.2f),
+                        strokeWidth = 5.dp,
+                        modifier = Modifier.fillMaxSize()
                     )
                     Text(
-                        text = countdownText,
-                        style = MaterialTheme.typography.titleMedium,
+                        text = "$progressPct%",
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = SoftGold
+                        color = Color.White
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
+
+            LinearProgressIndicator(
+                progress = { schedule.intervalProgressFraction },
+                color = SoftGold,
+                trackColor = Color.White.copy(alpha = 0.18f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(50))
+            )
+
+            if (schedule.previousPrayerNameBn.isNotBlank()) {
+                Spacer(modifier = Modifier.height(5.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "${schedule.previousPrayerNameBn} ➔ ${schedule.nextPrayerNameBn}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.78f)
+                    )
+                    Text(
+                        text = "ওয়াক্ত অগ্রগতি $progressPct%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SoftGold.copy(alpha = 0.95f)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -842,6 +914,7 @@ private fun DailyAmalShortcutsCard(
 // ----------------------------------------------------------------------------
 // 5B. Compact Garden Entry Card ("আমার বাগান")
 // ----------------------------------------------------------------------------
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GardenHomeShortcutCard(
     state: DinlipiUiState,
@@ -849,11 +922,7 @@ private fun GardenHomeShortcutCard(
 ) {
     val jannahCount = state.jannahPlants.count { it.isPlanted }
     val lifeCount = state.lifeGrowthPlants.count { it.isModuleImplemented && it.activityCount > 0 }
-    val summaryText = if (jannahCount == 0 && lifeCount == 0) {
-        "ছোট ছোট ভালো কাজ ও জিকিরে সাজিয়ে তুলুন আপনার বাগান"
-    } else {
-        "জান্নাতের বাগান: ${BengaliFormat.number(jannahCount)} টি · জীবনের বাগান: ${BengaliFormat.number(lifeCount)} টি"
-    }
+    val treeVisualCount = (jannahCount + lifeCount).coerceIn(2, 6)
 
     Card(
         modifier = Modifier
@@ -861,60 +930,165 @@ private fun GardenHomeShortcutCard(
             .clickable { onOpenGarden() }
             .testTag("home_garden_shortcut_card"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.45f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.2.dp, SoftGold.copy(alpha = 0.6f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = CircleShape,
-                modifier = Modifier.size(46.dp)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Elevated Miniature Garden Identity Banner
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(106.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color(0xFF0E442F), Color(0xFF1B6B4A))
+                        )
+                    )
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Park,
-                        contentDescription = "আমার বাগান",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+
+                    // Golden crescent halo
+                    drawCircle(
+                        color = SoftGold.copy(alpha = 0.2f),
+                        radius = 22f,
+                        center = Offset(w * 0.86f, h * 0.28f)
+                    )
+                    drawCircle(
+                        color = SoftGold,
+                        radius = 12f,
+                        center = Offset(w * 0.86f, h * 0.28f)
+                    )
+                    drawCircle(
+                        color = Color(0xFF0E442F),
+                        radius = 10f,
+                        center = Offset(w * 0.885f, h * 0.25f)
+                    )
+
+                    // Rolling meadow hills
+                    val hillBack = Path().apply {
+                        moveTo(0f, h * 0.72f)
+                        quadraticTo(w * 0.35f, h * 0.48f, w * 0.75f, h * 0.68f)
+                        lineTo(w, h * 0.60f)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    drawPath(hillBack, Color(0xFF165B3F))
+
+                    val hillFront = Path().apply {
+                        moveTo(0f, h * 0.82f)
+                        quadraticTo(w * 0.45f, h * 0.65f, w, h * 0.80f)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    drawPath(hillFront, Color(0xFF28885E))
+
+                    // Symbolic planted trees / sprouts
+                    val positions = listOf(0.14f, 0.30f, 0.48f, 0.66f, 0.82f, 0.92f)
+                    for (idx in 0 until treeVisualCount) {
+                        val tx = w * positions[idx]
+                        val ty = h * (0.76f + (idx % 2) * 0.04f)
+                        drawLine(
+                            color = Color(0xFF6D4C41),
+                            start = Offset(tx, ty),
+                            end = Offset(tx, ty - 26f),
+                            strokeWidth = 4.5f,
+                            cap = StrokeCap.Round
+                        )
+                        drawCircle(
+                            color = Color(0xFF42B87F),
+                            radius = 14f + (idx % 2) * 3f,
+                            center = Offset(tx, ty - 34f)
+                        )
+                        drawCircle(
+                            color = SoftGold.copy(alpha = 0.85f),
+                            radius = 2.8f,
+                            center = Offset(tx - 4f, ty - 36f)
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Surface(
+                        color = SoftGold.copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = "দিনলিপি বাগান · আমাদের বিশেষ অনুপ্রেরণা",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = SoftGold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
+                    Text(
+                        text = "আমার জান্নাত ও জীবনের বাগান",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
-                    text = "আমার বাগান",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = summaryText,
+                    text = if (jannahCount == 0 && lifeCount == 0) {
+                        "জিকির, তিলাওয়াত ও দৈনিক সুঅভ্যাসের ফসল রূপে গড়ে তুলুন আপনার নির্মল বাগান।"
+                    } else {
+                        "জান্নাতের বাগান: ${BengaliFormat.number(jannahCount)}টি গাছ · জীবনের বাগান: ${BengaliFormat.number(lifeCount)}টি চারা বিকশিত হচ্ছে।"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            OutlinedButton(
-                onClick = onOpenGarden,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-            ) {
-                Text(
-                    text = "দেখুন",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Park,
+                            contentDescription = "আমার বাগান",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "প্রতিটি নেক অভ্যাসই কল্যাণময়",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Button(
+                        onClick = onOpenGarden,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 40.dp)
+                    ) {
+                        Text(
+                            text = "বাগান দেখুন",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
         }
     }
@@ -1024,6 +1198,7 @@ private fun FocusHomeShortcutCard(
 // ----------------------------------------------------------------------------
 // 6. Compact Symbolic Balance Scale (~135dp canvas, purely personal reflection)
 // ----------------------------------------------------------------------------
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CompactBalanceScaleCard(
     status: BalanceScaleStatus,
@@ -1031,15 +1206,6 @@ private fun CompactBalanceScaleCard(
     onDeleteDeed: (id: String) -> Unit
 ) {
     var showAddDialogType by remember { mutableStateOf<String?>(null) } // "good" or "correction"
-
-    val animatedTilt by animateFloatAsState(
-        targetValue = status.tiltDegrees,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "compact_scale_tilt"
-    )
 
     Card(
         modifier = Modifier
@@ -1076,125 +1242,61 @@ private fun CompactBalanceScaleCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Compact Canvas (height 130dp)
-            Box(
-                modifier = Modifier
-                    .widthIn(max = 280.dp)
-                    .fillMaxWidth()
-                    .height(130.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val cx = size.width / 2f
-                    val baseBottomY = size.height - 10f
-                    val pivotY = 28f
-                    val beamHalfWidth = (size.width * 0.34f).coerceAtMost(95f)
-
-                    val goldMain = Color(0xFFD7BE82)
-                    val goldDark = Color(0xFFA88943)
-
-                    // Base
-                    drawRoundRect(
-                        color = goldDark,
-                        topLeft = Offset(cx - 36f, baseBottomY - 8f),
-                        size = Size(72f, 8f),
-                        cornerRadius = CornerRadius(4f, 4f)
-                    )
-                    drawRoundRect(
-                        color = goldMain,
-                        topLeft = Offset(cx - 24f, baseBottomY - 14f),
-                        size = Size(48f, 6f),
-                        cornerRadius = CornerRadius(3f, 3f)
-                    )
-
-                    // Pillar
-                    drawLine(
-                        color = goldDark,
-                        start = Offset(cx, baseBottomY - 14f),
-                        end = Offset(cx, pivotY - 6f),
-                        strokeWidth = 5f,
-                        cap = StrokeCap.Round
-                    )
-
-                    // Pivot
-                    drawCircle(color = goldMain, radius = 7f, center = Offset(cx, pivotY))
-
-                    // Beam tilted
-                    val tiltRad = Math.toRadians(animatedTilt.toDouble()).toFloat()
-                    val dx = beamHalfWidth * cos(tiltRad)
-                    val dy = beamHalfWidth * sin(tiltRad)
-
-                    val leftEndX = cx - dx
-                    val leftEndY = pivotY - dy
-                    val rightEndX = cx + dx
-                    val rightEndY = pivotY + dy
-
-                    drawLine(
-                        color = goldMain,
-                        start = Offset(leftEndX, leftEndY),
-                        end = Offset(rightEndX, rightEndY),
-                        strokeWidth = 4f,
-                        cap = StrokeCap.Round
-                    )
-
-                    // Strings & Pans
-                    val panDrop = 34f
-                    val panWidth = 44f
-                    val panHeight = 12f
-
-                    // Left Pan (Good)
-                    drawLine(
-                        color = goldDark,
-                        start = Offset(leftEndX, leftEndY),
-                        end = Offset(leftEndX - 14f, leftEndY + panDrop),
-                        strokeWidth = 1.5f
-                    )
-                    drawLine(
-                        color = goldDark,
-                        start = Offset(leftEndX, leftEndY),
-                        end = Offset(leftEndX + 14f, leftEndY + panDrop),
-                        strokeWidth = 1.5f
-                    )
-                    val leftPanPath = Path().apply {
-                        moveTo(leftEndX - panWidth / 2f, leftEndY + panDrop)
-                        quadraticTo(leftEndX, leftEndY + panDrop + panHeight, leftEndX + panWidth / 2f, leftEndY + panDrop)
-                        close()
-                    }
-                    drawPath(leftPanPath, Color(0xFF1B6B4A))
-                    drawPath(leftPanPath, goldMain, style = Stroke(width = 1.5f))
-
-                    // Right Pan (Correction)
-                    drawLine(
-                        color = goldDark,
-                        start = Offset(rightEndX, rightEndY),
-                        end = Offset(rightEndX - 14f, rightEndY + panDrop),
-                        strokeWidth = 1.5f
-                    )
-                    drawLine(
-                        color = goldDark,
-                        start = Offset(rightEndX, rightEndY),
-                        end = Offset(rightEndX + 14f, rightEndY + panDrop),
-                        strokeWidth = 1.5f
-                    )
-                    val rightPanPath = Path().apply {
-                        moveTo(rightEndX - panWidth / 2f, rightEndY + panDrop)
-                        quadraticTo(rightEndX, rightEndY + panDrop + panHeight, rightEndX + panWidth / 2f, rightEndY + panDrop)
-                        close()
-                    }
-                    drawPath(rightPanPath, Color(0xFF944545))
-                    drawPath(rightPanPath, goldMain, style = Stroke(width = 1.5f))
-                }
+            // Sleek horizontal personal reflection indicator (replaces canvas scale)
+            val totalDeeds = (status.goodCount + status.correctionCount).coerceAtLeast(1)
+            val goodRatio = if (status.goodCount == 0 && status.correctionCount == 0) {
+                0.5f
+            } else {
+                (status.goodCount.toFloat() / totalDeeds.toFloat()).coerceIn(0.08f, 0.92f)
             }
-
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(goodRatio)
+                        .fillMaxSize()
+                        .background(PrimaryGreen)
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f - goodRatio)
+                        .fillMaxSize()
+                        .background(SupportAmber)
+                )
+            }
             Spacer(modifier = Modifier.height(6.dp))
-
-            // Good / Correction Deed Quick Add Buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "ভালো কাজ: ${BengaliFormat.number(status.goodCount)}টি",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "সংশোধনযোগ্য: ${BengaliFormat.number(status.correctionCount)}টি",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SupportAmber,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Good / Correction Deed Quick Add Buttons
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
                     color = PrimaryGreen.copy(alpha = 0.1f),
@@ -1307,6 +1409,7 @@ private fun CompactBalanceScaleCard(
 @Composable
 private fun DailyInspirationCard(
     quote: com.example.services.InspirationQuote,
+    arabicFontStyleId: String = "UTHMANI",
     onShareClick: () -> Unit
 ) {
     Card(
@@ -1375,9 +1478,11 @@ private fun DailyInspirationCard(
             if (!quote.arabicText.isNullOrBlank()) {
                 Text(
                     text = quote.arabicText,
-                    fontFamily = QuranArabicFontFamily,
-                    fontSize = 20.sp,
-                    lineHeight = 38.sp,
+                    style = arabicTextStyle(
+                        fontSize = 21.sp,
+                        styleId = arabicFontStyleId,
+                        lineHeightMultiplier = 1.95f
+                    ),
                     color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()

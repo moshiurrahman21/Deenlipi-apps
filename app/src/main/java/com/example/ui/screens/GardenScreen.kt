@@ -87,7 +87,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -115,6 +117,7 @@ import com.example.ui.theme.PrimaryGreen
 import com.example.ui.theme.QuranArabicFontFamily
 import com.example.ui.theme.SoftGold
 import com.example.ui.theme.SoftGoldDark
+import com.example.ui.theme.arabicTextStyle
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -186,6 +189,9 @@ fun GardenScreen(
     val goldAccent = if (isDark) DarkSoftGold else SoftGoldDark
     val emeraldAccent = if (isDark) DarkPrimaryGreen else PrimaryGreen
 
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val isCompactHeight = screenHeightDp < 580
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -201,7 +207,7 @@ fun GardenScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                        .padding(horizontal = 6.dp, vertical = if (isCompactHeight) 2.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
@@ -263,7 +269,7 @@ fun GardenScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = if (isCompactHeight) 4.dp else 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     GardenType.entries.forEach { garden ->
@@ -313,10 +319,63 @@ fun GardenScreen(
             }
         }
 
+        val stickyCanvasHeight = if (isCompactHeight) 95.dp else 195.dp
+
+        // --- Sticky Garden Visual Canvas (Remains pinned while list below scrolls) ---
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .testTag("garden_sticky_visual_container")
+        ) {
+            if (selectedGarden == GardenType.JANNAH) {
+                val renderItems = remember(plantedJannahTrees) {
+                    plantedJannahTrees.map {
+                        CanvasPlantRenderItem(
+                            id = it.archetype.plantId,
+                            titleBn = it.archetype.pronunciationBn,
+                            visualType = it.archetype.visualType,
+                            stage = it.stage
+                        )
+                    }
+                }
+                GardenSceneCanvas(
+                    gardenType = GardenType.JANNAH,
+                    plants = renderItems,
+                    selectedPlantId = selectedJannahState?.archetype?.plantId,
+                    animationEnabled = state.settings.gardenAnimationEnabled,
+                    isDark = isDark,
+                    canvasHeight = stickyCanvasHeight,
+                    onSelectPlant = { selectedJannahPlantId = it }
+                )
+            } else {
+                val renderItems = remember(activeLifePlants) {
+                    activeLifePlants.map {
+                        CanvasPlantRenderItem(
+                            id = it.plantId,
+                            titleBn = it.titleBn,
+                            visualType = it.visualType,
+                            stage = it.stage
+                        )
+                    }
+                }
+                GardenSceneCanvas(
+                    gardenType = GardenType.LIFE,
+                    plants = renderItems,
+                    selectedPlantId = selectedLifeState?.plantId,
+                    animationEnabled = state.settings.gardenAnimationEnabled,
+                    isDark = isDark,
+                    canvasHeight = stickyCanvasHeight,
+                    onSelectPlant = { selectedLifePlantId = it }
+                )
+            }
+        }
+
         // --- Scrollable Main Body ---
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .testTag("garden_lazy_list"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -352,28 +411,6 @@ fun GardenScreen(
                             )
                         }
                     }
-                }
-
-                // 2. Interactive Jannah Garden Canvas
-                item {
-                    val renderItems = remember(plantedJannahTrees) {
-                        plantedJannahTrees.map {
-                            CanvasPlantRenderItem(
-                                id = it.archetype.plantId,
-                                titleBn = it.archetype.pronunciationBn,
-                                visualType = it.archetype.visualType,
-                                stage = it.stage
-                            )
-                        }
-                    }
-                    GardenSceneCanvas(
-                        gardenType = GardenType.JANNAH,
-                        plants = renderItems,
-                        selectedPlantId = selectedJannahState?.archetype?.plantId,
-                        animationEnabled = state.settings.gardenAnimationEnabled,
-                        isDark = isDark,
-                        onSelectPlant = { selectedJannahPlantId = it }
-                    )
                 }
 
                 // 3. Empty State or Plant Selector Chips + Selected Detail
@@ -511,28 +548,6 @@ fun GardenScreen(
                             )
                         }
                     }
-                }
-
-                // Life Garden Canvas Scene
-                item {
-                    val renderItems = remember(activeLifePlants) {
-                        activeLifePlants.map {
-                            CanvasPlantRenderItem(
-                                id = it.plantId,
-                                titleBn = it.titleBn,
-                                visualType = it.visualType,
-                                stage = it.stage
-                            )
-                        }
-                    }
-                    GardenSceneCanvas(
-                        gardenType = GardenType.LIFE,
-                        plants = renderItems,
-                        selectedPlantId = selectedLifeState?.plantId,
-                        animationEnabled = state.settings.gardenAnimationEnabled,
-                        isDark = isDark,
-                        onSelectPlant = { selectedLifePlantId = it }
-                    )
                 }
 
                 if (activeLifePlants.isEmpty()) {
@@ -744,6 +759,7 @@ private fun GardenSceneCanvas(
     selectedPlantId: String?,
     animationEnabled: Boolean,
     isDark: Boolean,
+    canvasHeight: Dp = 195.dp,
     onSelectPlant: (String) -> Unit
 ) {
     val swayProgress = if (animationEnabled && plants.isNotEmpty()) {
@@ -800,7 +816,7 @@ private fun GardenSceneCanvas(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(225.dp)
+                .height(canvasHeight)
                 .background(Brush.verticalGradient(skyColors))
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1161,7 +1177,7 @@ private fun JannahPlantDetailCard(
         border = BorderStroke(1.dp, goldAccent.copy(alpha = 0.55f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1199,9 +1215,10 @@ private fun JannahPlantDetailCard(
 
             Text(
                 text = a.arabicText,
-                fontFamily = QuranArabicFontFamily,
-                fontSize = 24.sp,
-                lineHeight = 44.sp,
+                style = arabicTextStyle(
+                    fontSize = 24.sp,
+                    lineHeightMultiplier = 1.95f
+                ),
                 color = emeraldAccent,
                 textAlign = TextAlign.Right,
                 modifier = Modifier.fillMaxWidth()
@@ -1288,7 +1305,7 @@ private fun JannahVerifiedDhikrCard(
             if (plantState.isPlanted) emeraldAccent.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline
         )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1327,9 +1344,10 @@ private fun JannahVerifiedDhikrCard(
             // Original Arabic Dhikr
             Text(
                 text = a.arabicText,
-                fontFamily = QuranArabicFontFamily,
-                fontSize = 23.sp,
-                lineHeight = 44.sp,
+                style = arabicTextStyle(
+                    fontSize = 23.sp,
+                    lineHeightMultiplier = 1.95f
+                ),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Right,
                 modifier = Modifier.fillMaxWidth()
@@ -1351,6 +1369,24 @@ private fun JannahVerifiedDhikrCard(
             )
 
             Spacer(modifier = Modifier.height(8.dp))
+
+            Button(
+                onClick = onCompleteDhikr,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("jannah_complete_${a.relatedDhikrId}")
+            ) {
+                Icon(imageVector = Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "জিকিরটি পাঠ করেছি (+১)",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Expandable Hadith Reference & Scholarly Nuance
             Row(
@@ -1381,7 +1417,7 @@ private fun JannahVerifiedDhikrCard(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 8.dp)
+                        .padding(top = 4.dp, bottom = 4.dp)
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
@@ -1408,24 +1444,6 @@ private fun JannahVerifiedDhikrCard(
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Button(
-                onClick = onCompleteDhikr,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("jannah_complete_${a.relatedDhikrId}")
-            ) {
-                Icon(imageVector = Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "জিকিরটি পাঠ করেছি (+১)",
-                    fontWeight = FontWeight.Bold
-                )
-            }
         }
     }
 }
@@ -1445,7 +1463,7 @@ private fun LifePlantDetailCard(
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, emeraldAccent.copy(alpha = 0.45f))
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

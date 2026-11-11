@@ -64,6 +64,13 @@ data class AppSettingsEntity(
     val pomodoroSoundEnabled: Boolean = true,
     val pomodoroVibrationEnabled: Boolean = true,
     val pomodoroBreakReminderEnabled: Boolean = true,
+    val tasbihCompletionSoundEnabled: Boolean = true,
+    val quranArabicFontStyle: String = "UTHMANI",
+    val lastAudioType: String = "",
+    val lastAudioTrackId: String = "",
+    val lastAudioReciterId: String = "alafasy",
+    val lastAudioSurahNumber: Int = 1,
+    val lastAudioPositionMs: Long = 0L,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )

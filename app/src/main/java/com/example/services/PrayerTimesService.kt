@@ -71,7 +71,11 @@ data class DailyPrayerSchedule(
     val countdownSeconds: Long,
     val sunriseTime24: String = "06:00",
     val sunriseTimeBn12: String = "ভোর ৬:০০",
-    val isFallbackDemo: Boolean = false
+    val isFallbackDemo: Boolean = false,
+    val previousPrayerNameBn: String = "",
+    val previousPrayerEpochMillis: Long = 0L,
+    val nextPrayerEpochMillis: Long = 0L,
+    val intervalProgressFraction: Float = 0f
 ) {
     val nextPrayerKey: String get() = prayers.find { it.isNext }?.key ?: "fajr"
 }
@@ -223,12 +227,28 @@ object PrayerTimesService {
         val nextPrayerName: String
         val nextPrayerTimeBn: String
         val nextTargetMillis: Long
+        val previousPrayerName: String
+        val previousPrayerMillis: Long
 
-        if (nextTodayIndex >= 0) {
-            val nextItem = prayers[nextTodayIndex]
+        if (nextTodayIndex == 0) {
+            val yesterdayCal = Calendar.getInstance(BengaliFormat.dhakaTimeZone)
+            yesterdayCal.timeInMillis = nowMillis
+            yesterdayCal.add(Calendar.DAY_OF_YEAR, -1)
+            val yesterdayEpochs = computeDayPrayerEpochs(yesterdayCal, district, method, asrJuristic, settings)
+            val nextItem = prayers[0]
             nextPrayerName = nextItem.nameBn
             nextPrayerTimeBn = nextItem.timeBn12
             nextTargetMillis = nextItem.epochMillis
+            previousPrayerName = "ইশা (গতকাল)"
+            previousPrayerMillis = yesterdayEpochs.isha
+        } else if (nextTodayIndex > 0) {
+            val nextItem = prayers[nextTodayIndex]
+            val prevItem = prayers[nextTodayIndex - 1]
+            nextPrayerName = nextItem.nameBn
+            nextPrayerTimeBn = nextItem.timeBn12
+            nextTargetMillis = nextItem.epochMillis
+            previousPrayerName = prevItem.nameBn
+            previousPrayerMillis = prevItem.epochMillis
         } else {
             // After Isha -> Next prayer is tomorrow's Fajr
             val tomorrowFajrEpoch = tomorrowEpochs.fajr
@@ -236,9 +256,14 @@ object PrayerTimesService {
             nextPrayerName = "ফজর (আগামীকাল)"
             nextPrayerTimeBn = BengaliFormat.formatTime24ToBn12(tomorrowFajr24)
             nextTargetMillis = tomorrowFajrEpoch
+            previousPrayerName = prayers.last().nameBn
+            previousPrayerMillis = prayers.last().epochMillis
         }
 
         val countdownSec = ((nextTargetMillis - nowMillis) / 1000L).coerceAtLeast(0L)
+        val spanMillis = (nextTargetMillis - previousPrayerMillis).coerceAtLeast(1L)
+        val elapsedMillis = (nowMillis - previousPrayerMillis).coerceIn(0L, spanMillis)
+        val progressFraction = (elapsedMillis.toFloat() / spanMillis.toFloat()).coerceIn(0f, 1f)
         val sunrise24 = formatEpochToTime24(todayEpochs.sunrise)
         val sunriseBn12 = BengaliFormat.formatTime24ToBn12(sunrise24)
 
@@ -252,7 +277,11 @@ object PrayerTimesService {
             countdownSeconds = countdownSec,
             sunriseTime24 = sunrise24,
             sunriseTimeBn12 = sunriseBn12,
-            isFallbackDemo = false
+            isFallbackDemo = false,
+            previousPrayerNameBn = previousPrayerName,
+            previousPrayerEpochMillis = previousPrayerMillis,
+            nextPrayerEpochMillis = nextTargetMillis,
+            intervalProgressFraction = progressFraction
         )
     }
 

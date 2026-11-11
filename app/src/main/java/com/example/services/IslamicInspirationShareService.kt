@@ -364,6 +364,24 @@ object IslamicInspirationShareService {
         drawFooter(canvas, "#FFFFFF", bnTf)
     }
 
+    fun buildInspirationShareCaption(quote: InspirationQuote, customNote: String? = null): String {
+        return buildString {
+            append("• ${quote.category.labelBn} •\n")
+            if (!quote.arabicText.isNullOrBlank()) {
+                append("${quote.arabicText}\n\n")
+            }
+            append("“${quote.bengaliText}”\n")
+            append("— ${quote.sourceBn}\n")
+            val cleanNote = customNote?.trim()
+            if (!cleanNote.isNullOrBlank()) {
+                append("\nব্যক্তিগত অনুভূতি: $cleanNote\n")
+            }
+            append("\n${AppConfig.APP_NAME_BN} · ${AppConfig.APP_NAME}\n")
+            append("${AppConfig.SHARE_CARD_BRAND_TAGLINE_BN}\n")
+            append(AppConfig.SHARE_CARD_INVITE_BN)
+        }
+    }
+
     private fun drawHeader(canvas: Canvas, primaryColor: String, subColor: String, tf: Typeface) {
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor(primaryColor)
@@ -374,20 +392,37 @@ object IslamicInspirationShareService {
 
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor(subColor)
-            textSize = 24f
+            textSize = 23f
             typeface = tf
         }
-        canvas.drawText(AppConfig.TAGLINE, 100f, 156f, subPaint)
+        canvas.drawText("প্রতিদিনের অনুপ্রেরণা ও আত্মশুদ্ধির সঙ্গী", 100f, 156f, subPaint)
     }
 
     private fun drawFooter(canvas: Canvas, color: String, tf: Typeface) {
-        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = Color.parseColor(color)
-            textSize = 24f
+        val parsedColor = Color.parseColor(color)
+        val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = parsedColor
+            alpha = 55
+            strokeWidth = 2f
+        }
+        canvas.drawLine(160f, 882f, 920f, 882f, dividerPaint)
+
+        val taglinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = parsedColor
+            textSize = 23f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(tf, Typeface.BOLD)
+        }
+        canvas.drawText(AppConfig.SHARE_CARD_BRAND_TAGLINE_BN, 540f, 922f, taglinePaint)
+
+        val invitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = parsedColor
+            alpha = 215
+            textSize = 21f
             textAlign = Paint.Align.CENTER
             typeface = tf
         }
-        canvas.drawText(AppConfig.SHARE_CARD_FOOTER, 540f, 960f, footerPaint)
+        canvas.drawText(AppConfig.SHARE_CARD_INVITE_BN, 540f, 958f, invitePaint)
     }
 
     private fun drawQuoteContent(
@@ -417,13 +452,13 @@ object IslamicInspirationShareService {
         if (!quote.arabicText.isNullOrBlank()) {
             val arPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = arabicColor
-                textSize = 46f
+                textSize = 44f
                 textAlign = Paint.Align.CENTER
                 typeface = arTf
             }
-            drawWrappedText(canvas, quote.arabicText, 540f, currentY, 820f, arPaint, 66f)
+            drawWrappedText(canvas, quote.arabicText, 540f, currentY, 820f, arPaint, 84f)
             val lineCount = estimateLineCount(quote.arabicText, 820f, arPaint)
-            currentY += lineCount * 66f + 30f
+            currentY += lineCount * 84f + 26f
         }
 
         // Bengali translation / text
