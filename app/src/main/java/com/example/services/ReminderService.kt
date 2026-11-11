@@ -41,6 +41,8 @@ object ReminderService {
     const val CHANNEL_ID = "dinlipi_gentle_reminders"
     const val PRAYER_CHANNEL_ID = "dinlipi_prayer_reminders"
     const val ACTION_PRAYER_ALERT = "com.aistudio.dinlipi.ACTION_PRAYER_ALERT"
+    const val ACTION_GARDEN_REMINDER = "com.aistudio.dinlipi.ACTION_GARDEN_REMINDER"
+    const val GARDEN_NOTIF_ID = 3401
 
     val encouragingMessagesBn: List<String> = listOf(
         "আপনার কাজটি এখনও শেষ করেননি — একটু সময় বের করে শেষ করে ফেলুন।",
@@ -404,8 +406,46 @@ object ReminderService {
         }
     }
 
+    fun syncGardenReminder(context: Context, settings: AppSettingsEntity) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intent = Intent(context, ReminderBroadcastReceiver::class.java).apply {
+            action = ACTION_GARDEN_REMINDER
+            putExtra("quietStart", settings.quietStart)
+            putExtra("quietEnd", settings.quietEnd)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            GARDEN_NOTIF_ID,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(pi)
+        if (!settings.gardenReminderEnabled || !hasNotificationPermission(context)) return
+
+        val cal = Calendar.getInstance(BengaliFormat.dhakaTimeZone).apply {
+            set(Calendar.HOUR_OF_DAY, 17)
+            set(Calendar.MINUTE, 30)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= System.currentTimeMillis()) {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+        }
+        try {
+            alarmManager.setInexactRepeating(
+                AlarmManager.RTC_WAKEUP,
+                cal.timeInMillis,
+                AlarmManager.INTERVAL_DAY,
+                pi
+            )
+        } catch (se: SecurityException) {
+            se.printStackTrace()
+        }
+    }
+
     fun syncScheduledReminders(context: Context, settings: AppSettingsEntity) {
         syncPrayerReminders(context, settings)
+        syncGardenReminder(context, settings)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val intent = Intent(context, ReminderBroadcastReceiver::class.java).apply {
             action = "com.aistudio.dinlipi.ACTION_REMINDER"
@@ -477,6 +517,19 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
                 val body = intent.getStringExtra("body") ?: "নামাজের ওয়াক্ত হয়েছে"
                 val notifId = intent.getIntExtra("notifId", 3001)
                 ReminderService.sendPrayerNotification(context, title, body, notifId)
+            }
+            ReminderService.ACTION_GARDEN_REMINDER -> {
+                val quietStart = intent.getStringExtra("quietStart") ?: "22:00"
+                val quietEnd = intent.getStringExtra("quietEnd") ?: "05:00"
+                if (ReminderService.isWithinQuietHours(quietStart, quietEnd)) {
+                    return
+                }
+                ReminderService.sendLocalNotification(
+                    context = context,
+                    title = "আমার বাগান",
+                    body = JannahGardenService.GARDEN_GENTLE_REMINDER_BN,
+                    notificationId = ReminderService.GARDEN_NOTIF_ID
+                )
             }
         }
     }

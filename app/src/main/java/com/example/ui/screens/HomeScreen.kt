@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
@@ -121,7 +122,8 @@ fun HomeScreen(
     onGoToPrayerTracker: () -> Unit = {},
     onGoToQuran: () -> Unit = {},
     onGoToMorningEveningAdhkar: (String) -> Unit = {},
-    onGoToTasbih: () -> Unit = {}
+    onGoToTasbih: () -> Unit = {},
+    onGoToGarden: (String) -> Unit = {}
 ) {
     var showDistrictPicker by remember { mutableStateOf(false) }
     var showInspirationShareDialog by remember { mutableStateOf(false) }
@@ -256,6 +258,14 @@ fun HomeScreen(
             )
         }
 
+        // --- 5B. Compact Garden Entry Card ("আমার বাগান") ---
+        item {
+            GardenHomeShortcutCard(
+                state = state,
+                onOpenGarden = { onGoToGarden(state.settings.preferredGarden) }
+            )
+        }
+
         // --- 6. Compact Symbolic Balance Scale ---
         item {
             CompactBalanceScaleCard(
@@ -341,18 +351,18 @@ private fun HomeHeaderBar(
             Text(
                 text = greeting,
                 style = MaterialTheme.typography.titleMedium,
-                color = DeepEmerald,
+                color = MaterialTheme.colorScheme.onBackground,
                 fontWeight = FontWeight.Bold
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = todayReadableBn,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MutedText
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Surface(
-                    color = PrimaryGreen.copy(alpha = 0.1f),
+                    color = MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(6.dp),
                     modifier = Modifier.clickable { onDistrictClick() }
                 ) {
@@ -363,14 +373,14 @@ private fun HomeHeaderBar(
                         Icon(
                             imageVector = Icons.Default.LocationOn,
                             contentDescription = null,
-                            tint = PrimaryGreen,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(12.dp)
                         )
                         Spacer(modifier = Modifier.width(2.dp))
                         Text(
                             text = districtNameBn,
                             style = MaterialTheme.typography.labelSmall,
-                            color = PrimaryGreen,
+                            color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -387,7 +397,7 @@ private fun HomeHeaderBar(
             Icon(
                 imageVector = Icons.Default.NotificationsNone,
                 contentDescription = "নোটিফিকেশন",
-                tint = DeepEmerald
+                tint = MaterialTheme.colorScheme.onBackground
             )
         }
 
@@ -400,7 +410,7 @@ private fun HomeHeaderBar(
             Icon(
                 imageVector = Icons.Default.Settings,
                 contentDescription = "সেটিংস",
-                tint = DeepEmerald
+                tint = MaterialTheme.colorScheme.onBackground
             )
         }
     }
@@ -562,9 +572,9 @@ private fun DailyProgressSummaryCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("home_daily_progress_card"),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.2f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
@@ -581,13 +591,13 @@ private fun DailyProgressSummaryCard(
                     text = "দৈনিক অগ্রগতি",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = DeepEmerald
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = "${BengaliFormat.number(completedHabits)} / ${BengaliFormat.number(totalHabits)} সম্পন্ন",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = PrimaryGreen
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
 
@@ -598,8 +608,8 @@ private fun DailyProgressSummaryCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(8.dp),
-                color = PrimaryGreen,
-                trackColor = PrimaryGreen.copy(alpha = 0.15f),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                 strokeCap = StrokeCap.Round
             )
 
@@ -613,13 +623,13 @@ private fun DailyProgressSummaryCard(
                 Text(
                     text = "ছোট ভালো অভ্যাসে অটল থাকুন।",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MutedText
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = "রুটিন দেখুন →",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = PrimaryGreen,
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.clickable { onGoToTasks() }
                 )
             }
@@ -639,7 +649,7 @@ private fun QuranContinueReadingCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("home_quran_continue_card"),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.4f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
@@ -671,14 +681,14 @@ private fun QuranContinueReadingCard(
                 Text(
                     text = "পবিত্র কুরআনুল কারীম",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MutedText
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (lastRead != null) {
                     Text(
                         text = "সূরা ${lastRead.surahNameBn} (${lastRead.surahNameAr})",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = DeepEmerald
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "আয়াত ${BengaliFormat.number(lastRead.ayahNumber)}",
@@ -690,19 +700,18 @@ private fun QuranContinueReadingCard(
                         text = "কুরআন তিলাওয়াত শুরু করুন",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = DeepEmerald
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "আজকের নির্ধারিত তিলাওয়াত",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MutedText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
             Button(
                 onClick = onGoToQuran,
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Text(
@@ -728,7 +737,7 @@ private fun DailyAmalShortcutsCard(
         currentTime24.split(":")[0].toInt()
     } catch (_: Exception) { 8 }
 
-    val isMorningWindow = currentHour in 4..13
+    val isMorningWindow = currentHour in 4..12
     val period = if (isMorningWindow) "MORNING" else "EVENING"
     val adhkarLabel = if (isMorningWindow) "সকালের জিকির" else "সন্ধ্যার জিকির"
     val adhkarTimeHint = if (isMorningWindow) "ফজর থেকে জাওয়াল" else "আসর থেকে রাত"
@@ -737,9 +746,9 @@ private fun DailyAmalShortcutsCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("home_amal_shortcuts_card"),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.2f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
@@ -751,7 +760,7 @@ private fun DailyAmalShortcutsCard(
                 text = "দৈনিক আমল শর্টকাট",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                color = DeepEmerald
+                color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -761,9 +770,9 @@ private fun DailyAmalShortcutsCard(
             ) {
                 // Adhkar shortcut
                 Surface(
-                    color = OffWhite,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.25f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier
                         .weight(1f)
                         .clickable { onGoToMorningEveningAdhkar(period) }
@@ -773,22 +782,22 @@ private fun DailyAmalShortcutsCard(
                             text = adhkarLabel,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
-                            color = DeepEmerald
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = adhkarTimeHint,
                             style = MaterialTheme.typography.labelSmall,
-                            color = SoftGold
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
 
                 // Digital Tasbih shortcut
                 Surface(
-                    color = OffWhite,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.25f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier
                         .weight(1f)
                         .clickable { onGoToTasbih() }
@@ -798,16 +807,97 @@ private fun DailyAmalShortcutsCard(
                             text = "ডিজিটাল তাসবীহ",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
-                            color = DeepEmerald
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "আল্লাহর স্মরণ ও গণনা",
                             style = MaterialTheme.typography.labelSmall,
-                            color = PrimaryGreen
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 5B. Compact Garden Entry Card ("আমার বাগান")
+// ----------------------------------------------------------------------------
+@Composable
+private fun GardenHomeShortcutCard(
+    state: DinlipiUiState,
+    onOpenGarden: () -> Unit
+) {
+    val jannahCount = state.jannahPlants.count { it.isPlanted }
+    val lifeCount = state.lifeGrowthPlants.count { it.isModuleImplemented && it.activityCount > 0 }
+    val summaryText = if (jannahCount == 0 && lifeCount == 0) {
+        "ছোট ছোট ভালো কাজ ও জিকিরে সাজিয়ে তুলুন আপনার বাগান"
+    } else {
+        "জান্নাতের বাগান: ${BengaliFormat.number(jannahCount)} টি · জীবনের বাগান: ${BengaliFormat.number(lifeCount)} টি"
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpenGarden() }
+            .testTag("home_garden_shortcut_card"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.45f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = CircleShape,
+                modifier = Modifier.size(46.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Park,
+                        contentDescription = "আমার বাগান",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "আমার বাগান",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = summaryText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            OutlinedButton(
+                onClick = onOpenGarden,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+            ) {
+                Text(
+                    text = "দেখুন",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }
@@ -838,7 +928,7 @@ private fun CompactBalanceScaleCard(
             .fillMaxWidth()
             .testTag("compact_balance_scale_card"),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.35f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -858,13 +948,13 @@ private fun CompactBalanceScaleCard(
                     text = "আমলের প্রতিফলন (আত্মপর্যালোচনা)",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = DeepEmerald
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = status.motivationalLineBn,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = PrimaryGreen
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
 
@@ -1105,7 +1195,7 @@ private fun DailyInspirationCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("home_daily_inspiration_card"),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.5f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
@@ -1120,7 +1210,7 @@ private fun DailyInspirationCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(
                         imageVector = Icons.Default.FormatQuote,
                         contentDescription = null,
@@ -1132,12 +1222,12 @@ private fun DailyInspirationCard(
                         text = "আজকের অনুপ্রেরণা (${quote.category.labelBn})",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = DeepEmerald
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
                 Surface(
-                    color = SoftGold.copy(alpha = 0.15f),
+                    color = SoftGold.copy(alpha = 0.2f),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.clickable { onShareClick() }
                 ) {
@@ -1148,7 +1238,7 @@ private fun DailyInspirationCard(
                         Icon(
                             imageVector = Icons.Default.Share,
                             contentDescription = null,
-                            tint = DeepEmerald,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -1156,7 +1246,7 @@ private fun DailyInspirationCard(
                             text = "শেয়ার",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = DeepEmerald
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -1170,7 +1260,7 @@ private fun DailyInspirationCard(
                     fontFamily = QuranArabicFontFamily,
                     fontSize = 20.sp,
                     lineHeight = 38.sp,
-                    color = DeepEmerald,
+                    color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1181,7 +1271,7 @@ private fun DailyInspirationCard(
                 text = "“${quote.bengaliText}”",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = DarkText,
+                color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )

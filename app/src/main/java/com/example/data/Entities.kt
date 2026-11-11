@@ -45,6 +45,9 @@ data class AppSettingsEntity(
     val prayerPrepMinutesBefore: Int = 15,
     val morningAmalNotifEnabled: Boolean = true,
     val eveningAmalNotifEnabled: Boolean = true,
+    val gardenAnimationEnabled: Boolean = true,
+    val gardenReminderEnabled: Boolean = false,
+    val preferredGarden: String = "JANNAH",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -358,4 +361,48 @@ data class MorningEveningAdhkarLogEntity(
     val adhkarId: String,
     val completed: Boolean = true,
     val completedAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "garden_plants",
+    indices = [
+        Index(value = ["gardenType"]),
+        Index(value = ["category"]),
+        Index(value = ["relatedDhikrId"])
+    ]
+)
+data class GardenPlantEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val gardenType: String, // "JANNAH" | "LIFE"
+    val plantType: String,  // PlantVisualType id
+    val category: String,   // e.g. "jannah_plant_palm_azim" or "QURAN"
+    val title: String,
+    val relatedDhikrId: String? = null,
+    val totalActionsCount: Int = 0,
+    val growthStage: String = "SEED", // SEED, SPROUT, GROWING, MATURE
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isActive: Boolean = true
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(
+    tableName = "garden_activities",
+    indices = [
+        Index(value = ["gardenType", "activityDate"]),
+        Index(value = ["category"]),
+        Index(value = ["dedupKey"], unique = true)
+    ]
+)
+data class GardenActivityEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val gardenType: String, // "JANNAH" | "LIFE"
+    val category: String,   // matches GardenPlantEntity.category or plantId
+    val activityType: String, // "VERIFIED_DHIKR" | "QURAN" | "PRAYER" | etc.
+    val relatedActivityId: String? = null,
+    val activityDate: String, // yyyy-MM-dd
+    val activityCount: Int = 1,
+    val dedupKey: String = UUID.randomUUID().toString(),
+    val createdAt: Long = System.currentTimeMillis()
 )

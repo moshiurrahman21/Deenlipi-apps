@@ -7,6 +7,8 @@ import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
 import com.example.data.DinlipiDao
 import com.example.data.DhikrEntity
+import com.example.data.GardenActivityEntity
+import com.example.data.GardenPlantEntity
 import com.example.data.GoalEntity
 import com.example.data.HabitEntity
 import com.example.data.HabitLogEntity
@@ -55,7 +57,9 @@ data class DinlipiBackupPayload(
     val afterPrayerAmalLogs: List<AfterPrayerAmalLogEntity> = emptyList(),
     val dhikrs: List<DhikrEntity> = emptyList(),
     val tasbihSessions: List<TasbihSessionEntity> = emptyList(),
-    val morningEveningAdhkarLogs: List<MorningEveningAdhkarLogEntity> = emptyList()
+    val morningEveningAdhkarLogs: List<MorningEveningAdhkarLogEntity> = emptyList(),
+    val gardenPlants: List<GardenPlantEntity> = emptyList(),
+    val gardenActivities: List<GardenActivityEntity> = emptyList()
 )
 
 data class BackupPreviewSummary(
@@ -100,7 +104,9 @@ object BackupRestoreService {
             afterPrayerAmalLogs = dao.getAllAmalLogsOnce(),
             dhikrs = dao.getAllDhikrsOnce(),
             tasbihSessions = dao.getAllTasbihSessionsOnce(),
-            morningEveningAdhkarLogs = dao.getAllMorningEveningAdhkarLogsOnce()
+            morningEveningAdhkarLogs = dao.getAllMorningEveningAdhkarLogsOnce(),
+            gardenPlants = dao.getAllGardenPlantsOnce(),
+            gardenActivities = dao.getAllGardenActivitiesOnce()
         )
         return adapter.toJson(payload)
     }
@@ -120,7 +126,7 @@ object BackupRestoreService {
             val payload = adapter.fromJson(trimmed)
                 ?: return Result.failure(IllegalArgumentException("অকার্যকর ব্যাকআপ ফরম্যাট।"))
 
-            if (payload.schemaVersion !in 1..6) {
+            if (payload.schemaVersion !in 1..7) {
                 return Result.failure(
                     IllegalArgumentException("ব্যাকআপ স্কিমা ভার্সন (${payload.schemaVersion}) সমর্থিত নয়।")
                 )
@@ -189,7 +195,9 @@ object BackupRestoreService {
             afterPrayerAmalLogs = payload.afterPrayerAmalLogs,
             dhikrs = payload.dhikrs,
             tasbihSessions = payload.tasbihSessions,
-            morningEveningAdhkarLogs = payload.morningEveningAdhkarLogs
+            morningEveningAdhkarLogs = payload.morningEveningAdhkarLogs,
+            gardenPlants = payload.gardenPlants.distinctBy { it.id },
+            gardenActivities = payload.gardenActivities.distinctBy { it.dedupKey }
         )
     }
 }

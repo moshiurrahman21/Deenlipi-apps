@@ -6,6 +6,8 @@ import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
 import com.example.data.DhikrEntity
 import com.example.data.DinlipiDao
+import com.example.data.GardenActivityEntity
+import com.example.data.GardenPlantEntity
 import com.example.data.GoalEntity
 import com.example.data.HabitEntity
 import com.example.data.HabitLogEntity
@@ -23,6 +25,8 @@ import com.example.data.SavingsGoalEntity
 import com.example.data.SunnahRecordEntity
 import com.example.data.TasbihSessionEntity
 import com.example.data.TaskEntity
+import com.example.services.GardenType
+import com.example.services.JannahGardenService
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
@@ -46,17 +50,19 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     val prayerRecordsFlow: Flow<List<PrayerRecordEntity>> = dao.observeAllPrayerRecords()
     val sunnahRecordsFlow: Flow<List<SunnahRecordEntity>> = dao.observeAllSunnahRecords()
     val quranBookmarksFlow: Flow<List<QuranBookmarkEntity>> = dao.observeAllQuranBookmarks()
-    val quranHistoryFlow: Flow<List<QuranHistoryEntity>> = dao.observeQuranHistory(30)
+    val quranHistoryFlow: Flow<List<QuranHistoryEntity>> = dao.observeQuranHistory(200)
     val quranLastReadFlow: Flow<QuranLastReadEntity?> = dao.observeQuranLastRead()
     val quranGoalFlow: Flow<QuranGoalEntity?> = dao.observeQuranGoal()
     val afterPrayerAmalLogsFlow: Flow<List<AfterPrayerAmalLogEntity>> = dao.observeAllAmalLogs()
     val dhikrsFlow: Flow<List<DhikrEntity>> = dao.observeAllDhikrs()
     val tasbihSessionsFlow: Flow<List<TasbihSessionEntity>> = dao.observeAllTasbihSessions()
     val morningEveningAdhkarLogsFlow: Flow<List<MorningEveningAdhkarLogEntity>> = dao.observeAllMorningEveningAdhkarLogs()
+    val gardenPlantsFlow: Flow<List<GardenPlantEntity>> = dao.observeAllGardenPlants()
+    val gardenActivitiesFlow: Flow<List<GardenActivityEntity>> = dao.observeAllGardenActivities()
 
     /**
-     * Ensures initial settings and exactly ONE default habit ("ফজরের নামাজ") exist on a brand-new database.
-     * Never duplicates or re-seeds on subsequent launches.
+     * Ensures initial settings, default habit, and default verified dhikrs exist.
+     * Also seeds default dhikrs for users upgrading from older versions cleanly without overwriting custom items.
      */
     suspend fun ensureInitialized() {
         val currentSettings = dao.getSettingsOnce()
@@ -78,20 +84,38 @@ class DinlipiRepository(private val dao: DinlipiDao) {
                     )
                 )
             }
-            val existingDhikrs = dao.getAllDhikrsOnce()
-            if (existingDhikrs.isEmpty()) {
-                val defaults = listOf(
-                    DhikrEntity(id = "default_subhanallah", nameBn = "সুবহানাল্লাহ", arabicText = "سُبْحَانَ اللَّهِ", pronunciationBn = "সুবহানাল্লাহ", meaningBn = "আল্লাহ মহাপবিত্র", targetCount = 33),
-                    DhikrEntity(id = "default_alhamdulillah", nameBn = "আলহামদুলিল্লাহ", arabicText = "الْحَمْدُ لِلَّهِ", pronunciationBn = "আলহামদুলিল্লাহ", meaningBn = "সকল প্রশংসা কেবল আল্লাহর", targetCount = 33),
-                    DhikrEntity(id = "default_allahuakbar", nameBn = "আল্লাহু আকবার", arabicText = "اللَّهُ أَكْبَرُ", pronunciationBn = "আল্লাহু আকবার", meaningBn = "আল্লাহ সর্বশ্রেষ্ঠ", targetCount = 34),
-                    DhikrEntity(id = "default_tahlil", nameBn = "লা ইলাহা ইল্লাল্লাহ", arabicText = "لَا إِلَٰهَ إِلَّا اللَّهُ", pronunciationBn = "লা ইলাহা ইল্লাল্লাহ", meaningBn = "আল্লাহ ছাড়া সত্য কোনো উপাস্য নেই", targetCount = 100),
-                    DhikrEntity(id = "default_istighfar", nameBn = "আস্তাগফিরুল্লাহ", arabicText = "أَسْتَغْفِرُ اللَّهَ", pronunciationBn = "আস্তাগফিরুল্লাহ", meaningBn = "আমি আল্লাহর নিকট ক্ষমা প্রার্থনা করছি", targetCount = 100),
-                    DhikrEntity(id = "default_subhanallahi_bihamdihi", nameBn = "সুবহানাল্লাহি ওয়া বিহামদিহি", arabicText = "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", pronunciationBn = "সুবহানাল্লাহি ওয়া বিহামদিহি", meaningBn = "আল্লাহর প্রশংসাসহ তাঁর পবিত্রতা ঘোষণা করছি", targetCount = 100),
-                    DhikrEntity(id = "default_durood", nameBn = "দরূদ শরীফ", arabicText = "اللَّهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ", pronunciationBn = "আল্লাহুম্মা সাল্লি আলা মুহাম্মাদ", meaningBn = "হে আল্লাহ, মুহাম্মাদের ওপর শান্তি বর্ষণ করুন", targetCount = 100),
-                    DhikrEntity(id = "default_hawqala", nameBn = "লা হাওলা ওয়ালা কুওয়াতা ইল্লা বিল্লাহ", arabicText = "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ", pronunciationBn = "লা হাওলা ওয়ালা কুওয়াতা ইল্লা বিল্লাহ", meaningBn = "আল্লাহর সাহায্য ছাড়া পাপ থেকে বাঁচার বা পুণ্য করার কোনো শক্তি নেই", targetCount = 100)
+        }
+        ensureDefaultDhikrsSeeded()
+    }
+
+    private suspend fun ensureDefaultDhikrsSeeded() {
+        val existingDhikrs = dao.getAllDhikrsOnce()
+        if (existingDhikrs.isEmpty()) {
+            val defaults = listOf(
+                DhikrEntity(id = "default_subhanallah", nameBn = "সুবহানাল্লাহ", arabicText = "سُبْحَانَ اللَّهِ", pronunciationBn = "সুবহানাল্লাহ", meaningBn = "আল্লাহ মহাপবিত্র", targetCount = 33),
+                DhikrEntity(id = "default_alhamdulillah", nameBn = "আলহামদুলিল্লাহ", arabicText = "الْحَمْدُ لِلَّهِ", pronunciationBn = "আলহামদুলিল্লাহ", meaningBn = "সকল প্রশংসা কেবল আল্লাহর", targetCount = 33),
+                DhikrEntity(id = "default_allahuakbar", nameBn = "আল্লাহু আকবার", arabicText = "اللَّهُ أَكْبَرُ", pronunciationBn = "আল্লাহু আকবার", meaningBn = "আল্লাহ সর্বশ্রেষ্ঠ", targetCount = 34),
+                DhikrEntity(id = "default_tahlil", nameBn = "লা ইলাহা ইল্লাল্লাহ", arabicText = "لَا إِلَٰهَ إِلَّا اللَّهُ", pronunciationBn = "লা ইলাহা ইল্লাল্লাহ", meaningBn = "আল্লাহ ছাড়া সত্য কোনো উপাস্য নেই", targetCount = 100),
+                DhikrEntity(id = "default_istighfar", nameBn = "আস্তাগফিরুল্লাহ", arabicText = "أَسْتَغْفِرُ اللَّهَ", pronunciationBn = "আস্তাগফিরুল্লাহ", meaningBn = "আমি আল্লাহর নিকট ক্ষমা প্রার্থনা করছি", targetCount = 100),
+                DhikrEntity(id = "default_subhanallahi_bihamdihi", nameBn = "সুবহানাল্লাহি ওয়া বিহামদিহি", arabicText = "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", pronunciationBn = "সুবহানাল্লাহি ওয়া বিহামদিহি", meaningBn = "আল্লাহর প্রশংসাসহ তাঁর পবিত্রতা ঘোষণা করছি", targetCount = 100),
+                DhikrEntity(id = "default_durood", nameBn = "দরূদ শরীফ", arabicText = "اللَّهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ", pronunciationBn = "আল্লাহুম্মা সাল্লি আলা মুহাম্মাদ", meaningBn = "হে আল্লাহ, মুহাম্মাদের ওপর শান্তি বর্ষণ করুন", targetCount = 100),
+                DhikrEntity(id = "default_hawqala", nameBn = "লা হাওলা ওয়ালা কুওয়াতা ইল্লা বিল্লাহ", arabicText = "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ", pronunciationBn = "লা হাওলা ওয়ালা কুওয়াতা ইল্লা বিল্লাহ", meaningBn = "আল্লাহর সাহায্য ছাড়া পাপ থেকে বাঁচার বা পুণ্য করার কোনো শক্তি নেই", targetCount = 100)
+            )
+            dao.insertDhikrs(defaults)
+        }
+        // Ensure explicit Jannah-linked verified Tasbih phrase is available without touching generic phrases
+        if (dao.getDhikrById("jannah_dhikr_subhanallah_azim") == null) {
+            dao.upsertDhikr(
+                DhikrEntity(
+                    id = "jannah_dhikr_subhanallah_azim",
+                    nameBn = "সুবহানাল্লাহিল আজীম ওয়া বিহামদিহী (জান্নাতের বাগান)",
+                    arabicText = "سُبْحَانَ اللَّهِ الْعَظِيمِ وَبِحَمْدِهِ",
+                    pronunciationBn = "সুবহানাল্লাহিল আজীম ওয়া বিহামদিহী",
+                    meaningBn = "মহা-মহিমাময় আল্লাহর প্রশংসাসহ তাঁর পবিত্রতা ঘোষণা করছি",
+                    targetCount = 33,
+                    isCustom = false
                 )
-                dao.insertDhikrs(defaults)
-            }
+            )
         }
     }
 
@@ -607,6 +631,7 @@ class DinlipiRepository(private val dao: DinlipiDao) {
             sortOrder = 0
         )
         dao.clearAllUserDataAndSeedDefaultHabit(defaultHabit, resetSettings)
+        ensureDefaultDhikrsSeeded()
     }
 
     // --- Prayer Records ---
@@ -822,7 +847,9 @@ class DinlipiRepository(private val dao: DinlipiDao) {
         target: Int
     ) {
         if (count <= 0) return
+        val sessionId = UUID.randomUUID().toString()
         val session = TasbihSessionEntity(
+            id = sessionId,
             dhikrId = dhikrId,
             dhikrNameBn = dhikrNameBn,
             date = date,
@@ -831,6 +858,92 @@ class DinlipiRepository(private val dao: DinlipiDao) {
             timestamp = System.currentTimeMillis()
         )
         dao.upsertTasbihSession(session)
+
+        // Explicit audit gate: ONLY verified Jannah-linked dhikr IDs contribute to Jannah Garden
+        if (JannahGardenService.isEligibleDhikrId(dhikrId)) {
+            recordVerifiedJannahDhikrCompletion(
+                dhikrId = dhikrId,
+                date = date,
+                count = count,
+                eventDedupKey = "JANNAH:TASBIH:$sessionId"
+            )
+        }
+    }
+
+    /**
+     * Records a completed authentic Jannah-linked dhikr explicitly.
+     * Strictly rejects unverified or unrelated dhikr IDs so generic habits/tasbih never plant Jannah trees.
+     */
+    suspend fun recordVerifiedJannahDhikrCompletion(
+        dhikrId: String,
+        date: String,
+        count: Int = 1,
+        eventDedupKey: String? = null
+    ): Result<Boolean> {
+        if (!JannahGardenService.isEligibleDhikrId(dhikrId)) {
+            return Result.failure(
+                IllegalArgumentException("শুধুমাত্র নির্দিষ্ট প্রামাণ্য জিকিরই জান্নাতের বাগানে যুক্ত হতে পারে।")
+            )
+        }
+        val archetype = JannahGardenService.findArchetypeByDhikrId(dhikrId)
+            ?: return Result.failure(IllegalArgumentException("অজানা জিকির আইডি"))
+        val safeCount = count.coerceAtLeast(1)
+        val dedup = eventDedupKey ?: "JANNAH:${dhikrId}:${date}:${UUID.randomUUID()}"
+        val activity = GardenActivityEntity(
+            gardenType = GardenType.JANNAH.id,
+            category = archetype.plantId,
+            activityType = "VERIFIED_DHIKR",
+            relatedActivityId = dhikrId,
+            activityDate = date,
+            activityCount = safeCount,
+            dedupKey = dedup,
+            createdAt = System.currentTimeMillis()
+        )
+        val recorded = dao.recordGardenPlantActivityTransaction(
+            plantId = archetype.plantId,
+            gardenType = GardenType.JANNAH.id,
+            plantType = archetype.visualType.id,
+            category = archetype.plantId,
+            title = archetype.plantTitleBn,
+            relatedDhikrId = dhikrId,
+            activity = activity,
+            computeStage = { total -> JannahGardenService.calculateSymbolicStage(total).id }
+        )
+        return Result.success(recorded)
+    }
+
+    /**
+     * Persists a non-punitive snapshot for a Life Growth category plant when its real activity count > 0.
+     */
+    suspend fun syncLifeGrowthPlantSnapshot(
+        plantId: String,
+        categoryKey: String,
+        titleBn: String,
+        visualTypeId: String,
+        activityCount: Int,
+        stageId: String
+    ) {
+        if (activityCount <= 0) return
+        val existing = dao.getGardenPlantById(plantId)
+        val now = System.currentTimeMillis()
+        if (existing != null && existing.totalActionsCount == activityCount && existing.growthStage == stageId) {
+            return
+        }
+        dao.upsertGardenPlant(
+            GardenPlantEntity(
+                id = plantId,
+                gardenType = GardenType.LIFE.id,
+                plantType = visualTypeId,
+                category = categoryKey,
+                title = titleBn,
+                relatedDhikrId = null,
+                totalActionsCount = activityCount,
+                growthStage = stageId,
+                createdAt = existing?.createdAt ?: now,
+                updatedAt = now,
+                isActive = true
+            )
+        )
     }
 
     suspend fun deleteDhikr(id: String) {

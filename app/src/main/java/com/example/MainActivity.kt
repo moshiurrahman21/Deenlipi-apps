@@ -49,11 +49,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.DinlipiDatabase
 import com.example.data.repositories.DinlipiRepository
+import com.example.services.GardenType
 import com.example.state.DinlipiViewModel
 import com.example.ui.components.FirstLaunchOnboardingDialog
 import com.example.ui.components.InAppReminderOverlayDialog
 import com.example.ui.screens.AmalScreen
 import com.example.ui.screens.DigitalTasbihScreen
+import com.example.ui.screens.GardenScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MorningEveningAdhkarScreen
 import com.example.ui.screens.MyLifeScreen
@@ -155,7 +157,10 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                     val selected = selectedTab == index
                     NavigationBarItem(
                         selected = selected,
-                        onClick = { viewModel.selectTab(index) },
+                        onClick = {
+                            activeFullScreen = null
+                            viewModel.selectTab(index)
+                        },
                         modifier = Modifier.testTag(item.tag),
                         icon = {
                             Icon(
@@ -222,6 +227,34 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                 onBack = { activeFullScreen = null }
                             )
                         }
+                        activeFullScreen!!.startsWith("garden") -> {
+                            val initType = if (activeFullScreen == "garden_LIFE") {
+                                GardenType.LIFE
+                            } else {
+                                GardenType.JANNAH
+                            }
+                            GardenScreen(
+                                state = state,
+                                initialGardenType = initType,
+                                onRecordVerifiedJannahDhikr = { dhikrId ->
+                                    viewModel.recordVerifiedJannahDhikr(dhikrId)
+                                },
+                                onUpdateSettings = { transform ->
+                                    viewModel.updateSettings(context, transform)
+                                },
+                                onNavigateToModule = { tabIdx, subTabIdx ->
+                                    viewModel.selectTab(tabIdx)
+                                    when (tabIdx) {
+                                        1 -> viewModel.selectLifeSubTab(subTabIdx)
+                                        2 -> viewModel.selectAmalSubTab(subTabIdx)
+                                        3 -> viewModel.selectProgressSubTab(subTabIdx)
+                                    }
+                                },
+                                onSyncLifeSnapshot = { viewModel.syncLifeGrowthSnapshot() },
+                                onShowToast = { viewModel.showToast(it) },
+                                onBack = { activeFullScreen = null }
+                            )
+                        }
                     }
                 } else {
                     when (selectedTab) {
@@ -256,6 +289,9 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                             },
                             onGoToTasbih = {
                                 activeFullScreen = "tasbih"
+                            },
+                            onGoToGarden = { preferred ->
+                                activeFullScreen = if (preferred == GardenType.LIFE.id) "garden_LIFE" else "garden_JANNAH"
                             }
                         )
 
@@ -346,6 +382,9 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                         },
                         onGoToTasbih = {
                             activeFullScreen = "tasbih"
+                        },
+                        onOpenJannahGarden = {
+                            activeFullScreen = "garden_JANNAH"
                         }
                     )
 
@@ -366,7 +405,10 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                             viewModel.saveReview(id, date, g, c, time, tasks, imp, note)
                         },
                         onDeleteReview = { viewModel.deleteReview(it) },
-                        onShowToast = { viewModel.showToast(it) }
+                        onShowToast = { viewModel.showToast(it) },
+                        onOpenLifeGarden = {
+                            activeFullScreen = "garden_LIFE"
+                        }
                     )
 
                     else -> ProfileScreen(

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Savings
@@ -121,7 +122,8 @@ fun AmalScreen(
     onUpdateQuranGoal: (dailyTargetAyahs: Int, khatamTargetDays: Int, khatamStartDate: String) -> Unit = { _, _, _ -> },
     onUpdateQuranDisplaySettings: (arabicFontSize: Float, bengaliFontSize: Float, showTranslation: Boolean) -> Unit = { _, _, _ -> },
     onGoToMorningEveningAdhkar: (String) -> Unit = {},
-    onGoToTasbih: () -> Unit = {}
+    onGoToTasbih: () -> Unit = {},
+    onOpenJannahGarden: () -> Unit = {}
 ) {
     val subTabs = listOf("নামাজ", "কুরআন", "অভ্যাস", "ইসলামিক কর্নার", "সদকা সঞ্চয়")
 
@@ -213,7 +215,8 @@ fun AmalScreen(
                 onOpenPrayerTracker = { onSelectSubTab(0) },
                 onOpenQuran = { onSelectSubTab(1) },
                 onGoToMorningEveningAdhkar = onGoToMorningEveningAdhkar,
-                onGoToTasbih = onGoToTasbih
+                onGoToTasbih = onGoToTasbih,
+                onOpenJannahGarden = onOpenJannahGarden
             )
             else -> SadaqahSavingsSubScreen(
                 state = state,
@@ -506,7 +509,8 @@ private fun IslamicCornerSubScreen(
     onOpenPrayerTracker: () -> Unit = {},
     onOpenQuran: () -> Unit = {},
     onGoToMorningEveningAdhkar: (String) -> Unit = {},
-    onGoToTasbih: () -> Unit = {}
+    onGoToTasbih: () -> Unit = {},
+    onOpenJannahGarden: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showDistrictPicker by remember { mutableStateOf(false) }
@@ -592,6 +596,56 @@ private fun IslamicCornerSubScreen(
                                     color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f)
                                 )
                             }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    val plantedJannah = state.jannahPlants.count { it.isPlanted }
+                    Surface(
+                        color = PrimaryGreen.copy(alpha = 0.08f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenJannahGarden() }
+                            .testTag("amal_jannah_garden_entry")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Icon(
+                                    imageVector = Icons.Default.Park,
+                                    contentDescription = null,
+                                    tint = PrimaryGreen,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "জান্নাতের বাগান (প্রতীকী জিকির)",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = DeepEmerald
+                                    )
+                                    Text(
+                                        text = if (plantedJannah > 0) "প্রামাণ্য জিকির ও রোপিত বৃক্ষ: ${BengaliFormat.number(plantedJannah)} টি" else "সহীহ হাদিসের আলোকে নির্ধারিত জিকির পাঠ করুন",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = PrimaryGreen
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = "জান্নাতের বাগান খুলুন",
+                                tint = DeepEmerald,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }

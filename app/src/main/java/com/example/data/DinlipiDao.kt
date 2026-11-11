@@ -444,6 +444,88 @@ interface DinlipiDao {
     @Query("DELETE FROM morning_evening_adhkar_logs")
     suspend fun clearMorningEveningAdhkarLogs()
 
+    // --- Garden Plants & Activities (Sprint 2.5) ---
+    @Query("SELECT * FROM garden_plants WHERE isActive = 1 ORDER BY createdAt ASC")
+    fun observeAllGardenPlants(): Flow<List<GardenPlantEntity>>
+
+    @Query("SELECT * FROM garden_plants")
+    suspend fun getAllGardenPlantsOnce(): List<GardenPlantEntity>
+
+    @Query("SELECT * FROM garden_plants WHERE id = :id LIMIT 1")
+    suspend fun getGardenPlantById(id: String): GardenPlantEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGardenPlant(plant: GardenPlantEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGardenPlants(plants: List<GardenPlantEntity>)
+
+    @Query("DELETE FROM garden_plants")
+    suspend fun clearGardenPlants()
+
+    @Query("SELECT * FROM garden_activities ORDER BY createdAt DESC")
+    fun observeAllGardenActivities(): Flow<List<GardenActivityEntity>>
+
+    @Query("SELECT * FROM garden_activities")
+    suspend fun getAllGardenActivitiesOnce(): List<GardenActivityEntity>
+
+    @Query("SELECT * FROM garden_activities WHERE dedupKey = :dedupKey LIMIT 1")
+    suspend fun getGardenActivityByDedupKey(dedupKey: String): GardenActivityEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertGardenActivityIgnoreConflict(activity: GardenActivityEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertGardenActivitiesIgnore(activities: List<GardenActivityEntity>)
+
+    @Query("DELETE FROM garden_activities")
+    suspend fun clearGardenActivities()
+
+    @Transaction
+    suspend fun recordGardenPlantActivityTransaction(
+        plantId: String,
+        gardenType: String,
+        plantType: String,
+        category: String,
+        title: String,
+        relatedDhikrId: String?,
+        activity: GardenActivityEntity,
+        computeStage: (Int) -> String
+    ): Boolean {
+        val insertedRowId = insertGardenActivityIgnoreConflict(activity)
+        if (insertedRowId == -1L) {
+            return false // Duplicate activity blocked atomically
+        }
+        val now = System.currentTimeMillis()
+        val existing = getGardenPlantById(plantId)
+        val newTotal = (existing?.totalActionsCount ?: 0) + activity.activityCount
+        val newStage = computeStage(newTotal)
+        val updatedPlant = if (existing != null) {
+            existing.copy(
+                totalActionsCount = newTotal,
+                growthStage = newStage,
+                updatedAt = now,
+                isActive = true
+            )
+        } else {
+            GardenPlantEntity(
+                id = plantId,
+                gardenType = gardenType,
+                plantType = plantType,
+                category = category,
+                title = title,
+                relatedDhikrId = relatedDhikrId,
+                totalActionsCount = newTotal,
+                growthStage = newStage,
+                createdAt = now,
+                updatedAt = now,
+                isActive = true
+            )
+        }
+        upsertGardenPlant(updatedPlant)
+        return true
+    }
+
     @Transaction
     suspend fun clearAllUserDataAndSeedDefaultHabit(defaultHabit: HabitEntity, resetSettings: AppSettingsEntity) {
         clearDeeds()
@@ -466,6 +548,8 @@ interface DinlipiDao {
         clearDhikrs()
         clearTasbihSessions()
         clearMorningEveningAdhkarLogs()
+        clearGardenActivities()
+        clearGardenPlants()
         upsertSettings(resetSettings)
         upsertHabit(defaultHabit)
     }
@@ -492,7 +576,9 @@ interface DinlipiDao {
         afterPrayerAmalLogs: List<AfterPrayerAmalLogEntity> = emptyList(),
         dhikrs: List<DhikrEntity> = emptyList(),
         tasbihSessions: List<TasbihSessionEntity> = emptyList(),
-        morningEveningAdhkarLogs: List<MorningEveningAdhkarLogEntity> = emptyList()
+        morningEveningAdhkarLogs: List<MorningEveningAdhkarLogEntity> = emptyList(),
+        gardenPlants: List<GardenPlantEntity> = emptyList(),
+        gardenActivities: List<GardenActivityEntity> = emptyList()
     ) {
         clearDeeds()
         clearHabitLogs()
@@ -514,6 +600,8 @@ interface DinlipiDao {
         clearDhikrs()
         clearTasbihSessions()
         clearMorningEveningAdhkarLogs()
+        clearGardenActivities()
+        clearGardenPlants()
 
         upsertSettings(settings)
         insertDeeds(deeds)
@@ -540,5 +628,7 @@ interface DinlipiDao {
         insertDhikrs(dhikrs)
         insertTasbihSessions(tasbihSessions)
         insertMorningEveningAdhkarLogs(morningEveningAdhkarLogs)
+        insertGardenPlants(gardenPlants.distinctBy { it.id })
+        insertGardenActivitiesIgnore(gardenActivities.distinctBy { it.dedupKey })
     }
 }

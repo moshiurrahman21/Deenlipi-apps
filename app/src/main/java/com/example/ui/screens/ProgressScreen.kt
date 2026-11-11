@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -102,7 +105,8 @@ fun ProgressScreen(
         privateNote: String
     ) -> Unit,
     onDeleteReview: (String) -> Unit,
-    onShowToast: (String) -> Unit
+    onShowToast: (String) -> Unit,
+    onOpenLifeGarden: () -> Unit = {}
 ) {
     val subTabs = listOf("চার্ট", "শেয়ার", "দৈনিক রিভিউ")
 
@@ -129,7 +133,7 @@ fun ProgressScreen(
         }
 
         when (selectedSubTab) {
-            0 -> ChartsSubScreen(state = state)
+            0 -> ChartsSubScreen(state = state, onOpenLifeGarden = onOpenLifeGarden)
             1 -> ShareCardsSubScreen(
                 state = state,
                 buildShareCardInput = buildShareCardInput,
@@ -147,10 +151,15 @@ fun ProgressScreen(
 }
 
 @Composable
-private fun ChartsSubScreen(state: DinlipiUiState) {
+private fun ChartsSubScreen(
+    state: DinlipiUiState,
+    onOpenLifeGarden: () -> Unit
+) {
     val metrics = state.chart7Days
     val totalGood7 = metrics.sumOf { it.goodCount }
     val totalCorrection7 = metrics.sumOf { it.correctionCount }
+    val activeLifePlants = state.lifeGrowthPlants.filter { it.isModuleImplemented && it.activityCount > 0 }
+    val totalLifeActivities = activeLifePlants.sumOf { it.activityCount }
 
     LazyColumn(
         modifier = Modifier
@@ -158,6 +167,62 @@ private fun ChartsSubScreen(state: DinlipiUiState) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Compact Life Growth Overview Card
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenLifeGarden() }
+                    .testTag("progress_life_garden_overview")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Spa,
+                                contentDescription = "জীবনের বাগান",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "জীবনের উন্নতির বাগান",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (activeLifePlants.isNotEmpty()) {
+                                "সক্রিয় শাখা: ${BengaliFormat.number(activeLifePlants.size)} টি · মোট নথিভুক্ত কাজ: ${BengaliFormat.number(totalLifeActivities)}"
+                            } else {
+                                "আপনার কুরআন, নামাজ ও অভ্যাসের সম্মিলিত প্রতীকী চিত্র"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = onOpenLifeGarden) {
+                        Text("বাগান দেখুন →", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
         // 30-Day Summary Header Card
         item {
             Card(

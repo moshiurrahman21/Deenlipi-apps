@@ -29,9 +29,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AfterPrayerAmalLogEntity::class,
         DhikrEntity::class,
         TasbihSessionEntity::class,
-        MorningEveningAdhkarLogEntity::class
+        MorningEveningAdhkarLogEntity::class,
+        GardenPlantEntity::class,
+        GardenActivityEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class DinlipiDatabase : RoomDatabase() {
@@ -296,6 +298,91 @@ abstract class DinlipiDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Migration from version 6 to 7 (Sprint 2.5).
+         * Safe non-destructive migration adding garden_plants, garden_activities,
+         * and garden preference columns on app_settings.
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `gardenAnimationEnabled` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `gardenReminderEnabled` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `preferredGarden` TEXT NOT NULL DEFAULT 'JANNAH'")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `garden_plants` (
+                        `id` TEXT NOT NULL,
+                        `gardenType` TEXT NOT NULL,
+                        `plantType` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `relatedDhikrId` TEXT,
+                        `totalActionsCount` INTEGER NOT NULL,
+                        `growthStage` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_garden_plants_gardenType` 
+                    ON `garden_plants` (`gardenType`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_garden_plants_category` 
+                    ON `garden_plants` (`category`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_garden_plants_relatedDhikrId` 
+                    ON `garden_plants` (`relatedDhikrId`)
+                    """.trimIndent()
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `garden_activities` (
+                        `id` TEXT NOT NULL,
+                        `gardenType` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `activityType` TEXT NOT NULL,
+                        `relatedActivityId` TEXT,
+                        `activityDate` TEXT NOT NULL,
+                        `activityCount` INTEGER NOT NULL,
+                        `dedupKey` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_garden_activities_gardenType_activityDate` 
+                    ON `garden_activities` (`gardenType`, `activityDate`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_garden_activities_category` 
+                    ON `garden_activities` (`category`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS `index_garden_activities_dedupKey` 
+                    ON `garden_activities` (`dedupKey`)
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): DinlipiDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -303,7 +390,14 @@ abstract class DinlipiDatabase : RoomDatabase() {
                     DinlipiDatabase::class.java,
                     "dinlipi_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7
+                    )
                     // Note: Destructive migration is strictly forbidden to preserve user data
                     .build()
                     .also { INSTANCE = it }

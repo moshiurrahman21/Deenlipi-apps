@@ -9,6 +9,8 @@ import com.example.data.AfterPrayerAmalLogEntity
 import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
 import com.example.data.DhikrEntity
+import com.example.data.GardenActivityEntity
+import com.example.data.GardenPlantEntity
 import com.example.data.GoalEntity
 import com.example.data.HabitEntity
 import com.example.data.HabitLogEntity
@@ -33,7 +35,11 @@ import com.example.services.BalanceScaleStatus
 import com.example.services.DailyPrayerSchedule
 import com.example.services.DayChartMetric
 import com.example.services.GoalWithComputedProgress
+import com.example.services.JannahGardenService
+import com.example.services.JannahPlantDisplayState
 import com.example.services.JourneyHeartStatus
+import com.example.services.LifeGrowthPlantState
+import com.example.services.LifeGrowthService
 import com.example.services.PendingNudgeItem
 import com.example.services.PrayerTimesService
 import com.example.services.ReminderService
@@ -83,6 +89,9 @@ data class DinlipiUiState(
     val tasbihSessions: List<TasbihSessionEntity> = emptyList(),
     val morningEveningAdhkarLogs: List<MorningEveningAdhkarLogEntity> = emptyList(),
     val activeDhikrId: String? = null,
+    val jannahPlants: List<JannahPlantDisplayState> = JannahGardenService.buildJannahPlantStates(emptyList(), emptyList()),
+    val lifeGrowthPlants: List<LifeGrowthPlantState> = emptyList(),
+    val gardenActivities: List<GardenActivityEntity> = emptyList(),
     val chart7Days: List<DayChartMetric> = emptyList(),
     val topPendingItem: PendingNudgeItem? = null
 )
@@ -177,8 +186,11 @@ class DinlipiViewModel(
         },
         combine(repository.dhikrsFlow, repository.tasbihSessionsFlow, repository.morningEveningAdhkarLogsFlow) { d, ts, m ->
             Triple(d, ts, m)
+        },
+        combine(repository.quranHistoryFlow, repository.gardenPlantsFlow, repository.gardenActivitiesFlow) { qh, gp, ga ->
+            Triple(qh, gp, ga)
         }
-    ) { (tasks, routines, routineLogs), (reviews, savingsGoals, savingsDeposits), (prayerRecords, sunnahRecords, afterPrayerAmalLogs), (dhikrs, tasbihSessions, morningEveningAdhkarLogs) ->
+    ) { (tasks, routines, routineLogs), (reviews, savingsGoals, savingsDeposits), (prayerRecords, sunnahRecords, afterPrayerAmalLogs), (dhikrs, tasbihSessions, morningEveningAdhkarLogs), (quranHistory, gardenPlants, gardenActivities) ->
         CoreDataPart2(
             tasks = tasks,
             routines = routines,
@@ -191,7 +203,10 @@ class DinlipiViewModel(
             afterPrayerAmalLogs = afterPrayerAmalLogs,
             dhikrs = dhikrs,
             tasbihSessions = tasbihSessions,
-            morningEveningAdhkarLogs = morningEveningAdhkarLogs
+            morningEveningAdhkarLogs = morningEveningAdhkarLogs,
+            quranHistory = quranHistory,
+            gardenPlants = gardenPlants,
+            gardenActivities = gardenActivities
         )
     }
 
@@ -231,6 +246,25 @@ class DinlipiViewModel(
             habits = p1.habits,
             habitLogs = p1.habitLogs
         )
+        val jannahPlants = JannahGardenService.buildJannahPlantStates(
+            persistedPlants = p2.gardenPlants,
+            activities = p2.gardenActivities
+        )
+        val lifeGrowthPlants = LifeGrowthService.buildLifeGrowthStates(
+            quranHistory = p2.quranHistory,
+            prayerRecords = p2.prayerRecords,
+            sunnahRecords = p2.sunnahRecords,
+            morningEveningAdhkarLogs = p2.morningEveningAdhkarLogs,
+            afterPrayerAmalLogs = p2.afterPrayerAmalLogs,
+            tasbihSessions = p2.tasbihSessions,
+            habitLogs = p1.habitLogs,
+            savingsDeposits = p2.savingsDeposits,
+            deeds = p1.deeds,
+            routineLogs = p2.routineLogs,
+            tasks = p2.tasks,
+            goals = p1.goals,
+            persistedPlants = p2.gardenPlants
+        )
         DatabaseDerivedMetrics(
             p1 = p1,
             p2 = p2,
@@ -239,6 +273,8 @@ class DinlipiViewModel(
             balanceScale = balanceScale,
             journeyHeart = journeyHeart,
             goalsWithProgress = goalsWithProgress,
+            jannahPlants = jannahPlants,
+            lifeGrowthPlants = lifeGrowthPlants,
             chart7Days = chart7Days,
             topPendingItem = topPending
         )
@@ -324,6 +360,9 @@ class DinlipiViewModel(
             tasbihSessions = effectiveMetrics.p2.tasbihSessions,
             morningEveningAdhkarLogs = effectiveMetrics.p2.morningEveningAdhkarLogs,
             activeDhikrId = _activeDhikrId.value ?: effectiveMetrics.p2.dhikrs.firstOrNull()?.id,
+            jannahPlants = effectiveMetrics.jannahPlants,
+            lifeGrowthPlants = effectiveMetrics.lifeGrowthPlants,
+            gardenActivities = effectiveMetrics.p2.gardenActivities,
             chart7Days = effectiveMetrics.chart7Days,
             topPendingItem = effectiveMetrics.topPendingItem
         )
@@ -910,6 +949,47 @@ class DinlipiViewModel(
         }
     }
 
+    private var lastGardenTapMillis: Long = 0L
+
+    fun recordVerifiedJannahDhikr(dhikrId: String, count: Int = 1) {
+        val now = System.currentTimeMillis()
+        if (now - lastGardenTapMillis < 350L) {
+            return // Prevent rapid accidental duplicate taps
+        }
+        lastGardenTapMillis = now
+        viewModelScope.launch {
+            val today = uiState.value.todayDate
+            repository.recordVerifiedJannahDhikrCompletion(
+                dhikrId = dhikrId,
+                date = today,
+                count = count
+            ).onSuccess { recorded ->
+                if (recorded) {
+                    val archetype = JannahGardenService.findArchetypeByDhikrId(dhikrId)
+                    showToast("${archetype?.pronunciationBn ?: "জিকির"} নথিভুক্ত হয়েছে — আলহামদুলিল্লাহ")
+                }
+            }.onFailure { err ->
+                showToast(err.message ?: "জিকির নথিভুক্ত করা যায়নি")
+            }
+        }
+    }
+
+    fun syncLifeGrowthSnapshot() {
+        val plants = uiState.value.lifeGrowthPlants
+        viewModelScope.launch {
+            plants.filter { it.isModuleImplemented && it.activityCount > 0 }.forEach { plant ->
+                repository.syncLifeGrowthPlantSnapshot(
+                    plantId = plant.plantId,
+                    categoryKey = plant.categoryKey,
+                    titleBn = plant.titleBn,
+                    visualTypeId = plant.visualType.id,
+                    activityCount = plant.activityCount,
+                    stageId = plant.stage.id
+                )
+            }
+        }
+    }
+
     companion object {
         fun provideFactory(repository: DinlipiRepository): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
@@ -942,7 +1022,10 @@ private data class CoreDataPart2(
     val afterPrayerAmalLogs: List<AfterPrayerAmalLogEntity>,
     val dhikrs: List<DhikrEntity>,
     val tasbihSessions: List<TasbihSessionEntity>,
-    val morningEveningAdhkarLogs: List<MorningEveningAdhkarLogEntity>
+    val morningEveningAdhkarLogs: List<MorningEveningAdhkarLogEntity>,
+    val quranHistory: List<QuranHistoryEntity>,
+    val gardenPlants: List<GardenPlantEntity>,
+    val gardenActivities: List<GardenActivityEntity>
 )
 
 private data class DatabaseDerivedMetrics(
@@ -953,6 +1036,8 @@ private data class DatabaseDerivedMetrics(
     val balanceScale: BalanceScaleStatus,
     val journeyHeart: JourneyHeartStatus,
     val goalsWithProgress: List<GoalWithComputedProgress>,
+    val jannahPlants: List<JannahPlantDisplayState>,
+    val lifeGrowthPlants: List<LifeGrowthPlantState>,
     val chart7Days: List<DayChartMetric>,
     val topPendingItem: PendingNudgeItem?
 )

@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import com.example.config.BengaliFormat
 import com.example.data.DhikrEntity
 import com.example.data.TasbihSessionEntity
+import com.example.services.JannahGardenService
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DeepEmerald
 import com.example.ui.theme.MutedText
@@ -117,7 +118,7 @@ fun DigitalTasbihScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(OffWhite)
+            .background(MaterialTheme.colorScheme.background)
     ) {
         // --- Top Bar ---
         Surface(
@@ -237,11 +238,12 @@ fun DigitalTasbihScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Active Dhikr Details Card
+            val linkedJannahArchetype = JannahGardenService.findArchetypeByDhikrId(activeDhikr.id)
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.2f))
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Column(
                     modifier = Modifier
@@ -255,7 +257,7 @@ fun DigitalTasbihScreen(
                             fontFamily = QuranArabicFontFamily,
                             fontSize = 24.sp,
                             lineHeight = 44.sp,
-                            color = DeepEmerald,
+                            color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -266,7 +268,8 @@ fun DigitalTasbihScreen(
                         text = activeDhikr.nameBn,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = DeepEmerald
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
                     )
 
                     if (activeDhikr.meaningBn.isNotBlank()) {
@@ -274,9 +277,25 @@ fun DigitalTasbihScreen(
                         Text(
                             text = activeDhikr.meaningBn,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MutedText,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
+                    }
+
+                    if (linkedJannahArchetype != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = "জান্নাতের বাগান সংযুক্ত · ${linkedJannahArchetype.referenceBn.substringBefore(";")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }

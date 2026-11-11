@@ -414,6 +414,26 @@ fun ProfileScreen(
                         )
                     }
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("বাগানের দৈনিক মৃদু স্মরণ (ঐচ্ছিক)", style = MaterialTheme.typography.bodyMedium)
+                            Text("আজকের ছোট্ট ভালো কাজের জন্য দিনে ১টি প্রশান্ত স্মরণ", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                        }
+                        Switch(
+                            checked = s.gardenReminderEnabled,
+                            onCheckedChange = { wantEnable ->
+                                if (wantEnable && !hasPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                                onUpdateSettings { st -> st.copy(gardenReminderEnabled = wantEnable) }
+                            }
+                        )
+                    }
+
                     Text(
                         text = "নীরব সময় (Quiet Hours): রাত ${BengaliFormat.toBengaliDigits(s.quietStart)} থেকে ভোর ${BengaliFormat.toBengaliDigits(s.quietEnd)} · দৈনিক সর্বোচ্চ ${BengaliFormat.number(s.dailyReminderCap)} টি রিমাইন্ডার",
                         style = MaterialTheme.typography.bodySmall,

@@ -39,6 +39,8 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="com.aistudio.dinlipi.ACTION_REMINDER" />
+                <action android:name="com.aistudio.dinlipi.ACTION_PRAYER_ALERT" />
+                <action android:name="com.aistudio.dinlipi.ACTION_GARDEN_REMINDER" />
             </intent-filter>
         </receiver>
 
