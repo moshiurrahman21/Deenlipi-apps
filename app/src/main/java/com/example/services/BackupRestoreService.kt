@@ -138,10 +138,17 @@ object BackupRestoreService {
             val payload = adapter.fromJson(trimmed)
                 ?: return Result.failure(IllegalArgumentException("অকার্যকর ব্যাকআপ ফরম্যাট।"))
 
-            if (payload.schemaVersion !in 1..10) {
+            if (payload.schemaVersion !in 1..11) {
                 return Result.failure(
                     IllegalArgumentException("ব্যাকআপ স্কিমা ভার্সন (${payload.schemaVersion}) সমর্থিত নয়।")
                 )
+            }
+            val lat = payload.settings.gpsLatitude
+            val lon = payload.settings.gpsLongitude
+            if ((lat != null && (!lat.isFinite() || lat !in -90.0..90.0)) ||
+                (lon != null && (!lon.isFinite() || lon !in -180.0..180.0))
+            ) {
+                return Result.failure(IllegalArgumentException("ব্যাকআপে সংরক্ষিত ভৌগোলিক স্থানাঙ্ক সঠিক নয়।"))
             }
             if (payload.settings.pomodoroFocusMinutes !in 1..180 ||
                 payload.settings.pomodoroShortBreakMinutes !in 1..60 ||
@@ -200,28 +207,46 @@ object BackupRestoreService {
                 )
             )
         }
+        val hasValidGpsCoords = payload.settings.useGpsCoordinates &&
+            payload.settings.gpsLatitude != null &&
+            payload.settings.gpsLongitude != null &&
+            payload.settings.gpsLatitude.isFinite() &&
+            payload.settings.gpsLongitude.isFinite() &&
+            payload.settings.gpsLatitude in -90.0..90.0 &&
+            payload.settings.gpsLongitude in -180.0..180.0
+
+        val restoredSettings = payload.settings.copy(
+            id = "default_settings",
+            onboardingCompleted = true,
+            useGpsCoordinates = hasValidGpsCoords,
+            gpsLatitude = if (hasValidGpsCoords) payload.settings.gpsLatitude else null,
+            gpsLongitude = if (hasValidGpsCoords) payload.settings.gpsLongitude else null,
+            wellbeingLastLimitNotifiedDate = "",
+            wellbeingBannerDismissedDate = ""
+        )
+
         dao.replaceAllDataTransaction(
-            settings = payload.settings.copy(id = "default_settings", onboardingCompleted = true),
-            deeds = payload.deeds,
-            habits = habitsToRestore,
-            habitLogs = payload.habitLogs,
-            goals = payload.goals,
-            tasks = payload.tasks,
-            routines = payload.routines,
-            routineLogs = payload.routineLogs,
-            reviews = payload.reviews,
-            savingsGoals = payload.savingsGoals,
-            savingsDeposits = payload.savingsDeposits,
-            prayerRecords = payload.prayerRecords,
-            sunnahRecords = payload.sunnahRecords,
-            quranBookmarks = payload.quranBookmarks,
-            quranHistory = payload.quranHistory,
-            quranLastRead = payload.quranLastRead,
-            quranGoal = payload.quranGoal,
-            afterPrayerAmalLogs = payload.afterPrayerAmalLogs,
-            dhikrs = payload.dhikrs,
-            tasbihSessions = payload.tasbihSessions,
-            morningEveningAdhkarLogs = payload.morningEveningAdhkarLogs,
+            settings = restoredSettings,
+            deeds = payload.deeds.distinctBy { it.id },
+            habits = habitsToRestore.distinctBy { it.id },
+            habitLogs = payload.habitLogs.distinctBy { "${it.habitId}_${it.date}" },
+            goals = payload.goals.distinctBy { it.id },
+            tasks = payload.tasks.distinctBy { it.id },
+            routines = payload.routines.distinctBy { it.id },
+            routineLogs = payload.routineLogs.distinctBy { "${it.routineId}_${it.date}" },
+            reviews = payload.reviews.distinctBy { it.date },
+            savingsGoals = payload.savingsGoals.distinctBy { it.id },
+            savingsDeposits = payload.savingsDeposits.distinctBy { it.id },
+            prayerRecords = payload.prayerRecords.distinctBy { "${it.date}_${it.prayerKey}" },
+            sunnahRecords = payload.sunnahRecords.distinctBy { "${it.date}_${it.sunnahKey}" },
+            quranBookmarks = payload.quranBookmarks.distinctBy { "${it.surahNumber}_${it.ayahNumber}" },
+            quranHistory = payload.quranHistory.distinctBy { it.id },
+            quranLastRead = payload.quranLastRead?.copy(id = "last_read"),
+            quranGoal = payload.quranGoal?.copy(id = "default_goal"),
+            afterPrayerAmalLogs = payload.afterPrayerAmalLogs.distinctBy { "${it.date}_${it.prayerKey}_${it.amalId}" },
+            dhikrs = payload.dhikrs.distinctBy { it.id },
+            tasbihSessions = payload.tasbihSessions.distinctBy { it.id },
+            morningEveningAdhkarLogs = payload.morningEveningAdhkarLogs.distinctBy { "${it.date}_${it.period}_${it.adhkarId}" },
             gardenPlants = payload.gardenPlants.distinctBy { it.id },
             gardenActivities = payload.gardenActivities.distinctBy { it.dedupKey },
             focusSessions = payload.focusSessions.distinctBy { it.dedupKey },

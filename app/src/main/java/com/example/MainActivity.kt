@@ -1,10 +1,14 @@
 package com.example
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -34,6 +38,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +66,7 @@ import com.example.state.DinlipiViewModel
 import com.example.ui.components.FirstLaunchOnboardingDialog
 import com.example.ui.components.InAppReminderOverlayDialog
 import com.example.ui.screens.AmalScreen
+import com.example.ui.screens.AudioAttributionScreen
 import com.example.ui.screens.AudioLibraryScreen
 import com.example.ui.screens.DigitalTasbihScreen
 import com.example.ui.screens.FocusSessionScreen
@@ -71,12 +77,7 @@ import com.example.ui.screens.MorningEveningAdhkarScreen
 import com.example.ui.screens.MyLifeScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ProgressScreen
-import com.example.ui.theme.CardWhite
-import com.example.ui.theme.DeepEmerald
 import com.example.ui.theme.DinlipiTheme
-import com.example.ui.theme.LightGreen
-import com.example.ui.theme.MutedText
-import com.example.ui.theme.OffWhite
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -169,6 +170,28 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
     }
 
     var activeFullScreen by remember { mutableStateOf<String?>(null) }
+    var attributionReturnScreen by remember { mutableStateOf<String?>(null) }
+    var askedAudioNotifPermission by remember { mutableStateOf(false) }
+
+    val audioNotifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* Audio playback proceeds regardless; media notification displays if granted */ }
+
+    fun requestAudioNotificationIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !askedAudioNotifPermission &&
+            !ReminderService.hasNotificationPermission(context)
+        ) {
+            askedAudioNotifPermission = true
+            audioNotifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            DinlipiAudioController.releaseController()
+        }
+    }
 
     LaunchedEffect(state.isInitialized) {
         DinlipiAudioController.setPersistCallback { type, trackId, reciterId, surahNum, posMs ->
@@ -191,7 +214,12 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
 
     // Handle system Back button on full-screen modals or non-Home tabs
     BackHandler(enabled = activeFullScreen != null) {
-        activeFullScreen = null
+        if (activeFullScreen == "audio_attribution") {
+            activeFullScreen = attributionReturnScreen
+            attributionReturnScreen = null
+        } else {
+            activeFullScreen = null
+        }
     }
 
     BackHandler(enabled = activeFullScreen == null && selectedTab != 0) {
@@ -219,6 +247,7 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                     audioState = audioState,
                     onOpenAudioLibrary = { activeFullScreen = "audio_library_0" },
                     onTogglePlayPause = { DinlipiAudioController.togglePlayPause(context, surahsMeta) },
+                    onRetry = { DinlipiAudioController.retryCurrentTrack(context, surahsMeta) },
                     onSkipNext = { DinlipiAudioController.skipToNext(context, surahsMeta) },
                     onDismiss = { DinlipiAudioController.stopAndDismiss() }
                 )
@@ -281,6 +310,7 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                 initialPeriod = period,
                                 todayDate = state.todayDate,
                                 adhkarLogs = state.morningEveningAdhkarLogs,
+                                arabicFontStyleId = state.settings.quranArabicFontStyle,
                                 onToggleAdhkar = { date, p, id, comp ->
                                     viewModel.toggleMorningEveningAdhkar(date, p, id, comp)
                                 },
@@ -395,13 +425,18 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                     viewModel.updateSettings { it.copy(lastAudioReciterId = reciterId) }
                                 },
                                 onPlayQuranSurah = { surah, all, recId ->
+                                    requestAudioNotificationIfNeeded()
                                     DinlipiAudioController.playQuranSurah(context, surah, all, recId)
                                 },
                                 onPlayNasheed = { track ->
+                                    requestAudioNotificationIfNeeded()
                                     DinlipiAudioController.playNasheedTrack(context, track)
                                 },
                                 onTogglePlayPause = {
                                     DinlipiAudioController.togglePlayPause(context, surahsMeta)
+                                },
+                                onRetry = {
+                                    DinlipiAudioController.retryCurrentTrack(context, surahsMeta)
                                 },
                                 onSeekTo = { posMs -> DinlipiAudioController.seekTo(posMs) },
                                 onSkipNext = { DinlipiAudioController.skipToNext(context, surahsMeta) },
@@ -411,7 +446,19 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                     viewModel.selectTab(2)
                                     viewModel.selectAmalSubTab(1)
                                 },
+                                onOpenAttribution = {
+                                    attributionReturnScreen = activeFullScreen
+                                    activeFullScreen = "audio_attribution"
+                                },
                                 onBack = { activeFullScreen = null }
+                            )
+                        }
+                        activeFullScreen == "audio_attribution" -> {
+                            AudioAttributionScreen(
+                                onBack = {
+                                    activeFullScreen = attributionReturnScreen
+                                    attributionReturnScreen = null
+                                }
                             )
                         }
                     }
@@ -428,7 +475,7 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                             onDeleteDeed = { id -> viewModel.deleteDeed(id) },
                             onOpenShareCard = { viewModel.navigateToShare30DayCard() },
                             onSelectDistrict = { distId ->
-                                viewModel.updateSettings(context) { it.copy(districtId = distId) }
+                                viewModel.updateSettings(context) { it.copy(districtId = distId, useGpsCoordinates = false) }
                             },
                             onToggleTaskDone = { task -> viewModel.toggleTaskDone(task) },
                             onGoToTasks = {
@@ -561,7 +608,7 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                         onDeleteHabit = { viewModel.deleteHabit(it) },
                         onAdjustHabitCount = { habit, delta -> viewModel.adjustHabitCount(habit, delta) },
                         onSelectDistrict = { distId ->
-                            viewModel.updateSettings(context) { it.copy(districtId = distId) }
+                            viewModel.updateSettings(context) { it.copy(districtId = distId, useGpsCoordinates = false) }
                         },
                         onIncrementTasbih = { viewModel.incrementTasbih() },
                         onResetTasbih = { viewModel.resetTasbih() },
@@ -611,6 +658,7 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                             activeFullScreen = if (tabIdx == 1) "audio_library_1" else "audio_library_0"
                         },
                         onPlaySurahAudio = { surahMeta ->
+                            requestAudioNotificationIfNeeded()
                             DinlipiAudioController.playQuranSurah(
                                 context = context,
                                 surah = surahMeta,
@@ -619,6 +667,7 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                             )
                         },
                         onPauseBackgroundAudio = { DinlipiAudioController.pauseIfPlaying() },
+                        isGlobalAudioPlaying = audioState.isPlaying,
                         onSelectArabicFontStyle = { styleId ->
                             viewModel.updateQuranArabicFontStyle(styleId)
                         },
@@ -664,6 +713,10 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                         onLoadDemoData = { viewModel.loadDemoData() },
                         onResetAllData = { viewModel.resetAllData() },
                         onTriggerOverlayTest = { viewModel.triggerInAppOverlayCheck() },
+                        onOpenAttribution = {
+                            attributionReturnScreen = null
+                            activeFullScreen = "audio_attribution"
+                        },
                         onShowToast = { viewModel.showToast(it) }
                     )
                 }

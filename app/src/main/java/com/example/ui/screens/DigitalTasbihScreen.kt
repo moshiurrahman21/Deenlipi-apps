@@ -79,10 +79,7 @@ import com.example.data.TasbihSessionEntity
 import com.example.services.JannahGardenService
 import com.example.services.TasbihCompletionCueHelper
 import com.example.services.VerifiedZikrCatalog
-import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DeepEmerald
-import com.example.ui.theme.MutedText
-import com.example.ui.theme.OffWhite
 import com.example.ui.theme.PrimaryGreen
 import com.example.ui.theme.QuranArabicFontFamily
 import com.example.ui.theme.SoftGold
@@ -206,7 +203,7 @@ fun DigitalTasbihScreen(
             Text(
                 text = "জিকির নির্বাচন করুন:",
                 style = MaterialTheme.typography.labelMedium,
-                color = MutedText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp)
@@ -219,9 +216,12 @@ fun DigitalTasbihScreen(
                 items(dhikrs) { dhikr ->
                     val isSelected = dhikr.id == activeDhikr.id
                     Surface(
-                        color = if (isSelected) DeepEmerald else CardWhite,
+                        color = if (isSelected) DeepEmerald else MaterialTheme.colorScheme.surface,
                         shape = RoundedCornerShape(20.dp),
-                        border = BorderStroke(1.dp, if (isSelected) SoftGold else PrimaryGreen.copy(alpha = 0.25f)),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSelected) SoftGold else MaterialTheme.colorScheme.outlineVariant
+                        ),
                         modifier = Modifier
                             .clickable {
                                 if (dhikr.id != activeDhikr.id) {
@@ -238,14 +238,14 @@ fun DigitalTasbihScreen(
                                 text = dhikr.nameBn,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) SoftGold else DeepEmerald
+                                color = if (isSelected) SoftGold else MaterialTheme.colorScheme.onSurface
                             )
                             if (dhikr.isCustom) {
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Icon(
                                     imageVector = Icons.Default.Delete,
                                     contentDescription = "মুছে ফেলুন",
-                                    tint = if (isSelected) Color.White.copy(alpha = 0.7f) else Color.Gray,
+                                    tint = if (isSelected) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
                                         .size(16.dp)
                                         .clickable { onDeleteCustomDhikr(dhikr.id) }
@@ -588,7 +588,7 @@ fun DigitalTasbihScreen(
             Text(
                 text = "দিনলিপি তাসবীহ ব্যক্তিগত মনঃসংযোগ ও অভ্যাসের সহায়ক। কোনো আধ্যাত্মিক হিসাব বা মর্যাদার দাবি করে না।",
                 style = MaterialTheme.typography.labelSmall,
-                color = MutedText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
@@ -604,7 +604,7 @@ fun DigitalTasbihScreen(
                     text = "গণনা রিসেট করবেন?",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = DeepEmerald
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             },
             text = {
@@ -789,7 +789,7 @@ fun DigitalTasbihScreen(
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         Text(
-                                            text = "${suggestion.referenceBn} • লক্ষ্য: ${BengaliFormat.number(suggestion.recommendedTarget)}",
+                                            text = "${suggestion.referenceBn} • ${suggestion.hadithGradingBn} • লক্ষ্য: ${BengaliFormat.number(suggestion.recommendedTarget)}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -898,7 +898,7 @@ fun DigitalTasbihScreen(
                     text = "তাসবীহ হিস্ট্রি ও সারসংক্ষেপ",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = DeepEmerald
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             },
             text = {
@@ -920,21 +920,21 @@ fun DigitalTasbihScreen(
                             horizontalArrangement = Arrangement.SpaceAround
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("আজকের মোট", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                                Text("আজকের মোট", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
                                     text = "${BengaliFormat.number(todayTotal)} বার",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = PrimaryGreen
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("সর্বমোট গণনা", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                                Text("সর্বমোট গণনা", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
                                     text = "${BengaliFormat.number(allTimeTotal)} বার",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = DeepEmerald
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
@@ -945,7 +945,7 @@ fun DigitalTasbihScreen(
                         text = "সাম্প্রতিক সেশনসমূহ:",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = DeepEmerald
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(6.dp))
 
@@ -953,15 +953,15 @@ fun DigitalTasbihScreen(
                         Text(
                             text = "এখনো কোনো সেশন সংরক্ষিত হয়নি।",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MutedText,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 12.dp)
                         )
                     } else {
                         tasbihSessions.take(15).forEach { session ->
                             Surface(
-                                color = CardWhite,
+                                color = MaterialTheme.colorScheme.surface,
                                 shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(0.5.dp, PrimaryGreen.copy(alpha = 0.2f)),
+                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp)
@@ -978,19 +978,19 @@ fun DigitalTasbihScreen(
                                             text = session.dhikrNameBn,
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = DeepEmerald
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
                                             text = session.date,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MutedText
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     Text(
                                         text = "+${BengaliFormat.number(session.count)}",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = PrimaryGreen
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }

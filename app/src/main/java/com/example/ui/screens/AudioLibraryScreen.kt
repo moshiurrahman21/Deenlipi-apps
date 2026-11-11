@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Copyright
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.MusicNote
@@ -44,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -89,10 +91,12 @@ fun AudioLibraryScreen(
     onPlayQuranSurah: (SurahMeta, List<SurahMeta>, String) -> Unit,
     onPlayNasheed: (NasheedTrack) -> Unit,
     onTogglePlayPause: () -> Unit,
+    onRetry: () -> Unit = onTogglePlayPause,
     onSeekTo: (Long) -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onOpenSurahInReader: (Int) -> Unit,
+    onOpenAttribution: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -166,12 +170,16 @@ fun AudioLibraryScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Icon(
-                    imageVector = Icons.Default.Headphones,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(end = 10.dp)
-                )
+                IconButton(
+                    onClick = onOpenAttribution,
+                    modifier = Modifier.testTag("audio_attribution_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Copyright,
+                        contentDescription = "অডিও উৎস ও লাইসেন্স তথ্যসূত্র",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
 
@@ -224,6 +232,7 @@ fun AudioLibraryScreen(
                         ActiveAudioHeroCard(
                             audioState = audioState,
                             onTogglePlayPause = onTogglePlayPause,
+                            onRetry = onRetry,
                             onSeekTo = onSeekTo,
                             onSkipNext = onSkipNext,
                             onSkipPrevious = onSkipPrevious
@@ -307,7 +316,23 @@ fun AudioLibraryScreen(
                     )
                 }
 
-                items(filteredSurahs, key = { it.number }) { surah ->
+                if (filteredSurahs.isEmpty()) {
+                    item(key = "empty_surah_search") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "কোনো সূরা খুঁজে পাওয়া যায়নি",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                } else {
+                    items(filteredSurahs, key = { it.number }) { surah ->
                     val isThisCurrent = audioState.hasActiveTrack &&
                         audioState.contentType == AudioContentType.QURAN_SURAH &&
                         audioState.surahNumber == surah.number
@@ -423,6 +448,7 @@ fun AudioLibraryScreen(
                         }
                     }
                 }
+                }
             }
         } else {
             LazyColumn(
@@ -437,6 +463,7 @@ fun AudioLibraryScreen(
                         ActiveAudioHeroCard(
                             audioState = audioState,
                             onTogglePlayPause = onTogglePlayPause,
+                            onRetry = onRetry,
                             onSeekTo = onSeekTo,
                             onSkipNext = onSkipNext,
                             onSkipPrevious = onSkipPrevious
@@ -453,19 +480,29 @@ fun AudioLibraryScreen(
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "ওপেন-লাইসেন্সড ভোকাল নাশিদ, আবৃত্তি ও আযান",
+                                text = "ওপেন-লাইসেন্সড ভোকাল নাশিদ ও আযান",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "কোনো কপিরাইটযুক্ত সংগীত ছাড়াই পরিচ্ছন্ন ও বৈধ ক্রিয়েটিভ কমন্স (CC BY / CC BY-SA) অডিও সংগ্রহ। শোনার জন্য ইন্টারনেট সংযোগ প্রয়োজন।",
+                                text = "সকল অডিও Wikimedia Commons থেকে যাচাইকৃত স্রষ্টার ক্রেডিট ও লাইসেন্সসহ অপরিবর্তিতভাবে স্ট্রিম করা হয়।",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            OutlinedButton(
+                                onClick = onOpenAttribution,
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("audio_nasheed_open_attribution_btn")
+                            ) {
+                                Icon(Icons.Default.Copyright, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("সম্পূর্ণ ক্রেডিট ও লাইসেন্স দেখুন →", style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                     }
                 }
@@ -529,14 +566,16 @@ fun AudioLibraryScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "${track.artistBn} • ${track.categoryBn} • ${DinlipiAudioController.formatDurationMsBn(track.durationSeconds * 1000L)}",
+                                    text = "${track.artistBn} • ${track.categoryBn} • ${if (track.durationVerified) DinlipiAudioController.formatDurationMsBn(track.durationSeconds * 1000L) else "~" + DinlipiAudioController.formatDurationMsBn(track.durationSeconds * 1000L)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "লাইসেন্স: ${track.licenseLabel}",
+                                    text = "${track.licenseLabel} · ${track.creatorCredit}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
@@ -573,6 +612,7 @@ fun AudioLibraryScreen(
 private fun ActiveAudioHeroCard(
     audioState: AudioPlaybackUiState,
     onTogglePlayPause: () -> Unit,
+    onRetry: () -> Unit = onTogglePlayPause,
     onSeekTo: (Long) -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -659,7 +699,10 @@ private fun ActiveAudioHeroCard(
                             color = Color.White,
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(onClick = onTogglePlayPause) {
+                        IconButton(
+                            onClick = onRetry,
+                            modifier = Modifier.testTag("audio_hero_retry_btn")
+                        ) {
                             Icon(Icons.Default.Refresh, contentDescription = "পুনরায় চেষ্টা", tint = SoftGold)
                         }
                     }
@@ -759,6 +802,7 @@ fun MiniAudioPlayerBar(
     audioState: AudioPlaybackUiState,
     onOpenAudioLibrary: () -> Unit,
     onTogglePlayPause: () -> Unit,
+    onRetry: () -> Unit = onTogglePlayPause,
     onSkipNext: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
@@ -830,11 +874,17 @@ fun MiniAudioPlayerBar(
                     )
                 }
                 IconButton(
-                    onClick = onTogglePlayPause,
+                    onClick = { if (audioState.errorMessageBn != null) onRetry() else onTogglePlayPause() },
                     modifier = Modifier.testTag("mini_audio_play_pause_btn")
                 ) {
                     if (audioState.isBuffering) {
                         CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                    } else if (audioState.errorMessageBn != null) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "পুনরায় চেষ্টা করুন",
+                            tint = MaterialTheme.colorScheme.error
+                        )
                     } else {
                         Icon(
                             imageVector = if (audioState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,

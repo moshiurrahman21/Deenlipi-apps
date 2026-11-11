@@ -36,7 +36,7 @@ val ArabicFontFamily: FontFamily = QuranArabicFontFamily
 
 enum class QuranArabicScriptStyle(val id: String, val labelBn: String, val descriptionBn: String) {
     UTHMANI("UTHMANI", "মাদানী উসমানী (Amiri Quran)", "সুন্দর ও প্রামাণ্য উসমানী ক্যালিগ্রাফি"),
-    HAFIZI("HAFIZI", "হাফেজি স্পষ্ট নাসখ (Scheherazade)", "স্পষ্ট হরকত ও সহজপাঠ্য কুরআন শৈলী");
+    HAFIZI("HAFIZI", "স্পষ্ট নাসখ (Scheherazade)", "বাংলাদেশে জনপ্রিয় স্পষ্ট হরকতের নাসখ ফন্ট (একই উসমানী টেক্সট)");
 
     companion object {
         fun fromId(id: String): QuranArabicScriptStyle =

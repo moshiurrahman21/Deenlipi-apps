@@ -518,7 +518,7 @@ private fun NextPrayerHomeCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = schedule.district.nameBn,
+                            text = schedule.locationLabelBn,
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White
                         )
@@ -1538,7 +1538,7 @@ fun DistrictSelectorDialog(
                 text = "জেলা নির্বাচন করুন",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = DeepEmerald
+                color = MaterialTheme.colorScheme.onSurface
             )
         },
         text = {
@@ -1560,7 +1560,7 @@ fun DistrictSelectorDialog(
                                 .fillMaxWidth()
                                 .clickable { onSelect(d.id) }
                                 .background(
-                                    if (isSelected) PrimaryGreen.copy(alpha = 0.15f) else Color.Transparent,
+                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                                     RoundedCornerShape(6.dp)
                                 )
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1571,10 +1571,10 @@ fun DistrictSelectorDialog(
                                 text = "${d.nameBn} (${d.divisionBn})",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) PrimaryGreen else DarkText
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                             if (isSelected) {
-                                Text("✓", color = PrimaryGreen, fontWeight = FontWeight.Bold)
+                                Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1605,7 +1605,7 @@ fun PrayerTimesHomeCard(
             .fillMaxWidth()
             .testTag("prayer_times_card"),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
@@ -1618,22 +1618,22 @@ fun PrayerTimesHomeCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "নামাজের সময়সূচি",
                         style = MaterialTheme.typography.titleLarge,
-                        color = DeepEmerald,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "${schedule.method.nameBn} · ${schedule.asrJuristic.nameBn}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MutedText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 Surface(
-                    color = PrimaryGreen.copy(alpha = 0.15f),
+                    color = MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .clickable { onOpenDistrictPicker() }
@@ -1646,14 +1646,14 @@ fun PrayerTimesHomeCard(
                         Icon(
                             Icons.Default.LocationOn,
                             contentDescription = "জেলা পরিবর্তন",
-                            tint = PrimaryGreen,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = schedule.district.nameBn,
+                            text = schedule.locationLabelBn,
                             style = MaterialTheme.typography.labelLarge,
-                            color = DeepEmerald
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                 }
@@ -1674,26 +1674,26 @@ fun PrayerTimesHomeCard(
                         text = prayer.nameBn,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (prayer.isNext) FontWeight.Bold else FontWeight.Normal,
-                        color = if (prayer.isNext) PrimaryGreen else DarkText
+                        color = if (prayer.isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = prayer.timeBn12,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (prayer.isNext) FontWeight.Bold else FontWeight.Normal,
-                        color = if (prayer.isNext) PrimaryGreen else DarkText
+                        color = if (prayer.isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = PrimaryGreen.copy(alpha = 0.15f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             Spacer(modifier = Modifier.height(8.dp))
 
             TextButton(
                 onClick = onGoToPrayerTracker,
                 modifier = Modifier.align(Alignment.End)
             ) {
-                Text("নামাজ ট্র্যাকার খুলুন →", color = PrimaryGreen, fontWeight = FontWeight.Bold)
+                Text("নামাজ ট্র্যাকার খুলুন →", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
         }
     }

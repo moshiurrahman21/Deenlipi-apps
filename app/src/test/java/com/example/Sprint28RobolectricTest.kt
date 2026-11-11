@@ -130,7 +130,8 @@ class Sprint28RobolectricTest {
                 .addMigrations(
                     DinlipiDatabase.MIGRATION_7_8,
                     DinlipiDatabase.MIGRATION_8_9,
-                    DinlipiDatabase.MIGRATION_9_10
+                    DinlipiDatabase.MIGRATION_9_10,
+                    DinlipiDatabase.MIGRATION_10_11
                 )
                 .allowMainThreadQueries()
                 .build()
@@ -149,7 +150,7 @@ class Sprint28RobolectricTest {
                 val exported = BackupRestoreService.exportBackupJson(dao)
                 val preview = BackupRestoreService.validateAndPreviewBackup(exported)
                 assertTrue(preview.isSuccess)
-                assertEquals(10, preview.getOrNull()?.payload?.schemaVersion)
+                assertEquals(11, preview.getOrNull()?.payload?.schemaVersion)
             } finally {
                 db.close()
             }

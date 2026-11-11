@@ -10,7 +10,8 @@ data class VerifiedZikrSuggestion(
     val pronunciationBn: String,
     val meaningBn: String,
     val recommendedTarget: Int,
-    val referenceBn: String
+    val referenceBn: String,
+    val hadithGradingBn: String = "সহীহ"
 )
 
 object VerifiedZikrCatalog {
@@ -41,7 +42,8 @@ object VerifiedZikrCatalog {
             pronunciationBn = "আল্লাহু আকবার",
             meaningBn = "আল্লাহ সবচেয়ে মহান।",
             recommendedTarget = 34,
-            referenceBn = "সহিহ মুসলিম (৫৯৭)"
+            referenceBn = "সহিহ মুসলিম (৫৯৬)",
+            hadithGradingBn = "সহীহ (কা‘ব ইবনে উজরা রা.-এর হাদিসে ৩৩+৩৩+৩৪ = ১০০; আর ৫৯৭ নং হাদিসে ৩৩ করে ৯৯ + তাহলীল = ১০০)"
         ),
         VerifiedZikrSuggestion(
             id = "astaghfirullah",
@@ -50,7 +52,8 @@ object VerifiedZikrCatalog {
             pronunciationBn = "আস্তাগফিরুল্লাহ",
             meaningBn = "আমি আল্লাহর নিকট ক্ষমা প্রার্থনা করছি।",
             recommendedTarget = 100,
-            referenceBn = "সহিহ মুসলিম (২৭০২)"
+            referenceBn = "সহিহ মুসলিম (২৭০২)",
+            hadithGradingBn = "সহীহ"
         ),
         VerifiedZikrSuggestion(
             id = "subhanallahi_wa_bihamdihi",
@@ -59,7 +62,8 @@ object VerifiedZikrCatalog {
             pronunciationBn = "সুবহানাল্লাহি ওয়া বিহামদিহি, সুবহানাল্লাহিল আজিম",
             meaningBn = "আল্লাহর প্রশংসাসহ তাঁর পবিত্রতা ঘোষণা করছি; মহান আল্লাহ পবিত্র।",
             recommendedTarget = 100,
-            referenceBn = "সহিহ বুখারি (৬৪০৫, ৬৬৮২)"
+            referenceBn = "সহিহ বুখারি (৬৪০৫, ৬৬৮২)",
+            hadithGradingBn = "সহীহ"
         ),
         VerifiedZikrSuggestion(
             id = "la_ilaha_illallah_wahdahu",
@@ -68,7 +72,8 @@ object VerifiedZikrCatalog {
             pronunciationBn = "লা ইলাহা ইল্লাল্লাহু ওয়াহদাহু লা শারিকা লাহু, লাহুল মুলকু ওয়া লাহুল হামদু ওয়া হুয়া আলা কুল্লি শাইয়িন কাদির",
             meaningBn = "আল্লাহ ছাড়া কোনো সত্য ইলাহ নেই, তিনি এক ও শরিকহীন; রাজত্ব ও প্রশংসা তাঁরই, তিনি সর্ববিষয়ে ক্ষমতাবান।",
             recommendedTarget = 100,
-            referenceBn = "সহিহ বুখারি (৩২৯৩)"
+            referenceBn = "সহিহ বুখারি (৩২৯৩)",
+            hadithGradingBn = "সহীহ"
         ),
         VerifiedZikrSuggestion(
             id = "la_hawla",
@@ -77,7 +82,8 @@ object VerifiedZikrCatalog {
             pronunciationBn = "লা হাওলা ওয়া লা কুওয়াতা ইল্লা বিল্লাহ",
             meaningBn = "আল্লাহর সাহায্য ছাড়া অসৎ কাজ থেকে ফেরার বা সৎ কাজ করার কোনো শক্তি নেই।",
             recommendedTarget = 33,
-            referenceBn = "সহিহ বুখারি (৪২০৫)"
+            referenceBn = "সহিহ বুখারি (৪২০৫)",
+            hadithGradingBn = "সহীহ"
         ),
         VerifiedZikrSuggestion(
             id = "hasbunallah",
@@ -86,7 +92,8 @@ object VerifiedZikrCatalog {
             pronunciationBn = "হাসবুনাল্লাহু ওয়া নি‘মাল ওয়াকিল",
             meaningBn = "আমাদের জন্য আল্লাহই যথেষ্ট এবং তিনি কতই না উত্তম কর্মবিধায়ক।",
             recommendedTarget = 33,
-            referenceBn = "সহিহ বুখারি (৪৫৬৩)"
+            referenceBn = "সহিহ বুখারি (৪৫৬৩)",
+            hadithGradingBn = "সহীহ"
         ),
         VerifiedZikrSuggestion(
             id = "salawat_ibrahimi_short",
@@ -95,16 +102,18 @@ object VerifiedZikrCatalog {
             pronunciationBn = "আল্লাহুম্মা সাল্লি আলা মুহাম্মাদিন ওয়া আলা আলি মুহাম্মাদ",
             meaningBn = "হে আল্লাহ! আপনি মুহাম্মাদ (সা.) ও তাঁর পরিবারবর্গের ওপর রহমত বর্ষণ করুন।",
             recommendedTarget = 100,
-            referenceBn = "সহিহ বুখারি (৩৩৭০) থেকে সংক্ষিপ্ত"
+            referenceBn = "সহিহ বুখারি (৩৩৭০) থেকে সংক্ষিপ্ত",
+            hadithGradingBn = "সহীহ (দরূদে ইবরাহিমীর মূল অংশ)"
         ),
         VerifiedZikrSuggestion(
             id = "ya_hayyu_ya_qayyum",
-            nameBn = "ইসমে আযমের দোয়া (সহজ জিকির)",
+            nameBn = "বিপদ ও উদ্বেগে আশ্রয়ের দোয়া",
             arabicText = "يَا حَيُّ يَا قَيُّومُ بِرَحْمَتِكَ أَسْتَغِيثُ",
             pronunciationBn = "ইয়া হাইয়ু ইয়া কাইয়ুমু বিরাহমাতিকা আস্তাগিস",
             meaningBn = "হে চিরঞ্জীব, হে সর্বসত্তার ধারক! আপনার রহমতের অসিলায় সাহায্য প্রার্থনা করছি।",
             recommendedTarget = 33,
-            referenceBn = "সুনান তিরমিজি (৩৫২৪)"
+            referenceBn = "জামে আত-তিরমিযী (৩৫২৪)",
+            hadithGradingBn = "হাসান (ইমাম আনাস রা. থেকে — দারুসসালাম/আল-আলবানী)"
         )
     )
 

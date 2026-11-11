@@ -36,7 +36,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ActiveFocusSessionEntity::class,
         QuranDailyAyahProgressEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 abstract class DinlipiDatabase : RoomDatabase() {
@@ -529,6 +529,14 @@ abstract class DinlipiDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `useGpsCoordinates` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `gpsLatitude` REAL")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `gpsLongitude` REAL")
+            }
+        }
+
         fun getInstance(context: Context): DinlipiDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -545,7 +553,8 @@ abstract class DinlipiDatabase : RoomDatabase() {
                         MIGRATION_6_7,
                         MIGRATION_7_8,
                         MIGRATION_8_9,
-                        MIGRATION_9_10
+                        MIGRATION_9_10,
+                        MIGRATION_10_11
                     )
                     // Note: Destructive migration is strictly forbidden to preserve user data
                     .build()

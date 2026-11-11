@@ -2,7 +2,10 @@ package com.example.ui.screens
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -36,6 +39,7 @@ import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.VolumeUp
@@ -115,7 +119,8 @@ fun QuranReaderScreen(
     arabicFontStyleId: String = QuranArabicScriptStyle.UTHMANI.id,
     onSelectArabicFontStyle: (String) -> Unit = {},
     onPauseBackgroundAudio: () -> Unit = {},
-    onOpenFullAudioLibrary: () -> Unit = {}
+    onOpenFullAudioLibrary: () -> Unit = {},
+    isGlobalAudioPlaying: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -148,9 +153,71 @@ fun QuranReaderScreen(
     var currentPlayingAyahIndex by remember { mutableIntStateOf(-1) }
     var isAudioPlaying by remember { mutableStateOf(false) }
     var isAudioBuffering by remember { mutableStateOf(false) }
+    var ayahAudioErrorBn by remember { mutableStateOf<String?>(null) }
     var autoAdvance by remember { mutableStateOf(true) }
 
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    }
+    var activeFocusRequest by remember { mutableStateOf<AudioFocusRequest?>(null) }
+    val legacyFocusListener = remember {
+        AudioManager.OnAudioFocusChangeListener { change ->
+            if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                runCatching {
+                    if (mediaPlayer?.isPlaying == true) {
+                        mediaPlayer?.pause()
+                        isAudioPlaying = false
+                    }
+                }
+            }
+        }
+    }
+
+    fun abandonAyahAudioFocus() {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                activeFocusRequest?.let { req -> audioManager?.abandonAudioFocusRequest(req) }
+                activeFocusRequest = null
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager?.abandonAudioFocus(legacyFocusListener)
+            }
+        }
+    }
+
+    fun requestAyahAudioFocus(): Boolean {
+        val am = audioManager ?: return true
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setOnAudioFocusChangeListener(legacyFocusListener)
+                .build()
+            activeFocusRequest = req
+            am.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        } else {
+            @Suppress("DEPRECATION")
+            am.requestAudioFocus(
+                legacyFocusListener,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+            ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
+    }
+
+    // Prevent simultaneous playback if user starts global background Media3 player
+    LaunchedEffect(isGlobalAudioPlaying) {
+        if (isGlobalAudioPlaying && isAudioPlaying) {
+            runCatching { mediaPlayer?.pause() }
+            isAudioPlaying = false
+            abandonAyahAudioFocus()
+        }
+    }
 
     val listState = rememberLazyListState()
     val latestTodayReadAyahs by rememberUpdatedState(todayReadAyahNumbers)
@@ -194,6 +261,7 @@ fun QuranReaderScreen(
     // Clean up MediaPlayer on dispose
     DisposableEffect(Unit) {
         onDispose {
+            abandonAyahAudioFocus()
             mediaPlayer?.release()
             mediaPlayer = null
         }
@@ -203,11 +271,13 @@ fun QuranReaderScreen(
         val detail = surahDetail ?: return
         if (ayahIdx !in detail.ayahs.indices) return
         onPauseBackgroundAudio()
+        requestAyahAudioFocus()
 
         currentPlayingAyahIndex = ayahIdx
         isAudioBarVisible = true
         isAudioBuffering = true
         isAudioPlaying = false
+        ayahAudioErrorBn = null
 
         mediaPlayer?.release()
         val player = MediaPlayer().apply {
@@ -228,6 +298,7 @@ fun QuranReaderScreen(
             player.setOnPreparedListener { mp ->
                 isAudioBuffering = false
                 isAudioPlaying = true
+                ayahAudioErrorBn = null
                 mp.start()
 
                 // Record reading position
@@ -242,45 +313,54 @@ fun QuranReaderScreen(
                 isAudioPlaying = false
                 if (autoAdvance && ayahIdx + 1 < detail.ayahs.size) {
                     playAyahAudio(ayahIdx + 1)
+                } else {
+                    abandonAyahAudioFocus()
                 }
             }
             player.setOnErrorListener { _, _, _ ->
                 isAudioBuffering = false
                 isAudioPlaying = false
+                ayahAudioErrorBn = "আয়াতের অডিও লোড হয়নি। ইন্টারনেট পরীক্ষা করে পুনরায় চেষ্টা করুন।"
+                abandonAyahAudioFocus()
                 true
             }
             player.prepareAsync()
         } catch (e: Exception) {
             isAudioBuffering = false
             isAudioPlaying = false
+            ayahAudioErrorBn = "আয়াতের অডিও চালু করা যায়নি।"
+            abandonAyahAudioFocus()
         }
     }
 
     fun togglePlayPause() {
-        val player = mediaPlayer ?: run {
-            if (currentPlayingAyahIndex >= 0) {
-                playAyahAudio(currentPlayingAyahIndex)
-            } else {
-                playAyahAudio(0)
-            }
+        val player = mediaPlayer
+        if (player == null || ayahAudioErrorBn != null) {
+            val targetIdx = if (currentPlayingAyahIndex >= 0) currentPlayingAyahIndex else 0
+            playAyahAudio(targetIdx)
             return
         }
 
         if (player.isPlaying) {
             player.pause()
             isAudioPlaying = false
+            abandonAyahAudioFocus()
         } else {
+            onPauseBackgroundAudio()
+            requestAyahAudioFocus()
             player.start()
             isAudioPlaying = true
         }
     }
 
     fun stopAudio() {
-        mediaPlayer?.stop()
+        abandonAyahAudioFocus()
+        runCatching { mediaPlayer?.stop() }
         mediaPlayer?.release()
         mediaPlayer = null
         isAudioPlaying = false
         isAudioBuffering = false
+        ayahAudioErrorBn = null
         isAudioBarVisible = false
         currentPlayingAyahIndex = -1
     }
@@ -465,6 +545,7 @@ fun QuranReaderScreen(
                 totalAyahs = detailSurah.totalAyahs,
                 isPlaying = isAudioPlaying,
                 isBuffering = isAudioBuffering,
+                errorMessageBn = ayahAudioErrorBn,
                 autoAdvance = autoAdvance,
                 onPlayPause = { togglePlayPause() },
                 onPrevious = {
@@ -611,11 +692,12 @@ fun QuranReaderScreen(
     // --- Direct Go To Surah and Ayah Dialog ---
     if (showGoToDialog) {
         val allSurahs = remember { QuranService.getSurahsMeta(context) }
-        GoToSurahAyahDialog(
-            allSurahs = allSurahs,
-            initialSurahNumber = surahNumber,
-            initialAyahNumber = initialAyahNumber,
-            onDismiss = { showGoToDialog = false },
+                GoToSurahAyahDialog(
+                    allSurahs = allSurahs,
+                    initialSurahNumber = surahNumber,
+                    initialAyahNumber = initialAyahNumber,
+                    arabicFontStyleId = arabicFontStyleId,
+                    onDismiss = { showGoToDialog = false },
             onNavigate = { targetSurah, targetAyah ->
                 showGoToDialog = false
                 if (targetSurah == surahNumber) {
@@ -746,8 +828,9 @@ private fun SurahHeaderCard(
                 )
             }
 
-            // Bismillah banner (All Surahs except At-Tawbah (Surah 9))
-            if (surah.number != 9) {
+            // Standalone Bismillah banner ONLY for Surahs 2..114 excluding At-Tawbah (Surah 9).
+            // Surah Al-Fatiha (1) already contains Bismillah as Ayah 1:1 itself.
+            if (QuranService.shouldShowHeaderBismillah(surah.number)) {
                 Spacer(modifier = Modifier.height(14.dp))
                 HorizontalDivider(color = SoftGold.copy(alpha = 0.3f), thickness = 1.dp)
                 Spacer(modifier = Modifier.height(14.dp))
@@ -871,10 +954,10 @@ private fun AyahCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Play single Ayah button
+                    // Play single Ayah button (accessible >= 44dp touch target)
                     IconButton(
                         onClick = onPlayClick,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(44.dp)
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -887,7 +970,7 @@ private fun AyahCard(
                     // Bookmark button
                     IconButton(
                         onClick = onBookmarkClick,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(44.dp)
                     ) {
                         Icon(
                             imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
@@ -901,9 +984,12 @@ private fun AyahCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Arabic Uthmani / Hafizi Naskh text with diacritics (RTL)
+            // Arabic Uthmani / Clear Naskh text with diacritics (RTL)
+            val displayArabicText = remember(surahNumber, ayah.numberInSurah, ayah.textAr) {
+                QuranService.formatAyahArabicForDisplay(surahNumber, ayah.numberInSurah, ayah.textAr)
+            }
             Text(
-                text = ayah.textAr,
+                text = displayArabicText,
                 style = arabicTextStyle(
                     fontSize = arabicFontSize.sp,
                     styleId = arabicFontStyleId,
@@ -940,6 +1026,7 @@ private fun AudioPlayerBottomBar(
     totalAyahs: Int,
     isPlaying: Boolean,
     isBuffering: Boolean,
+    errorMessageBn: String? = null,
     autoAdvance: Boolean,
     onPlayPause: () -> Unit,
     onPrevious: () -> Unit,
@@ -959,6 +1046,35 @@ private fun AudioPlayerBottomBar(
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
+            if (!errorMessageBn.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = errorMessageBn,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = onPlayPause) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "পুনরায় চেষ্টা করুন",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1120,6 +1236,7 @@ private fun GoToSurahAyahDialog(
     allSurahs: List<SurahMeta>,
     initialSurahNumber: Int,
     initialAyahNumber: Int,
+    arabicFontStyleId: String = QuranArabicScriptStyle.UTHMANI.id,
     onDismiss: () -> Unit,
     onNavigate: (surahNumber: Int, ayahNumber: Int) -> Unit
 ) {
@@ -1220,8 +1337,11 @@ private fun GoToSurahAyahDialog(
                                 )
                                 Text(
                                     text = s.nameAr,
-                                    fontFamily = QuranArabicFontFamily,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = arabicTextStyle(
+                                        fontSize = 15.sp,
+                                        styleId = arabicFontStyleId,
+                                        lineHeightMultiplier = 1.9f
+                                    ),
                                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }

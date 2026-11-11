@@ -46,7 +46,9 @@ import androidx.compose.material.icons.filled.Settings
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Location
 import android.location.LocationManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
@@ -292,7 +294,7 @@ private fun PrayerDailyTrackerTab(
         item {
             DayProgressCard(
                 dayOverview = dayOverview,
-                districtNameBn = targetDaySchedule.district.nameBn
+                districtNameBn = targetDaySchedule.locationLabelBn
             )
         }
 
@@ -573,7 +575,7 @@ private fun LiveWaqtCountdownBanner(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = schedule.district.nameBn,
+                        text = schedule.locationLabelBn,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -1805,6 +1807,7 @@ private fun AfterPrayerAmalTab(
             AfterPrayerAmalCard(
                 amal = amal,
                 isDone = isDone,
+                arabicFontStyleId = state.settings.quranArabicFontStyle,
                 onToggle = { done ->
                     onToggleAfterPrayerAmal(selectedDateKey, selectedPrayerKey, amal.id, done)
                 }
@@ -1834,6 +1837,7 @@ private fun AfterPrayerAmalTab(
 private fun AfterPrayerAmalCard(
     amal: AfterPrayerAmalItem,
     isDone: Boolean,
+    arabicFontStyleId: String = "UTHMANI",
     onToggle: (Boolean) -> Unit
 ) {
     Card(
@@ -1905,11 +1909,12 @@ private fun AfterPrayerAmalCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Arabic text (Uthmani style, Right-to-Left)
+            // Arabic text (Uthmani / Clear Naskh style, Right-to-Left)
             Text(
                 text = amal.arabicText,
                 style = arabicTextStyle(
                     fontSize = 22.sp,
+                    styleId = arabicFontStyleId,
                     lineHeightMultiplier = 1.95f
                 ),
                 color = MaterialTheme.colorScheme.primary,
@@ -1943,7 +1948,7 @@ private fun AfterPrayerAmalCard(
 
 private fun detectGpsLocation(
     context: Context,
-    onSelectDistrict: (String) -> Unit,
+    onUpdateSettings: ((AppSettingsEntity) -> AppSettingsEntity) -> Unit,
     onShowToast: (String) -> Unit
 ) {
     val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
@@ -1958,20 +1963,91 @@ private fun detectGpsLocation(
         return
     }
 
-    val location = try {
-        locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-            ?: locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-            ?: locationManager.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER)
-    } catch (e: SecurityException) {
+    fun applyDetectedLocation(location: Location) {
+        val nearest = PrayerTimesService.findNearestDistrict(location.latitude, location.longitude)
+        val isInsideBangladesh = location.latitude in 20.3..26.7 && location.longitude in 88.0..92.8
+        onUpdateSettings { current ->
+            current.copy(
+                districtId = nearest.id,
+                useGpsCoordinates = true,
+                gpsLatitude = location.latitude,
+                gpsLongitude = location.longitude
+            )
+        }
+        val coordsText = String.format(Locale.US, "%.4f, %.4f", location.latitude, location.longitude)
+        if (isInsideBangladesh) {
+            onShowToast("নির্ভুল GPS অবস্থান (${nearest.nameBn}, $coordsText) নির্ধারণ করা হয়েছে")
+        } else {
+            onShowToast("নির্ভুল GPS অবস্থান ($coordsText) নির্ধারণ করা হয়েছে")
+        }
+    }
+
+    val lastKnown = try {
+        val candidates = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                addIfNotNull(locationManager.getLastKnownLocation(LocationManager.FUSED_PROVIDER))
+            }
+            if (hasFine) {
+                addIfNotNull(locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER))
+            }
+            addIfNotNull(locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER))
+            addIfNotNull(locationManager.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER))
+        }
+        candidates.maxByOrNull { it.time }
+    } catch (_: SecurityException) {
         null
     }
 
-    if (location != null) {
-        val nearest = PrayerTimesService.findNearestDistrict(location.latitude, location.longitude)
-        onSelectDistrict(nearest.id)
-        onShowToast("নিকটতম জেলা '${nearest.nameBn}' নির্ধারণ করা হয়েছে")
+    // Use a fresh cached fix immediately (< 5 min) or try live API 30+ getCurrentLocation when stale/missing.
+    val isRecentFix = lastKnown != null && (System.currentTimeMillis() - lastKnown.time) in 0L..(5L * 60_000L)
+    if (isRecentFix) {
+        applyDetectedLocation(lastKnown)
+        return
+    }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val activeProvider = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                runCatching { locationManager.isProviderEnabled(LocationManager.FUSED_PROVIDER) }.getOrDefault(false) ->
+                LocationManager.FUSED_PROVIDER
+            hasFine && runCatching { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false) ->
+                LocationManager.GPS_PROVIDER
+            runCatching { locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false) ->
+                LocationManager.NETWORK_PROVIDER
+            else -> null
+        }
+        if (activeProvider != null) {
+            try {
+                locationManager.getCurrentLocation(
+                    activeProvider,
+                    null,
+                    ContextCompat.getMainExecutor(context)
+                ) { fresh ->
+                    when {
+                        fresh != null -> applyDetectedLocation(fresh)
+                        lastKnown != null -> applyDetectedLocation(lastKnown)
+                        else -> onShowToast("বর্তমান অবস্থান পাওয়া যায়নি। ম্যানুয়ালি জেলা নির্বাচন করুন।")
+                    }
+                }
+                return
+            } catch (_: SecurityException) {
+                // Fall back to lastKnown below.
+            } catch (_: Exception) {
+                // Fall back to lastKnown below.
+            }
+        }
+    }
+
+    if (lastKnown != null) {
+        applyDetectedLocation(lastKnown)
     } else {
         onShowToast("বর্তমান অবস্থান পাওয়া যায়নি। ম্যানুয়ালি জেলা নির্বাচন করুন।")
+    }
+}
+
+private fun MutableList<Location>.addIfNotNull(loc: Location?) {
+    if (loc != null && loc.latitude.isFinite() && loc.longitude.isFinite()) {
+        add(loc)
     }
 }
 
@@ -2001,7 +2077,7 @@ private fun PrayerSettingsTab(
         val fine = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true
         val coarse = permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (fine || coarse) {
-            detectGpsLocation(context, onSelectDistrict, onShowToast)
+            detectGpsLocation(context, onUpdateSettings, onShowToast)
         } else {
             onShowToast("লোকেশন অনুমতি দেওয়া হয়নি। ম্যানুয়ালি জেলা নির্বাচন করুন।")
         }
@@ -2039,15 +2115,27 @@ private fun PrayerSettingsTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val schedule = state.prayerSchedule
+                        val isGpsActive = schedule.isUsingGpsCoordinates
+                        val latDisplay = String.format(Locale.US, "%.4f", schedule.effectiveLatitude)
+                        val lonDisplay = String.format(Locale.US, "%.4f", schedule.effectiveLongitude)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "${currentDistrict.nameBn} (${currentDistrict.divisionBn} বিভাগ)",
+                                text = if (isGpsActive) {
+                                    schedule.locationLabelBn
+                                } else {
+                                    "${currentDistrict.nameBn} (${currentDistrict.divisionBn} বিভাগ)"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = PrimaryGreen
+                                color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "অক্ষাংশ: ${currentDistrict.latitude}, দ্রাঘিমাংশ: ${currentDistrict.longitude}",
+                                text = if (isGpsActive) {
+                                    "GPS স্থানাঙ্ক: $latDisplay, $lonDisplay (নিকটতম জেলা: ${currentDistrict.nameBn})"
+                                } else {
+                                    "জেলা স্থানাঙ্ক: $latDisplay, $lonDisplay"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -2059,7 +2147,7 @@ private fun PrayerSettingsTab(
                                     val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                                     val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                                     if (hasFine || hasCoarse) {
-                                        detectGpsLocation(context, onSelectDistrict, onShowToast)
+                                        detectGpsLocation(context, onUpdateSettings, onShowToast)
                                     } else {
                                         permissionLauncher.launch(
                                             arrayOf(
@@ -2069,8 +2157,8 @@ private fun PrayerSettingsTab(
                                         )
                                     }
                                 },
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryGreen),
-                                border = BorderStroke(1.dp, PrimaryGreen),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                             ) {
@@ -2081,7 +2169,7 @@ private fun PrayerSettingsTab(
 
                             Button(
                                 onClick = { showDistrictDialog = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                             ) {

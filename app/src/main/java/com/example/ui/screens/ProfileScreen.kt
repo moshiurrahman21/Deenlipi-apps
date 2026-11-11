@@ -56,14 +56,7 @@ import com.example.services.PrayerTimesService
 import com.example.services.ReminderService
 import com.example.state.DinlipiUiState
 import com.example.ui.components.DinlipiTimePickerField
-import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DangerRed
-import com.example.ui.theme.DarkText
-import com.example.ui.theme.DeepEmerald
-import com.example.ui.theme.LightGreen
-import com.example.ui.theme.LightGreenBorder
-import com.example.ui.theme.MutedText
-import com.example.ui.theme.OffWhite
 import com.example.ui.theme.PrimaryGreen
 import com.example.ui.theme.SupportAmber
 
@@ -80,6 +73,7 @@ fun ProfileScreen(
     onLoadDemoData: () -> Unit,
     onResetAllData: () -> Unit,
     onTriggerOverlayTest: () -> Unit,
+    onOpenAttribution: () -> Unit = {},
     onShowToast: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -144,6 +138,7 @@ fun ProfileScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .testTag("profile_lazy_list")
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -151,14 +146,14 @@ fun ProfileScreen(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = "ব্যক্তিগত প্রোফাইল",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DeepEmerald,
+                        color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(10.dp))
@@ -191,7 +186,7 @@ fun ProfileScreen(
                     Text(
                         text = "ভাষা: বাংলা (ডিফল্ট) · English (আসন্ন)",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MutedText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -240,17 +235,22 @@ fun ProfileScreen(
         item {
             val district = PrayerTimesService.getDistrictById(s.districtId)
             val currentMethod = CalculationMethodOption.fromId(s.calculationMethod)
+            val locTitle = if (state.prayerSchedule.isUsingGpsCoordinates) {
+                state.prayerSchedule.locationLabelBn
+            } else {
+                "${district.nameBn} (${district.divisionBn} বিভাগ)"
+            }
 
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "নামাজের সময় ও অবস্থান সেটিংস",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DeepEmerald,
+                        color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
 
@@ -259,12 +259,16 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text("নির্বাচিত জেলা", style = MaterialTheme.typography.labelMedium, color = MutedText)
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "${district.nameBn} (${district.divisionBn} বিভাগ)",
+                                text = if (state.prayerSchedule.isUsingGpsCoordinates) "বর্তমান অবস্থান" else "নির্বাচিত জেলা",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                locTitle,
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = DarkText,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -333,20 +337,20 @@ fun ProfileScreen(
 
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "রিমাইন্ডার ও মৃদু স্মরণ (Nudges)",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DeepEmerald,
+                        color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "আপনার রুটিন, কাজ ও দৈনিক রিভিউ সময়মতো শেষ করতে মৃদু স্মরণ। বিরক্তিকর স্প্যাম প্রতিরোধে ডিফল্টভাবে বন্ধ থাকে।",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MutedText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Row(
@@ -354,7 +358,7 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("রিমাইন্ডার মাস্টার সুইচ", style = MaterialTheme.typography.bodyLarge, color = DarkText)
+                        Text("রিমাইন্ডার মাস্টার সুইচ", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
                         Switch(
                             checked = s.reminderEnabled,
                             onCheckedChange = { enabled ->
@@ -385,7 +389,7 @@ fun ProfileScreen(
                             Text(
                                 text = if (hasPerm) "অনুমতি সক্রিয় আছে" else "অনুমতি প্রয়োজন (অ্যাপ বন্ধ থাকলেও মনে করাবে)",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (hasPerm) PrimaryGreen else MutedText
+                                color = if (hasPerm) PrimaryGreen else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Switch(
@@ -407,7 +411,7 @@ fun ProfileScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("ইন-অ্যাপ ফুল-স্ক্রিন ওভারলে", style = MaterialTheme.typography.bodyMedium)
-                            Text("অ্যাপ খোলা থাকাকালীন মৃদু রিমাইন্ডার কার্ড", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                            Text("অ্যাপ খোলা থাকাকালীন মৃদু রিমাইন্ডার কার্ড", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(
                             checked = s.inAppOverlayEnabled,
@@ -422,7 +426,7 @@ fun ProfileScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("বাগানের দৈনিক মৃদু স্মরণ (ঐচ্ছিক)", style = MaterialTheme.typography.bodyMedium)
-                            Text("আজকের ছোট্ট ভালো কাজের জন্য দিনে ১টি প্রশান্ত স্মরণ", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                            Text("আজকের ছোট্ট ভালো কাজের জন্য দিনে ১টি প্রশান্ত স্মরণ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(
                             checked = s.gardenReminderEnabled,
@@ -442,7 +446,7 @@ fun ProfileScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("ফোকাস সেশন সমাপ্তি নোটিফিকেশন", style = MaterialTheme.typography.bodyMedium)
-                            Text("ফোকাস সময় শেষ হলে মৃদু নোটিফিকেশন দেখাবে", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                            Text("ফোকাস সময় শেষ হলে মৃদু নোটিফিকেশন দেখাবে", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(
                             checked = s.focusCompletionNotifEnabled && hasPerm,
@@ -459,7 +463,7 @@ fun ProfileScreen(
                     Text(
                         text = "নীরব সময় (Quiet Hours): ${BengaliFormat.formatTime24ToBn12(s.quietStart)} থেকে ${BengaliFormat.formatTime24ToBn12(s.quietEnd)} · দৈনিক সর্বোচ্চ ${BengaliFormat.number(s.dailyReminderCap)} টি রিমাইন্ডার",
                         style = MaterialTheme.typography.bodySmall,
-                        color = DeepEmerald
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         DinlipiTimePickerField(
@@ -488,7 +492,7 @@ fun ProfileScreen(
                     Text(
                         text = "এক্স্যাক্ট অ্যালার্ম স্ট্যাটাস: ${if (canExact) "সক্রিয়" else "ব্যাটারি সেভার / সিস্টেম সেটিংস সাপেক্ষে"}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MutedText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -531,20 +535,20 @@ fun ProfileScreen(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "ডেটা ব্যাকআপ, রিস্টোর ও নিরাপত্তা",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DeepEmerald,
+                        color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "অ্যাপ আনইনস্টল বা স্টোরেজ ক্লিয়ার করলে লোকাল ডেটা মুছে যেতে পারে। নিরাপদ থাকতে নিয়মিত JSON ব্যাকআপ সংরক্ষণ করুন।",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MutedText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -593,7 +597,7 @@ fun ProfileScreen(
                         }
                     }
 
-                    HorizontalDivider(color = LightGreenBorder)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (com.example.BuildConfig.DEBUG) {
@@ -624,26 +628,34 @@ fun ProfileScreen(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = LightGreen),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "${AppConfig.APP_NAME_BN} (${AppConfig.APP_NAME}) · সংস্করণ ${BengaliFormat.toBengaliDigits(AppConfig.APP_VERSION)}",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DeepEmerald,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = AppConfig.SCALE_DISCLAIMER,
                         style = MaterialTheme.typography.bodySmall,
-                        color = DarkText
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = AppConfig.PRIVACY_NOTE,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MutedText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    OutlinedButton(
+                        onClick = onOpenAttribution,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_attribution_button")
+                    ) {
+                        Text("অডিও, কুরআন ও ফন্ট লাইসেন্স তথ্যসূত্র")
+                    }
                 }
             }
         }
@@ -653,7 +665,7 @@ fun ProfileScreen(
         DistrictSelectorDialog(
             currentDistrictId = s.districtId,
             onSelect = { id ->
-                onUpdateSettings { it.copy(districtId = id) }
+                onUpdateSettings { it.copy(districtId = id, useGpsCoordinates = false) }
                 showDistrictDialog = false
             },
             onDismiss = { showDistrictDialog = false }

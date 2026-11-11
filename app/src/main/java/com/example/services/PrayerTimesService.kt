@@ -3,6 +3,7 @@ package com.example.services
 import com.example.config.BengaliFormat
 import com.example.data.AppSettingsEntity
 import java.util.Calendar
+import java.util.TimeZone
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.acos
@@ -75,10 +76,24 @@ data class DailyPrayerSchedule(
     val previousPrayerNameBn: String = "",
     val previousPrayerEpochMillis: Long = 0L,
     val nextPrayerEpochMillis: Long = 0L,
-    val intervalProgressFraction: Float = 0f
+    val intervalProgressFraction: Float = 0f,
+    val isUsingGpsCoordinates: Boolean = false,
+    val effectiveLatitude: Double = district.latitude,
+    val effectiveLongitude: Double = district.longitude,
+    val locationLabelBn: String = district.nameBn,
+    val timeZoneId: String = BengaliFormat.dhakaTimeZone.id
 ) {
     val nextPrayerKey: String get() = prayers.find { it.isNext }?.key ?: "fajr"
 }
+
+data class ResolvedPrayerLocation(
+    val district: BangladeshDistrict,
+    val latitude: Double,
+    val longitude: Double,
+    val isPreciseGps: Boolean,
+    val displayNameBn: String,
+    val timeZone: TimeZone
+)
 
 data class DayPrayerEpochs(
     val fajr: Long,
@@ -181,25 +196,70 @@ object PrayerTimesService {
         districts.find { it.id == id } ?: districts.first()
 
     /**
+     * Resolves exact prayer calculation location and timezone.
+     * Uses persisted precise GPS coordinates when enabled and valid; otherwise uses selected district centroid.
+     */
+    fun resolveLocation(settings: AppSettingsEntity): ResolvedPrayerLocation {
+        val selectedDistrict = getDistrictById(settings.districtId)
+        val lat = settings.gpsLatitude
+        val lon = settings.gpsLongitude
+        val hasValidGps = settings.useGpsCoordinates &&
+            lat != null && lon != null &&
+            lat.isFinite() && lon.isFinite() &&
+            lat in -90.0..90.0 && lon in -180.0..180.0
+
+        return if (hasValidGps) {
+            val safeLat = lat!!
+            val safeLon = lon!!
+            val nearest = findNearestDistrict(safeLat, safeLon)
+            val isInsideBangladesh = safeLat in 20.3..26.7 && safeLon in 88.0..92.8
+            val tz = if (isInsideBangladesh) BengaliFormat.dhakaTimeZone else TimeZone.getDefault()
+            val label = if (isInsideBangladesh) {
+                "${nearest.nameBn} (নির্ভুল GPS)"
+            } else {
+                "বর্তমান অবস্থান (GPS)"
+            }
+            ResolvedPrayerLocation(
+                district = nearest,
+                latitude = safeLat,
+                longitude = safeLon,
+                isPreciseGps = true,
+                displayNameBn = label,
+                timeZone = tz
+            )
+        } else {
+            ResolvedPrayerLocation(
+                district = selectedDistrict,
+                latitude = selectedDistrict.latitude,
+                longitude = selectedDistrict.longitude,
+                isPreciseGps = false,
+                displayNameBn = selectedDistrict.nameBn,
+                timeZone = BengaliFormat.dhakaTimeZone
+            )
+        }
+    }
+
+    /**
      * Calculates the 5 daily prayer times and next-prayer countdown for the given timestamp.
      */
     fun getPrayerSchedule(
         settings: AppSettingsEntity,
         nowMillis: Long = System.currentTimeMillis()
     ): DailyPrayerSchedule {
-        val district = getDistrictById(settings.districtId)
+        val resolved = resolveLocation(settings)
         val method = CalculationMethodOption.fromId(settings.calculationMethod)
         val asrJuristic = AsrJuristicOption.fromId(settings.asrMethod)
+        val tz = resolved.timeZone
 
-        val cal = Calendar.getInstance(BengaliFormat.dhakaTimeZone)
+        val cal = Calendar.getInstance(tz)
         cal.timeInMillis = nowMillis
 
-        val todayEpochs = computeDayPrayerEpochs(cal, district, method, asrJuristic, settings)
+        val todayEpochs = computeDayPrayerEpochs(cal, resolved, method, asrJuristic, settings)
 
-        val tomorrowCal = Calendar.getInstance(BengaliFormat.dhakaTimeZone)
+        val tomorrowCal = Calendar.getInstance(tz)
         tomorrowCal.timeInMillis = nowMillis
         tomorrowCal.add(Calendar.DAY_OF_YEAR, 1)
-        val tomorrowEpochs = computeDayPrayerEpochs(tomorrowCal, district, method, asrJuristic, settings)
+        val tomorrowEpochs = computeDayPrayerEpochs(tomorrowCal, resolved, method, asrJuristic, settings)
 
         val rawList = listOf(
             Triple("fajr", "ফজর", todayEpochs.fajr),
@@ -212,7 +272,7 @@ object PrayerTimesService {
         val nextTodayIndex = rawList.indexOfFirst { it.third > nowMillis }
 
         val prayers = rawList.mapIndexed { index, (key, nameBn, epoch) ->
-            val time24 = formatEpochToTime24(epoch)
+            val time24 = formatEpochToTime24(epoch, tz)
             SinglePrayerTime(
                 key = key,
                 nameBn = nameBn,
@@ -231,10 +291,10 @@ object PrayerTimesService {
         val previousPrayerMillis: Long
 
         if (nextTodayIndex == 0) {
-            val yesterdayCal = Calendar.getInstance(BengaliFormat.dhakaTimeZone)
+            val yesterdayCal = Calendar.getInstance(tz)
             yesterdayCal.timeInMillis = nowMillis
             yesterdayCal.add(Calendar.DAY_OF_YEAR, -1)
-            val yesterdayEpochs = computeDayPrayerEpochs(yesterdayCal, district, method, asrJuristic, settings)
+            val yesterdayEpochs = computeDayPrayerEpochs(yesterdayCal, resolved, method, asrJuristic, settings)
             val nextItem = prayers[0]
             nextPrayerName = nextItem.nameBn
             nextPrayerTimeBn = nextItem.timeBn12
@@ -252,7 +312,7 @@ object PrayerTimesService {
         } else {
             // After Isha -> Next prayer is tomorrow's Fajr
             val tomorrowFajrEpoch = tomorrowEpochs.fajr
-            val tomorrowFajr24 = formatEpochToTime24(tomorrowFajrEpoch)
+            val tomorrowFajr24 = formatEpochToTime24(tomorrowFajrEpoch, tz)
             nextPrayerName = "ফজর (আগামীকাল)"
             nextPrayerTimeBn = BengaliFormat.formatTime24ToBn12(tomorrowFajr24)
             nextTargetMillis = tomorrowFajrEpoch
@@ -264,11 +324,12 @@ object PrayerTimesService {
         val spanMillis = (nextTargetMillis - previousPrayerMillis).coerceAtLeast(1L)
         val elapsedMillis = (nowMillis - previousPrayerMillis).coerceIn(0L, spanMillis)
         val progressFraction = (elapsedMillis.toFloat() / spanMillis.toFloat()).coerceIn(0f, 1f)
-        val sunrise24 = formatEpochToTime24(todayEpochs.sunrise)
+        val sunrise24 = formatEpochToTime24(todayEpochs.sunrise, tz)
         val sunriseBn12 = BengaliFormat.formatTime24ToBn12(sunrise24)
+        val highLatApprox = abs(resolved.latitude) > 48.5
 
         return DailyPrayerSchedule(
-            district = district,
+            district = resolved.district,
             method = method,
             asrJuristic = asrJuristic,
             prayers = prayers,
@@ -277,11 +338,16 @@ object PrayerTimesService {
             countdownSeconds = countdownSec,
             sunriseTime24 = sunrise24,
             sunriseTimeBn12 = sunriseBn12,
-            isFallbackDemo = false,
+            isFallbackDemo = highLatApprox,
             previousPrayerNameBn = previousPrayerName,
             previousPrayerEpochMillis = previousPrayerMillis,
             nextPrayerEpochMillis = nextTargetMillis,
-            intervalProgressFraction = progressFraction
+            intervalProgressFraction = progressFraction,
+            isUsingGpsCoordinates = resolved.isPreciseGps,
+            effectiveLatitude = resolved.latitude,
+            effectiveLongitude = resolved.longitude,
+            locationLabelBn = resolved.displayNameBn,
+            timeZoneId = tz.id
         )
     }
 
@@ -289,16 +355,16 @@ object PrayerTimesService {
         nowMillis: Long,
         settings: AppSettingsEntity
     ): DayPrayerEpochs {
-        val cal = Calendar.getInstance(BengaliFormat.dhakaTimeZone).apply { timeInMillis = nowMillis }
-        val district = getDistrictById(settings.districtId)
+        val resolved = resolveLocation(settings)
+        val cal = Calendar.getInstance(resolved.timeZone).apply { timeInMillis = nowMillis }
         val method = CalculationMethodOption.fromId(settings.calculationMethod)
         val asrJuristic = AsrJuristicOption.fromId(settings.asrMethod)
-        return computeDayPrayerEpochs(cal, district, method, asrJuristic, settings)
+        return computeDayPrayerEpochs(cal, resolved, method, asrJuristic, settings)
     }
 
     private fun computeDayPrayerEpochs(
         dayCal: Calendar,
-        district: BangladeshDistrict,
+        location: ResolvedPrayerLocation,
         method: CalculationMethodOption,
         asrJuristic: AsrJuristicOption,
         settings: AppSettingsEntity
@@ -306,23 +372,35 @@ object PrayerTimesService {
         val year = dayCal.get(Calendar.YEAR)
         val month = dayCal.get(Calendar.MONTH) + 1
         val day = dayCal.get(Calendar.DAY_OF_MONTH)
+        val tz = location.timeZone
 
-        val jd = julianDate(year, month, day) - district.longitude / (15.0 * 24.0)
+        val midnightCal = Calendar.getInstance(tz).apply {
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, month - 1)
+            set(Calendar.DAY_OF_MONTH, day)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val baseMillis = midnightCal.timeInMillis
+        val timeZoneHours = tz.getOffset(baseMillis + 12 * 3_600_000L) / 3_600_000.0
+
+        val jd = julianDate(year, month, day) - location.longitude / (15.0 * 24.0)
         val (decl, eqTime) = sunPosition(jd + 0.5)
 
-        val timeZoneHours = 6.0 // Asia/Dhaka is UTC+6 year-round
-        val dhuhrHours = 12.0 + timeZoneHours - (district.longitude / 15.0) - eqTime
+        val dhuhrHours = 12.0 + timeZoneHours - (location.longitude / 15.0) - eqTime
 
-        val fajrArc = hourAngle(district.latitude, decl, -method.fajrAngle)
-        val sunriseArc = hourAngle(district.latitude, decl, -0.833)
+        val fajrArc = hourAngle(location.latitude, decl, -method.fajrAngle)
+        val sunriseArc = hourAngle(location.latitude, decl, -0.833)
         val maghribArc = sunriseArc
 
         // Asr altitude angle based on shadow factor (1 for Shafi, 2 for Hanafi)
-        val latRad = degToRad(district.latitude)
+        val latRad = degToRad(location.latitude)
         val declRad = degToRad(decl)
         val asrAltRad = atan(1.0 / (asrJuristic.shadowFactor + tan(abs(latRad - declRad))))
         val asrAltDeg = radToDeg(asrAltRad)
-        val asrArc = hourAngle(district.latitude, decl, asrAltDeg)
+        val asrArc = hourAngle(location.latitude, decl, asrAltDeg)
 
         val fajrHours = dhuhrHours - fajrArc
         val sunriseHours = dhuhrHours - sunriseArc
@@ -333,19 +411,8 @@ object PrayerTimesService {
         val ishaHours = if (method.ishaMinutesAfterMaghrib > 0) {
             maghribHours + (method.ishaMinutesAfterMaghrib / 60.0)
         } else {
-            dhuhrHours + hourAngle(district.latitude, decl, -method.ishaAngle)
+            dhuhrHours + hourAngle(location.latitude, decl, -method.ishaAngle)
         }
-
-        val midnightCal = Calendar.getInstance(BengaliFormat.dhakaTimeZone).apply {
-            set(Calendar.YEAR, year)
-            set(Calendar.MONTH, month - 1)
-            set(Calendar.DAY_OF_MONTH, day)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val baseMillis = midnightCal.timeInMillis
 
         fun hoursToEpoch(hours: Double, offsetMinutes: Int): Long {
             val totalMinutes = Math.round(hours * 60.0).toInt() + offsetMinutes
@@ -389,8 +456,11 @@ object PrayerTimesService {
         return r * c
     }
 
-    private fun formatEpochToTime24(epochMillis: Long): String {
-        val cal = Calendar.getInstance(BengaliFormat.dhakaTimeZone)
+    private fun formatEpochToTime24(
+        epochMillis: Long,
+        tz: TimeZone = BengaliFormat.dhakaTimeZone
+    ): String {
+        val cal = Calendar.getInstance(tz)
         cal.timeInMillis = epochMillis
         val h = cal.get(Calendar.HOUR_OF_DAY)
         val m = cal.get(Calendar.MINUTE)

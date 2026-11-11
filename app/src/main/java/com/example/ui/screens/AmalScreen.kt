@@ -139,6 +139,7 @@ fun AmalScreen(
     onOpenAudioLibrary: (Int) -> Unit = {},
     onPlaySurahAudio: (SurahMeta) -> Unit = {},
     onPauseBackgroundAudio: () -> Unit = {},
+    isGlobalAudioPlaying: Boolean = false,
     onSelectArabicFontStyle: (String) -> Unit = {},
     onIncrementActiveDhikr: (DhikrEntity) -> Unit = {},
     onResetActiveDhikr: (DhikrEntity) -> Unit = {},
@@ -219,7 +220,8 @@ fun AmalScreen(
                         arabicFontStyleId = state.settings.quranArabicFontStyle,
                         onSelectArabicFontStyle = onSelectArabicFontStyle,
                         onPauseBackgroundAudio = onPauseBackgroundAudio,
-                        onOpenFullAudioLibrary = { onOpenAudioLibrary(0) }
+                        onOpenFullAudioLibrary = { onOpenAudioLibrary(0) },
+                        isGlobalAudioPlaying = isGlobalAudioPlaying
                     )
                 } else {
                     QuranHomeScreen(

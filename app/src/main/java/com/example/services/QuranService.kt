@@ -122,4 +122,32 @@ object QuranService {
         val a = String.format("%03d", ayahNumberInSurah)
         return "https://everyayah.com/data/Alafasy_128kbps/$s$a.mp3"
     }
+
+    /**
+     * Header Bismillah banner is shown above Ayah 1 for Surahs 2..114 EXCEPT At-Tawbah (9).
+     * Surah Al-Fatiha (1) includes Bismillah as Ayah 1:1 itself, so displaying a separate header banner duplicates it.
+     */
+    fun shouldShowHeaderBismillah(surahNumber: Int): Boolean =
+        surahNumber != 1 && surahNumber != 9
+
+    private val leadingBismillahRegex = Regex(
+        """^\s*ب[\u064E\u0650\u0651\u0652]*س[\u0652]*م[\u0650]*\s+[ٱا]لل[\u0651\u064E\u0670]*ه[\u0650]*\s+[ٱا]لر[\u0651\u064E]*ح[\u0652]*م[\u064E\u0670]*ن[\u0650]*\s+[ٱا]لر[\u0651\u064E]*ح[\u0650]*يم[\u0650]*\s+"""
+    )
+
+    /**
+     * Formats Ayah Arabic text purely for UI presentation without mutating verified raw JSON files.
+     * In the underlying Tanzil/AlQuran-Cloud Uthmani dataset, Surahs 2..114 (except 9) prepend Bismillah
+     * inside Ayah 1 (while Ayah 1's Bengali translation omits Bismillah because the Surah header already prints it).
+     */
+    fun formatAyahArabicForDisplay(
+        surahNumber: Int,
+        ayahNumberInSurah: Int,
+        rawArabicText: String
+    ): String {
+        if (ayahNumberInSurah != 1 || surahNumber == 1 || surahNumber == 9) {
+            return rawArabicText
+        }
+        val stripped = rawArabicText.replaceFirst(leadingBismillahRegex, "")
+        return stripped.ifBlank { rawArabicText }
+    }
 }

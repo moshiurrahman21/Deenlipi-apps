@@ -63,10 +63,7 @@ import com.example.data.MorningEveningAdhkarLogEntity
 import com.example.services.AfterPrayerAmalService
 import com.example.services.AmalAvailabilityService
 import com.example.services.MorningEveningAdhkarItem
-import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DeepEmerald
-import com.example.ui.theme.MutedText
-import com.example.ui.theme.OffWhite
 import com.example.ui.theme.PrimaryGreen
 import com.example.ui.theme.QuranArabicFontFamily
 import com.example.ui.theme.SoftGold
@@ -77,6 +74,7 @@ fun MorningEveningAdhkarScreen(
     initialPeriod: String = "MORNING", // "MORNING" or "EVENING"
     todayDate: String = BengaliFormat.todayDateKey(),
     adhkarLogs: List<MorningEveningAdhkarLogEntity>,
+    arabicFontStyleId: String = "UTHMANI",
     onToggleAdhkar: (date: String, period: String, adhkarId: String, completed: Boolean) -> Unit,
     onBack: () -> Unit
 ) {
@@ -112,7 +110,7 @@ fun MorningEveningAdhkarScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(OffWhite)
+            .background(MaterialTheme.colorScheme.background)
     ) {
         // --- Top Bar ---
         Surface(
@@ -266,7 +264,7 @@ fun MorningEveningAdhkarScreen(
                 Text(
                     text = "${BengaliFormat.number(currentIndex + 1)} / ${BengaliFormat.number(items.size)}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MutedText
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -281,9 +279,9 @@ fun MorningEveningAdhkarScreen(
                         .fillMaxWidth()
                         .padding(bottom = 8.dp)
                         .clickable { currentIndex -= 1 },
-                    colors = CardDefaults.cardColors(containerColor = CardWhite.copy(alpha = 0.7f)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(0.5.dp, PrimaryGreen.copy(alpha = 0.2f))
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
                 ) {
                     Row(
                         modifier = Modifier
@@ -296,21 +294,21 @@ fun MorningEveningAdhkarScreen(
                             Icon(
                                 imageVector = Icons.Default.NavigateBefore,
                                 contentDescription = null,
-                                tint = MutedText,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "পূর্ববর্তী: ${prevItem.titleBn}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MutedText
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         if (prevCompleted) {
                             Text(
                                 text = "✓ সম্পন্ন",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = PrimaryGreen,
+                                color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -321,11 +319,11 @@ fun MorningEveningAdhkarScreen(
             // --- Current Active Adhkar Card ---
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(
                     width = if (isCurrentCompleted) 1.5.dp else 1.dp,
-                    color = if (isCurrentCompleted) SoftGold else PrimaryGreen.copy(alpha = 0.3f)
+                    color = if (isCurrentCompleted) SoftGold else MaterialTheme.colorScheme.outlineVariant
                 ),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
@@ -344,7 +342,7 @@ fun MorningEveningAdhkarScreen(
                             text = currentItem.titleBn,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = DeepEmerald,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
                         Surface(
@@ -355,7 +353,7 @@ fun MorningEveningAdhkarScreen(
                                 text = "${BengaliFormat.number(currentItem.count)} বার",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isCurrentCompleted) Color.White else DeepEmerald,
+                                color = if (isCurrentCompleted) Color.White else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -368,6 +366,7 @@ fun MorningEveningAdhkarScreen(
                         text = currentItem.arabicText,
                         style = arabicTextStyle(
                             fontSize = 25.sp,
+                            styleId = arabicFontStyleId,
                             lineHeightMultiplier = 1.95f
                         ),
                         color = MaterialTheme.colorScheme.primary,
@@ -378,7 +377,7 @@ fun MorningEveningAdhkarScreen(
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
-                    HorizontalDivider(color = PrimaryGreen.copy(alpha = 0.15f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Spacer(modifier = Modifier.height(12.dp))
 
                     // Pronunciation
@@ -415,7 +414,7 @@ fun MorningEveningAdhkarScreen(
 
                     // Reference & Benefit
                     Surface(
-                        color = OffWhite,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -430,7 +429,7 @@ fun MorningEveningAdhkarScreen(
                             Text(
                                 text = currentItem.benefitBn,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MutedText
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -447,7 +446,7 @@ fun MorningEveningAdhkarScreen(
                         enabled = availability.isAvailable,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (isCurrentCompleted) PrimaryGreen else DeepEmerald,
-                            disabledContainerColor = Color(0xFFD6DFDC)
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant
                         ),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
@@ -471,7 +470,7 @@ fun MorningEveningAdhkarScreen(
                         } else {
                             Text(
                                 text = if (availability.isAvailable) "সম্পন্ন করুন" else "সময় হলে সম্পন্ন করতে পারবেন",
-                                color = if (availability.isAvailable) Color.White else Color.Gray,
+                                color = if (availability.isAvailable) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -487,9 +486,9 @@ fun MorningEveningAdhkarScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { currentIndex += 1 },
-                    colors = CardDefaults.cardColors(containerColor = CardWhite.copy(alpha = 0.85f)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(0.5.dp, PrimaryGreen.copy(alpha = 0.2f))
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Row(
                         modifier = Modifier
@@ -508,7 +507,7 @@ fun MorningEveningAdhkarScreen(
                             Text(
                                 text = nextItem.titleBn,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = DeepEmerald
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                         Icon(

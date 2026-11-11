@@ -39,6 +39,8 @@ import com.example.services.JannahGardenService
 import com.example.services.LifeGrowthService
 import com.example.services.QuranProgressService
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 /**
@@ -46,6 +48,8 @@ import java.util.UUID
  * Can be swapped for Firebase/Supabase/REST later by replacing this implementation.
  */
 class DinlipiRepository(private val dao: DinlipiDao) {
+
+    private val settingsMutex = Mutex()
 
     val settingsFlow: Flow<AppSettingsEntity?> = dao.observeSettings()
     val deedsFlow: Flow<List<DeedEntity>> = dao.observeAllDeeds()
@@ -142,9 +146,11 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     }
 
     suspend fun updateSettings(transform: (AppSettingsEntity) -> AppSettingsEntity) {
-        val current = getSettings()
-        val updated = transform(current).copy(updatedAt = System.currentTimeMillis())
-        dao.upsertSettings(updated)
+        settingsMutex.withLock {
+            val current = getSettings()
+            val updated = transform(current).copy(updatedAt = System.currentTimeMillis())
+            dao.upsertSettings(updated)
+        }
     }
 
     // --- Deeds ---

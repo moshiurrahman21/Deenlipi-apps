@@ -71,6 +71,9 @@ data class AppSettingsEntity(
     val lastAudioReciterId: String = "alafasy",
     val lastAudioSurahNumber: Int = 1,
     val lastAudioPositionMs: Long = 0L,
+    val useGpsCoordinates: Boolean = false,
+    val gpsLatitude: Double? = null,
+    val gpsLongitude: Double? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )

@@ -54,7 +54,9 @@ class Sprint28UnitTest {
         assertTrue(alafasy.buildSurahUrl(1).endsWith("/001.mp3"))
         assertTrue(alafasy.buildSurahUrl(114).endsWith("/114.mp3"))
 
-        assertTrue(DinlipiAudioCatalog.NASHEED_TRACKS.size >= 5)
+        // Sprint 2.9 isolated 2 unverified Wikimedia Commons items into QUARANTINED_UNVERIFIED_TRACKS.
+        assertEquals(4, DinlipiAudioCatalog.NASHEED_TRACKS.size)
+        assertEquals(2, DinlipiAudioCatalog.QUARANTINED_UNVERIFIED_TRACKS.size)
         DinlipiAudioCatalog.NASHEED_TRACKS.forEach { track ->
             assertTrue(track.streamUrl.startsWith("https://"))
             assertTrue(track.durationSeconds > 0)

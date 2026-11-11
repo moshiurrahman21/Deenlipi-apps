@@ -17,6 +17,7 @@ import com.example.MainActivity
 /**
  * Background Media3 MediaSessionService providing system media notification,
  * lock screen controls, audio focus management, and cross-screen audio continuity.
+ * Single-instance player guarantees only one Surah or track plays at a time.
  */
 @OptIn(UnstableApi::class)
 class DinlipiMediaPlaybackService : MediaSessionService() {
@@ -69,6 +70,8 @@ class DinlipiMediaPlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         mediaSession?.run {
+            player.stop()
+            player.clearMediaItems()
             player.release()
             release()
         }
