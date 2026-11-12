@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.config.AppConfig
 import com.example.data.AppSettingsEntity
 import com.example.data.DhikrEntity
 import com.example.data.DinlipiDatabase
@@ -131,7 +132,8 @@ class Sprint28RobolectricTest {
                     DinlipiDatabase.MIGRATION_7_8,
                     DinlipiDatabase.MIGRATION_8_9,
                     DinlipiDatabase.MIGRATION_9_10,
-                    DinlipiDatabase.MIGRATION_10_11
+                    DinlipiDatabase.MIGRATION_10_11,
+                    DinlipiDatabase.MIGRATION_11_12
                 )
                 .allowMainThreadQueries()
                 .build()
@@ -150,7 +152,7 @@ class Sprint28RobolectricTest {
                 val exported = BackupRestoreService.exportBackupJson(dao)
                 val preview = BackupRestoreService.validateAndPreviewBackup(exported)
                 assertTrue(preview.isSuccess)
-                assertEquals(11, preview.getOrNull()?.payload?.schemaVersion)
+                assertEquals(AppConfig.BACKUP_SCHEMA_VERSION, preview.getOrNull()?.payload?.schemaVersion)
             } finally {
                 db.close()
             }

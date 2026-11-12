@@ -76,6 +76,7 @@ import com.example.ui.screens.DigitalTasbihScreen
 import com.example.ui.screens.FocusSessionScreen
 import com.example.ui.screens.GardenScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.MasnunDuaScreen
 import com.example.ui.screens.MiniAudioPlayerBar
 import com.example.ui.screens.MorningEveningAdhkarScreen
 import com.example.ui.screens.MyLifeScreen
@@ -126,6 +127,7 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
     val quranHistory by viewModel.quranHistory.collectAsStateWithLifecycle()
     val quranLastRead by viewModel.quranLastRead.collectAsStateWithLifecycle()
     val quranGoal by viewModel.quranGoal.collectAsStateWithLifecycle()
+    val favoriteDuaIds by viewModel.favoriteDuaIds.collectAsStateWithLifecycle()
     val quranDailyAyahProgress by viewModel.quranDailyAyahProgress.collectAsStateWithLifecycle()
     val quranDailyProgressSummary by viewModel.quranDailyProgressSummary.collectAsStateWithLifecycle()
     val quranWeeklyProgress by viewModel.quranWeeklyProgress.collectAsStateWithLifecycle()
@@ -541,6 +543,18 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                 }
                             )
                         }
+                        activeFullScreen == "dua_library" -> {
+                            MasnunDuaScreen(
+                                favoriteDuaIds = favoriteDuaIds,
+                                habits = state.habits,
+                                arabicFontStyleId = state.settings.quranArabicFontStyle,
+                                onToggleFavorite = { duaId -> viewModel.toggleFavoriteDua(duaId) },
+                                onAddDuaToAmal = { dua, target, updateIfExists ->
+                                    viewModel.addDuaToAmal(dua, target, updateIfExists)
+                                },
+                                onBack = { activeFullScreen = null }
+                            )
+                        }
                     }
                 } else {
                     when (selectedTab) {
@@ -575,6 +589,9 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                             },
                             onGoToTasbih = {
                                 activeFullScreen = "tasbih"
+                            },
+                            onGoToDuaLibrary = {
+                                activeFullScreen = "dua_library"
                             },
                             onGoToGarden = { preferred ->
                                 activeFullScreen = if (preferred == GardenType.LIFE.id) "garden_LIFE" else "garden_JANNAH"
@@ -730,6 +747,9 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                         },
                         onGoToTasbih = {
                             activeFullScreen = "tasbih"
+                        },
+                        onOpenDuaLibrary = {
+                            activeFullScreen = "dua_library"
                         },
                         onOpenJannahGarden = {
                             activeFullScreen = "garden_JANNAH"

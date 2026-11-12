@@ -1,0 +1,792 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AddTask
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.config.BengaliFormat
+import com.example.data.HabitEntity
+import com.example.services.DuaCategory
+import com.example.services.MasnunDuaItem
+import com.example.services.MasnunDuaService
+import com.example.ui.theme.arabicTextStyle
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun MasnunDuaScreen(
+    favoriteDuaIds: Set<String>,
+    habits: List<HabitEntity>,
+    arabicFontStyleId: String = "UTHMANI",
+    onToggleFavorite: (String) -> Unit,
+    onAddDuaToAmal: (dua: MasnunDuaItem, dailyTarget: Int, updateIfExists: Boolean) -> Unit,
+    onBack: () -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf<DuaCategory?>(null) }
+    var favoritesOnly by remember { mutableStateOf(false) }
+
+    var detailDua by remember { mutableStateOf<MasnunDuaItem?>(null) }
+    var targetDialogDua by remember { mutableStateOf<MasnunDuaItem?>(null) }
+
+    val linkedHabitsByDuaId = remember(habits) {
+        habits.filter { !it.archived && !it.sourceDuaId.isNullOrBlank() }
+            .associateBy { it.sourceDuaId!! }
+    }
+
+    val filteredDuas = remember(searchQuery, selectedCategory, favoritesOnly, favoriteDuaIds) {
+        MasnunDuaService.filterDuas(
+            query = searchQuery,
+            selectedCategory = selectedCategory,
+            favoritesOnly = favoritesOnly,
+            favoriteIds = favoriteDuaIds
+        )
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = "মাসনূন দোয়া সংকলন",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "যাচাইকৃত ${BengaliFormat.number(MasnunDuaService.verifiedDuas.size)}টি সহীহ ও হাসান দোয়া",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("dua_back_button")) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "পিছনে"
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface
+                )
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(innerPadding)
+        ) {
+            // Search box
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("দোয়া, অর্থ বা হাদিস সূত্র খুঁজুন...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "পরিষ্কার করুন")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .testTag("dua_search_input")
+            )
+
+            // Category & Favorite filter chips
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    FilterChip(
+                        selected = !favoritesOnly && selectedCategory == null,
+                        onClick = {
+                            favoritesOnly = false
+                            selectedCategory = null
+                        },
+                        label = { Text("সব (${BengaliFormat.number(MasnunDuaService.verifiedDuas.size)})") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        modifier = Modifier.testTag("dua_filter_all")
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = favoritesOnly,
+                        onClick = { favoritesOnly = !favoritesOnly },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (favoritesOnly) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text("পছন্দের (${BengaliFormat.number(favoriteDuaIds.size)})") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.secondary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondary
+                        ),
+                        modifier = Modifier.testTag("dua_filter_favorites")
+                    )
+                }
+                items(MasnunDuaService.categories, key = { it.id }) { category ->
+                    val isSelected = !favoritesOnly && selectedCategory == category
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = {
+                            favoritesOnly = false
+                            selectedCategory = if (selectedCategory == category) null else category
+                        },
+                        label = { Text(category.labelBn) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        modifier = Modifier.testTag("dua_category_${category.id}")
+                    )
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("dua_list"),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Verified,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "প্রাথমিক হাদিসগ্রন্থ ও কুরআন থেকে যাচাইকৃত মাসনূন দোয়া — অফলাইনে সম্পূর্ণ পাঠযোগ্য।",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+
+                if (filteredDuas.isEmpty()) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("dua_empty_state")
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = if (favoritesOnly && favoriteDuaIds.isEmpty()) {
+                                        "এখনো কোনো দোয়া পছন্দের তালিকায় সংরক্ষিত হয়নি"
+                                    } else {
+                                        "এই অনুসন্ধানে কোনো দোয়া পাওয়া যায়নি"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        searchQuery = ""
+                                        selectedCategory = null
+                                        favoritesOnly = false
+                                    }
+                                ) {
+                                    Text("সব দোয়া দেখুন")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    items(filteredDuas, key = { it.id }) { dua ->
+                        val isFavorite = dua.id in favoriteDuaIds
+                        val linkedHabit = linkedHabitsByDuaId[dua.id]
+                        DuaLibraryCard(
+                            dua = dua,
+                            isFavorite = isFavorite,
+                            linkedHabit = linkedHabit,
+                            arabicFontStyleId = arabicFontStyleId,
+                            onToggleFavorite = { onToggleFavorite(dua.id) },
+                            onViewDetails = { detailDua = dua },
+                            onOpenAddToAmal = { targetDialogDua = dua }
+                        )
+                    }
+                }
+
+                item { Spacer(modifier = Modifier.height(20.dp)) }
+            }
+        }
+    }
+
+    detailDua?.let { selectedDua ->
+        val linkedHabit = linkedHabitsByDuaId[selectedDua.id]
+        val isFav = selectedDua.id in favoriteDuaIds
+        DuaDetailsDialog(
+            dua = selectedDua,
+            isFavorite = isFav,
+            linkedHabit = linkedHabit,
+            arabicFontStyleId = arabicFontStyleId,
+            onToggleFavorite = { onToggleFavorite(selectedDua.id) },
+            onAddOrUpdateAmal = {
+                detailDua = null
+                targetDialogDua = selectedDua
+            },
+            onDismiss = { detailDua = null }
+        )
+    }
+
+    targetDialogDua?.let { duaToAdd ->
+        val linkedHabit = linkedHabitsByDuaId[duaToAdd.id]
+        AddDuaToAmalDialog(
+            dua = duaToAdd,
+            existingLinkedHabit = linkedHabit,
+            onConfirm = { target ->
+                onAddDuaToAmal(duaToAdd, target, true)
+                targetDialogDua = null
+            },
+            onDismiss = { targetDialogDua = null }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DuaLibraryCard(
+    dua: MasnunDuaItem,
+    isFavorite: Boolean,
+    linkedHabit: HabitEntity?,
+    arabicFontStyleId: String,
+    onToggleFavorite: () -> Unit,
+    onViewDetails: () -> Unit,
+    onOpenAddToAmal: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(
+            width = if (linkedHabit != null) 1.5.dp else 1.dp,
+            color = if (linkedHabit != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("dua_card_${dua.id}")
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = dua.titleBn,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = dua.category.labelBn,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = dua.hadithGradingBn,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        if (linkedHabit != null) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "আমলে যুক্ত · দৈনিক ${BengaliFormat.number(linkedHabit.dailyTarget)} বার",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.testTag("dua_fav_${dua.id}")
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                        contentDescription = if (isFavorite) "পছন্দ থেকে সরান" else "পছন্দে যোগ করুন",
+                        tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Arabic block
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = dua.arabicText,
+                    style = arabicTextStyle(
+                        fontSize = 21.sp,
+                        styleId = arabicFontStyleId
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Separate pronunciation
+            Text(
+                text = "উচ্চারণ:",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = dua.pronunciationBn,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Separate meaning
+            Text(
+                text = "অর্থ:",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            Text(
+                text = dua.meaningBn,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "সূত্র: ${dua.referenceBn}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onViewDetails,
+                    modifier = Modifier.testTag("dua_detail_${dua.id}")
+                ) {
+                    Text("বিস্তারিত")
+                }
+                Button(
+                    onClick = onOpenAddToAmal,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (linkedHabit != null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                        contentColor = if (linkedHabit != null) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier.testTag("dua_add_amal_${dua.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AddTask,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (linkedHabit != null) "লক্ষ্য আপডেট" else "আমলে যোগ করুন")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DuaDetailsDialog(
+    dua: MasnunDuaItem,
+    isFavorite: Boolean,
+    linkedHabit: HabitEntity?,
+    arabicFontStyleId: String,
+    onToggleFavorite: () -> Unit,
+    onAddOrUpdateAmal: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = dua.titleBn,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                        contentDescription = if (isFavorite) "পছন্দ থেকে সরান" else "পছন্দে যোগ করুন",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = dua.arabicText,
+                        style = arabicTextStyle(
+                            fontSize = 22.sp,
+                            styleId = arabicFontStyleId
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp)
+                    )
+                }
+                Text(
+                    text = "উচ্চারণ:",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(text = dua.pronunciationBn, style = MaterialTheme.typography.bodyMedium)
+
+                Text(
+                    text = "অর্থ:",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(text = dua.meaningBn, style = MaterialTheme.typography.bodyMedium)
+
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = "কখন পড়বেন: ${dua.occasionBn}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "ফযীলত: ${dua.benefitBn}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "সূত্র: ${dua.referenceBn} · মান: ${dua.hadithGradingBn}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onAddOrUpdateAmal,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Text(if (linkedHabit != null) "আমল লক্ষ্য আপডেট" else "আমলে যোগ করুন")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("বন্ধ করুন")
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddDuaToAmalDialog(
+    dua: MasnunDuaItem,
+    existingLinkedHabit: HabitEntity?,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val initialTarget = existingLinkedHabit?.dailyTarget ?: dua.recommendedDailyTarget
+    var targetText by remember(dua.id, existingLinkedHabit?.dailyTarget) {
+        mutableStateOf(initialTarget.toString())
+    }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    val presets = remember(dua.recommendedDailyTarget) {
+        listOf(1, 3, 7, 33, 100, dua.recommendedDailyTarget).distinct().sorted()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (existingLinkedHabit != null) {
+                    "আমল লক্ষ্য আপডেট করুন"
+                } else {
+                    "আমল তালিকায় দোয়া যোগ করুন"
+                },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = dua.titleBn,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (existingLinkedHabit != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "এই দোয়াটি ইতিমধ্যেই আপনার আমল তালিকায় যুক্ত আছে। নতুন দৈনিক লক্ষ্য সংরক্ষণ করলে ডুপ্লিকেট ছাড়াই লক্ষ্য আপডেট হবে।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "সুন্নাহ অনুযায়ী প্রস্তাবিত দৈনিক লক্ষ্য: ${BengaliFormat.number(dua.recommendedDailyTarget)} বার",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    presets.forEach { preset ->
+                        FilterChip(
+                            selected = targetText.trim() == preset.toString(),
+                            onClick = {
+                                targetText = preset.toString()
+                                errorMessage = null
+                            },
+                            label = { Text("${BengaliFormat.number(preset)} বার") },
+                            modifier = Modifier.testTag("dua_target_preset_$preset")
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = targetText,
+                    onValueChange = {
+                        if (it.length <= 3) {
+                            targetText = it
+                            errorMessage = null
+                        }
+                    },
+                    label = { Text("দৈনিক লক্ষ্য (১ থেকে ৯৯৯)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dua_target_input")
+                )
+
+                errorMessage?.let { err ->
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val parsed = targetText.trim().toIntOrNull()
+                    if (parsed == null || parsed !in 1..999) {
+                        errorMessage = "দয়া করে ১ থেকে ৯৯৯ এর মধ্যে একটি সংখ্যা দিন"
+                    } else {
+                        onConfirm(parsed)
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                modifier = Modifier.testTag("dua_confirm_add_amal")
+            ) {
+                Text("সংরক্ষণ করুন")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("বাতিল")
+            }
+        }
+    )
+}
+

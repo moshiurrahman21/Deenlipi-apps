@@ -44,6 +44,9 @@ interface DinlipiDao {
     @Query("SELECT * FROM habits")
     suspend fun getAllHabitsOnce(): List<HabitEntity>
 
+    @Query("SELECT * FROM habits WHERE sourceDuaId = :sourceDuaId AND archived = 0 LIMIT 1")
+    suspend fun getActiveHabitBySourceDuaId(sourceDuaId: String): HabitEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertHabit(habit: HabitEntity)
 
@@ -250,6 +253,28 @@ interface DinlipiDao {
 
     @Query("DELETE FROM savings_deposits")
     suspend fun clearSavingsDeposits()
+
+    // --- Favorite Masnun Duas ---
+    @Query("SELECT * FROM favorite_duas ORDER BY createdAt DESC")
+    fun observeAllFavoriteDuas(): Flow<List<FavoriteDuaEntity>>
+
+    @Query("SELECT * FROM favorite_duas")
+    suspend fun getAllFavoriteDuasOnce(): List<FavoriteDuaEntity>
+
+    @Query("SELECT * FROM favorite_duas WHERE duaId = :duaId LIMIT 1")
+    suspend fun getFavoriteDuaById(duaId: String): FavoriteDuaEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFavoriteDua(favorite: FavoriteDuaEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFavoriteDuas(favorites: List<FavoriteDuaEntity>)
+
+    @Query("DELETE FROM favorite_duas WHERE duaId = :duaId")
+    suspend fun deleteFavoriteDua(duaId: String)
+
+    @Query("DELETE FROM favorite_duas")
+    suspend fun clearFavoriteDuas()
 
     // --- Prayer Records ---
     @Query("SELECT * FROM prayer_records WHERE date = :date")
@@ -684,6 +709,7 @@ interface DinlipiDao {
         clearGardenPlants()
         clearActiveFocusSession()
         clearFocusSessions()
+        clearFavoriteDuas()
         upsertSettings(resetSettings)
         upsertHabit(defaultHabit)
     }
@@ -714,7 +740,8 @@ interface DinlipiDao {
         gardenPlants: List<GardenPlantEntity> = emptyList(),
         gardenActivities: List<GardenActivityEntity> = emptyList(),
         focusSessions: List<FocusSessionEntity> = emptyList(),
-        quranDailyAyahProgress: List<QuranDailyAyahProgressEntity> = emptyList()
+        quranDailyAyahProgress: List<QuranDailyAyahProgressEntity> = emptyList(),
+        favoriteDuas: List<FavoriteDuaEntity> = emptyList()
     ) {
         clearDeeds()
         clearHabitLogs()
@@ -741,6 +768,7 @@ interface DinlipiDao {
         clearGardenPlants()
         clearActiveFocusSession()
         clearFocusSessions()
+        clearFavoriteDuas()
 
         upsertSettings(settings)
         insertDeeds(deeds)
@@ -773,5 +801,6 @@ interface DinlipiDao {
         insertGardenPlants(gardenPlants.distinctBy { it.id })
         insertGardenActivitiesIgnore(gardenActivities.distinctBy { it.dedupKey })
         insertFocusSessionsIgnore(focusSessions.distinctBy { it.dedupKey })
+        insertFavoriteDuas(favoriteDuas.distinctBy { it.duaId })
     }
 }

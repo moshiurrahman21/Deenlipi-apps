@@ -93,13 +93,17 @@ data class DeedEntity(
 )
 
 @JsonClass(generateAdapter = true)
-@Entity(tableName = "habits")
+@Entity(
+    tableName = "habits",
+    indices = [Index(value = ["sourceDuaId"])]
+)
 data class HabitEntity(
     @PrimaryKey val id: String = UUID.randomUUID().toString(),
     val title: String,
     val dailyTarget: Int = 1,
     val sortOrder: Int = 0,
     val archived: Boolean = false,
+    val sourceDuaId: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -497,4 +501,11 @@ data class QuranDailyAyahProgressEntity(
     val ayahNumber: Int,
     val progressType: String = "READING", // "READING" | "MEMORIZATION"
     val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(tableName = "favorite_duas")
+data class FavoriteDuaEntity(
+    @PrimaryKey val duaId: String,
+    val createdAt: Long = System.currentTimeMillis()
 )

@@ -83,3 +83,35 @@ Strict gate (`isEligibleDhikrId`): only `4` + `1` = `5` curated authentic Paradi
   - `hadith_4`: সুনান আবু দাউদ (`৪৮১১`) — `مَنْ لاَ يَشْكُرُ النَّاسَ لاَ يَشْكُرُ اللَّهَ` (`Verified` — সহীহ, আলবানী / তিরমিযী ১৯৫৪; explicit label `হাদিসের বাণী`)
 - **Reflections (`3`):** `reflection_1..3` — explicitly categorized as `QuoteCategory.REFLECTION` ("দিনলিপি আত্মউন্নয়ন চিন্তা"), never disguised as Quran/Hadith (`Verified`).
 
+---
+
+## 6. Masnun Dua Library ([`MasnunDuaService.kt`](file:///c:/Users/mdmos/Downloads/dinlipi/app/src/main/java/com/example/services/MasnunDuaService.kt))
+
+28 offline verified Masnun Duas & Adhkar across 9 categories (`সকাল ও সন্ধ্যা`, `ঘুম ও জাগরণ`, `সালাত ও মসজিদ`, `খাদ্য ও পানীয়`, `ঘর ও সফর`, `পবিত্রতা ও প্রাকৃতিক দোয়া`, `বিপদ ও প্রশান্তি`, `ইস্তেগফার ও তাসবিহ`, `ইলম, রিযিক ও কল্যাণ`). All items exclude `Da'if` narrations:
+
+- `asbahna_mulk` / `amsayna_mulk`: সহীহ মুসলিম (`২৭২৩`) — `সহীহ` (`Verified`)
+- `bismillahillazi_la_yadurru`: সুনান আবু দাউদ (`৫০৮৮`), জামে আত-তিরমিযী (`৩৩৮৮`) — `সহীহ` (`Verified`)
+- `before_sleep` / `waking_up`: সহীহ বুখারী (`৬৩২৪`) — `সহীহ` (`Verified`)
+- `astaghfirullah_salam`: সহীহ মুসলিম (`৫৯১`) — `সহীহ` (`Verified`)
+- `allahumma_ainni`: সুনান আবু দাউদ (`১৫২২`) — `সহীহ` (`Verified`)
+- `entering_mosque` / `leaving_mosque`: সহীহ মুসলিম (`৭১৩`) — `সহীহ` (`Verified`)
+- `before_eating`: সুনান আবু দাউদ (`৩৭৬৭`), জামে আত-তিরমিযী (`১৮৫৮`) — `সহীহ` (`Verified`)
+- `forgot_bismillah_eating`: জামে আত-তিরমিযী (`১৮৫৮`) — `সহীহ` (`Verified`)
+- `after_eating_bukhari`: সহীহ বুখারী (`৫৪৫৮`) — `সহীহ` (`Verified`)
+- `after_eating_majah`: সুনান ইবনে মাজাহ (`৩২৮৫`), জামে আত-তিরমিযী (`৩৪৫৮`) — `হাসান` (`Verified`)
+- `leaving_home`: সুনান আবু দাউদ (`৫০৯৫`), জামে আত-তিরমিযী (`৩৪২৬`) — `সহীহ` (`Verified`) (Note: Abu Dawud 5096 entering-home Dua excluded due to `Da'if` grading)
+- `travel_dua`: সহীহ মুসলিম (`১৩৪২`) — `সহীহ` (`Verified`)
+- `entering_washroom`: সহীহ বুখারী (`১৪২`), সহীহ মুসলিম (`৩৭৫`) — `সহীহ` (`Verified`)
+- `leaving_washroom`: সুনান আবু দাউদ (`৩০`), জামে আত-তিরমিযী (`৭`), সুনান ইবনে মাজাহ (`৩০০`) — `সহীহ` (`Verified`)
+- `beneficial_rain`: সহীহ বুখারী (`১০৩২`), সুনান আন-নাসাঈ (`১৫২৩`) — `সহীহ` (`Verified`)
+- `distress_karb`: সহীহ বুখারী (`৬৩৪৬`), সহীহ মুসলিম (`২৭৩০`) — `সহীহ` (`Verified`)
+- `worry_grief`: সহীহ বুখারী (`৬৩৬৯`) — `সহীহ` (`Verified`)
+- `ya_hayyu_ya_qayyum`: জামে আত-তিরমিযী (`৩৫২৪`) — `হাসান` (`Verified`)
+- `hasbunallah`: সহীহ বুখারী (`৪৫৬৩`) — `সহীহ` (`Verified`)
+- `sayyidul_istighfar`: সহীহ বুখারী (`৬৩০৬`) — `সহীহ` (`Verified`)
+- `la_hawla`: সহীহ বুখারী (`৪২০৫`) — `সহীহ` (`Verified`)
+- `la_ilaha_illallah_wahdahu`: সহীহ বুখারী (`৩২৯৩`) — `সহীহ` (`Verified`)
+- `salawat_ibrahimi_short`: সহীহ বুখারী (`৩৩৭০`) — `সহীহ` (`Verified`)
+- `ilm_rizq_amal`: সুনান ইবনে মাজাহ (`৯২৫`) — `সহীহ (দারুসসালাম)` (`Verified`)
+- `rabbana_fid_dunya`: সূরা আল-বাকারা (`২:২০১`), সহীহ বুখারী (`৪৫২২`, `৬৩৮৯`) — `কুরআনের দোয়া / সহীহ` (`Verified`)
+

@@ -233,7 +233,7 @@ class Sprint29UnitTest {
         )
         val validPreview = BackupRestoreService.validateAndPreviewBackup(adapter.toJson(validPayload))
         assertTrue(validPreview.isSuccess)
-        assertEquals(11, validPreview.getOrNull()?.payload?.schemaVersion)
+        assertEquals(AppConfig.BACKUP_SCHEMA_VERSION, validPreview.getOrNull()?.payload?.schemaVersion)
         assertEquals(true, validPreview.getOrNull()?.payload?.settings?.useGpsCoordinates)
 
         val invalidLatPayload = validPayload.copy(

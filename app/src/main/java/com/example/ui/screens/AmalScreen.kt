@@ -141,6 +141,7 @@ fun AmalScreen(
     onUpdateQuranDisplaySettings: (arabicFontSize: Float, bengaliFontSize: Float, showTranslation: Boolean) -> Unit = { _, _, _ -> },
     onGoToMorningEveningAdhkar: (String) -> Unit = {},
     onGoToTasbih: () -> Unit = {},
+    onOpenDuaLibrary: () -> Unit = {},
     onOpenJannahGarden: () -> Unit = {},
     onOpenAudioLibrary: (Int) -> Unit = {},
     onPlaySurahAudio: (SurahMeta) -> Unit = {},
@@ -266,6 +267,7 @@ fun AmalScreen(
                 onOpenQuran = { onSelectSubTab(1) },
                 onGoToMorningEveningAdhkar = onGoToMorningEveningAdhkar,
                 onGoToTasbih = onGoToTasbih,
+                onOpenDuaLibrary = onOpenDuaLibrary,
                 onOpenJannahGarden = onOpenJannahGarden,
                 onOpenAudioLibrary = onOpenAudioLibrary,
                 onIncrementActiveDhikr = onIncrementActiveDhikr,
@@ -417,6 +419,20 @@ private fun HabitTrackerSubScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (!habit.sourceDuaId.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "মাসনূন দোয়া সংযুক্ত",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                         }
 
                         IconButton(onClick = {
@@ -580,6 +596,7 @@ private fun IslamicCornerSubScreen(
     onOpenQuran: () -> Unit = {},
     onGoToMorningEveningAdhkar: (String) -> Unit = {},
     onGoToTasbih: () -> Unit = {},
+    onOpenDuaLibrary: () -> Unit = {},
     onOpenJannahGarden: () -> Unit = {},
     onOpenAudioLibrary: (Int) -> Unit = {},
     onIncrementActiveDhikr: (DhikrEntity) -> Unit = {},
@@ -1073,10 +1090,63 @@ private fun IslamicCornerSubScreen(
         }
 
         item {
-            VerifiedContentPlaceholderCard(
-                titleBn = "দৈনিক মাসনূন দোয়া (স্কিমা: /content/dua)",
-                descriptionBn = "হাদিস ও দোয়ার বিশুদ্ধতা রক্ষার্থে কোনো মনগড়া রেফারেন্স যুক্ত করা হয়নি। যাচাইকৃত দোয়া সংকলন এখানে যুক্ত হবে।"
-            )
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenDuaLibrary() }
+                    .testTag("islamic_corner_dua_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "দৈনিক মাসনূন দোয়া সংকলন",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${BengaliFormat.number(com.example.services.MasnunDuaService.verifiedDuas.size)}টি যাচাইকৃত দোয়া • অফলাইন ও আমলে যুক্ত করার সুবিধা",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
         }
     }
 
@@ -1089,62 +1159,6 @@ private fun IslamicCornerSubScreen(
             },
             onDismiss = { showDistrictPicker = false }
         )
-    }
-}
-
-@Composable
-private fun VerifiedContentPlaceholderCard(
-    titleBn: String,
-    descriptionBn: String
-) {
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.AutoMirrored.Filled.MenuBook,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = titleBn,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = AppConfig.VERIFIED_CONTENT_PLACEHOLDER,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(10.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = descriptionBn,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }
 

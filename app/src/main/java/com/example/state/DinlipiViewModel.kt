@@ -55,6 +55,7 @@ import com.example.services.JannahPlantDisplayState
 import com.example.services.JourneyHeartStatus
 import com.example.services.LifeGrowthPlantState
 import com.example.services.LifeGrowthService
+import com.example.services.MasnunDuaItem
 import com.example.services.PendingNudgeItem
 import com.example.services.PrayerTimesService
 import com.example.services.QuranDailyProgressSummary
@@ -162,6 +163,10 @@ class DinlipiViewModel(
 
     val quranLastRead: StateFlow<QuranLastReadEntity?> = repository.quranLastReadFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val favoriteDuaIds: StateFlow<Set<String>> = repository.favoriteDuasFlow
+        .map { list -> list.map { it.duaId }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     val quranGoal: StateFlow<QuranGoalEntity> = repository.quranGoalFlow
         .combine(MutableStateFlow(Unit)) { goal, _ ->
@@ -816,6 +821,34 @@ class DinlipiViewModel(
                 delta = delta,
                 maxTarget = habit.dailyTarget
             )
+        }
+    }
+
+    // --- Masnun Dua Actions ---
+    fun toggleFavoriteDua(duaId: String) {
+        viewModelScope.launch {
+            val added = repository.toggleFavoriteDua(duaId)
+            showToast(if (added) "পছন্দের দোয়ায় সংরক্ষিত হয়েছে" else "পছন্দের তালিকা থেকে সরানো হয়েছে")
+        }
+    }
+
+    fun addDuaToAmal(dua: MasnunDuaItem, dailyTarget: Int, updateIfExists: Boolean = false) {
+        viewModelScope.launch {
+            try {
+                when (val res = repository.addDuaToAmalList(dua, dailyTarget, updateIfExists)) {
+                    is DinlipiRepository.AddDuaToAmalResult.Added -> {
+                        showToast("‘${res.habit.title}’ আমল তালিকায় যুক্ত হয়েছে")
+                    }
+                    is DinlipiRepository.AddDuaToAmalResult.UpdatedTarget -> {
+                        showToast("‘${res.habit.title}’-এর দৈনিক লক্ষ্য আপডেট হয়েছে")
+                    }
+                    is DinlipiRepository.AddDuaToAmalResult.AlreadyLinked -> {
+                        showToast("এই দোয়াটি ইতিমধ্যেই আমল তালিকায় যুক্ত আছে")
+                    }
+                }
+            } catch (e: Exception) {
+                showToast(e.message ?: "দোয়াটি আমলে যুক্ত করা যায়নি")
+            }
         }
     }
 

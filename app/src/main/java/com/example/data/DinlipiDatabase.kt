@@ -34,9 +34,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         GardenActivityEntity::class,
         FocusSessionEntity::class,
         ActiveFocusSessionEntity::class,
-        QuranDailyAyahProgressEntity::class
+        QuranDailyAyahProgressEntity::class,
+        FavoriteDuaEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = true
 )
 abstract class DinlipiDatabase : RoomDatabase() {
@@ -537,6 +538,22 @@ abstract class DinlipiDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `habits` ADD COLUMN `sourceDuaId` TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_habits_sourceDuaId` ON `habits` (`sourceDuaId`)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `favorite_duas` (
+                        `duaId` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`duaId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): DinlipiDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -554,7 +571,8 @@ abstract class DinlipiDatabase : RoomDatabase() {
                         MIGRATION_7_8,
                         MIGRATION_8_9,
                         MIGRATION_9_10,
-                        MIGRATION_10_11
+                        MIGRATION_10_11,
+                        MIGRATION_11_12
                     )
                     // Note: Destructive migration is strictly forbidden to preserve user data
                     .build()

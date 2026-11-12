@@ -136,6 +136,7 @@ fun HomeScreen(
     onGoToQuran: () -> Unit = {},
     onGoToMorningEveningAdhkar: (String) -> Unit = {},
     onGoToTasbih: () -> Unit = {},
+    onGoToDuaLibrary: () -> Unit = {},
     onGoToGarden: (String) -> Unit = {},
     onGoToFocus: () -> Unit = {},
     onQuickStartFocus: () -> Unit = {}
@@ -271,7 +272,8 @@ fun HomeScreen(
             DailyAmalShortcutsCard(
                 currentTime24 = state.currentTime24,
                 onGoToMorningEveningAdhkar = onGoToMorningEveningAdhkar,
-                onGoToTasbih = onGoToTasbih
+                onGoToTasbih = onGoToTasbih,
+                onGoToDuaLibrary = onGoToDuaLibrary
             )
         }
 
@@ -825,7 +827,8 @@ private fun QuranContinueReadingCard(
 private fun DailyAmalShortcutsCard(
     currentTime24: String,
     onGoToMorningEveningAdhkar: (String) -> Unit,
-    onGoToTasbih: () -> Unit
+    onGoToTasbih: () -> Unit,
+    onGoToDuaLibrary: () -> Unit = {}
 ) {
     val currentHour = try {
         currentTime24.split(":")[0].toInt()
@@ -919,6 +922,46 @@ private fun DailyAmalShortcutsCard(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onGoToDuaLibrary() }
+                    .testTag("home_dua_shortcut")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "মাসনূন দোয়া সংকলন",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "দৈনন্দিন যাচাইকৃত দোয়া ও আমলে যোগ করার সুবিধা",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Text(
+                        text = "দেখুন",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }

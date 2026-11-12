@@ -7,6 +7,7 @@ import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
 import com.example.data.DhikrEntity
 import com.example.data.DinlipiDao
+import com.example.data.FavoriteDuaEntity
 import com.example.data.FocusSessionEntity
 import com.example.data.GardenActivityEntity
 import com.example.data.GardenPlantEntity
@@ -37,6 +38,7 @@ import com.example.services.FocusTimerEngine
 import com.example.services.GardenType
 import com.example.services.JannahGardenService
 import com.example.services.LifeGrowthService
+import com.example.services.MasnunDuaItem
 import com.example.services.QuranProgressService
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
@@ -78,6 +80,13 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     val gardenActivitiesFlow: Flow<List<GardenActivityEntity>> = dao.observeAllGardenActivities()
     val focusSessionsFlow: Flow<List<FocusSessionEntity>> = dao.observeAllFocusSessions()
     val activeFocusSessionFlow: Flow<ActiveFocusSessionEntity?> = dao.observeActiveFocusSession()
+    val favoriteDuasFlow: Flow<List<FavoriteDuaEntity>> = dao.observeAllFavoriteDuas()
+
+    sealed interface AddDuaToAmalResult {
+        data class Added(val habit: HabitEntity) : AddDuaToAmalResult
+        data class UpdatedTarget(val habit: HabitEntity) : AddDuaToAmalResult
+        data class AlreadyLinked(val existingHabit: HabitEntity) : AddDuaToAmalResult
+    }
 
     /**
      * Ensures initial settings, default habit, and default verified dhikrs exist.
@@ -166,10 +175,64 @@ class DinlipiRepository(private val dao: DinlipiDao) {
             title = cleanTitle,
             dailyTarget = validTarget,
             sortOrder = existing?.sortOrder ?: dao.getAllHabitsOnce().size,
+            archived = existing?.archived ?: false,
+            sourceDuaId = existing?.sourceDuaId,
             createdAt = existing?.createdAt ?: now,
             updatedAt = now
         )
         dao.upsertHabit(entity)
+    }
+
+    suspend fun toggleFavoriteDua(duaId: String): Boolean {
+        val cleanId = duaId.trim()
+        require(cleanId.isNotEmpty()) { "দোয়ার আইডি সঠিক নয়" }
+        val existing = dao.getFavoriteDuaById(cleanId)
+        return if (existing != null) {
+            dao.deleteFavoriteDua(cleanId)
+            false
+        } else {
+            dao.upsertFavoriteDua(FavoriteDuaEntity(duaId = cleanId))
+            true
+        }
+    }
+
+    /**
+     * Links a verified Masnun Dua to the user's daily Amal habit list with a custom daily target.
+     * Prevents duplicate habits for the same [MasnunDuaItem.id]. When [updateIfExists] is true
+     * and a linked habit already exists, updates its dailyTarget without creating duplicates.
+     */
+    suspend fun addDuaToAmalList(
+        dua: MasnunDuaItem,
+        dailyTarget: Int,
+        updateIfExists: Boolean = false
+    ): AddDuaToAmalResult {
+        val validTarget = dailyTarget.coerceIn(1, 999)
+        val existing = dao.getActiveHabitBySourceDuaId(dua.id)
+        val now = System.currentTimeMillis()
+        if (existing != null) {
+            if (!updateIfExists || existing.dailyTarget == validTarget) {
+                return AddDuaToAmalResult.AlreadyLinked(existing)
+            }
+            val updated = existing.copy(
+                dailyTarget = validTarget,
+                updatedAt = now
+            )
+            dao.upsertHabit(updated)
+            return AddDuaToAmalResult.UpdatedTarget(updated)
+        }
+        val allHabits = dao.getAllHabitsOnce()
+        val habit = HabitEntity(
+            id = UUID.randomUUID().toString(),
+            title = dua.titleBn,
+            dailyTarget = validTarget,
+            sortOrder = allHabits.size,
+            archived = false,
+            sourceDuaId = dua.id,
+            createdAt = now,
+            updatedAt = now
+        )
+        dao.upsertHabit(habit)
+        return AddDuaToAmalResult.Added(habit)
     }
 
     suspend fun deleteHabit(id: String) {

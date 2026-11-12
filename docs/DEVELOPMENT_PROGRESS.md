@@ -1,0 +1,19 @@
+# Dinlipi (দিনলিপি) — Development Progress Ledger
+
+## Baseline Summary (Verified Before Sprint 3.3)
+
+- **Sprint 3.0 & 3.1 (`5b47d1e` / `v3.1-stable`):** Typography (`NotoSerifBengali` / `HindSiliguri` / `ScheherazadeNew` / verified Arabic script rendering), Quran JSON integrity fixes, Bismillah de-duplication, Dark/Light contrast polish, Media3 foreground audio lifecycle split (`dismissMiniPlayer()` vs `stopPlayback()` vs `reconnectIfServiceRunning()`).
+- **Sprint 3.2 (`8a49430dde8acfde26dee9e617fd2fe2afdb8bbf`, tag `v3.2-stable`):**
+  - Fixed Goal Setting Plus (`+`) icon visibility, touch target responsiveness, and Dark/Light theme contrast in `MyLifeScreen.kt` and `AmalScreen.kt`.
+  - Added automated UI/functional verification in `app/src/test/java/com/example/Sprint32GoalSettingTest.kt` (`135/135` unit/Robolectric tests passing across `16` XML suites at sprint close, `lintDebug` 0 errors, `app-debug.apk` `26,701,641` bytes).
+  - External backup verified at `C:\Users\mdmos\Downloads\dinlipi-backups\dinlipi-sprint-3.2-stable.zip` (`2,690,057` bytes, `304` entries, SHA-256 `C8DF9CF830A2D1A659A5A96476A7F8FBC71A4EF0CD210F9E21D3E79A5573C360`).
+
+## Current Sprint Execution History
+
+- **Sprint 3.3 (`v3.3-stable`, DB `v12`, Backup Schema `12`):**
+  - Replaced `/content/dua` placeholder in `AmalScreen.kt` with full interactive `MasnunDuaScreen.kt` and added Home shortcut in `HomeScreen.kt`.
+  - Delivered 28 primary-source-verified Masnun Duas across 9 categories in `MasnunDuaService.kt` (audited in `docs/ISLAMIC_CONTENT_AUDIT.md`), search/category/favorites persistence (`FavoriteDuaEntity`), and duplicate-safe Add-to-Amal target configuration (`HabitEntity.sourceDuaId`).
+  - Added non-destructive `MIGRATION_11_12` (`app/schemas/com.example.data.DinlipiDatabase/12.json`) and backward-compatible Backup/Restore `1..12`.
+  - Verification (`141/141` tests across `17` XML suites, `lintDebug` `0 errors, 166 warnings`, `app-debug.apk` `26,069,813` bytes).
+- **Sprint 3.4 (Up Next):** Auditing and implementing balanced Gamification System while strictly preserving Jannah vs Life Growth Garden separation.
+

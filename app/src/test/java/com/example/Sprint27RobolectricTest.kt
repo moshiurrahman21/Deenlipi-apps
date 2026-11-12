@@ -142,7 +142,8 @@ class Sprint27RobolectricTest {
                     DinlipiDatabase.MIGRATION_7_8,
                     DinlipiDatabase.MIGRATION_8_9,
                     DinlipiDatabase.MIGRATION_9_10,
-                    DinlipiDatabase.MIGRATION_10_11
+                    DinlipiDatabase.MIGRATION_10_11,
+                    DinlipiDatabase.MIGRATION_11_12
                 )
                 .allowMainThreadQueries()
                 .build()

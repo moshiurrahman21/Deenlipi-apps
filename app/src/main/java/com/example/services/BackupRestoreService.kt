@@ -7,6 +7,7 @@ import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
 import com.example.data.DinlipiDao
 import com.example.data.DhikrEntity
+import com.example.data.FavoriteDuaEntity
 import com.example.data.FocusSessionEntity
 import com.example.data.GardenActivityEntity
 import com.example.data.GardenPlantEntity
@@ -64,7 +65,8 @@ data class DinlipiBackupPayload(
     val gardenPlants: List<GardenPlantEntity> = emptyList(),
     val gardenActivities: List<GardenActivityEntity> = emptyList(),
     val focusSessions: List<FocusSessionEntity> = emptyList(),
-    val quranDailyAyahProgress: List<QuranDailyAyahProgressEntity> = emptyList()
+    val quranDailyAyahProgress: List<QuranDailyAyahProgressEntity> = emptyList(),
+    val favoriteDuas: List<FavoriteDuaEntity> = emptyList()
 )
 
 data class BackupPreviewSummary(
@@ -119,7 +121,8 @@ object BackupRestoreService {
             gardenPlants = dao.getAllGardenPlantsOnce(),
             gardenActivities = dao.getAllGardenActivitiesOnce(),
             focusSessions = dao.getAllFocusSessionsOnce(),
-            quranDailyAyahProgress = dao.getAllQuranDailyAyahProgressOnce()
+            quranDailyAyahProgress = dao.getAllQuranDailyAyahProgressOnce(),
+            favoriteDuas = dao.getAllFavoriteDuasOnce()
         )
         return adapter.toJson(payload)
     }
@@ -139,7 +142,7 @@ object BackupRestoreService {
             val payload = adapter.fromJson(trimmed)
                 ?: return Result.failure(IllegalArgumentException("অকার্যকর ব্যাকআপ ফরম্যাট।"))
 
-            if (payload.schemaVersion !in 1..11) {
+            if (payload.schemaVersion !in 1..12) {
                 return Result.failure(
                     IllegalArgumentException("ব্যাকআপ স্কিমা ভার্সন (${payload.schemaVersion}) সমর্থিত নয়।")
                 )
@@ -266,7 +269,8 @@ object BackupRestoreService {
             focusSessions = payload.focusSessions.distinctBy { it.dedupKey },
             quranDailyAyahProgress = payload.quranDailyAyahProgress.distinctBy {
                 "${it.dateKey}_${it.surahNumber}_${it.ayahNumber}_${it.progressType}"
-            }
+            },
+            favoriteDuas = payload.favoriteDuas.distinctBy { it.duaId }
         )
         DinlipiRepository.ensureDefaultDhikrsSeeded(dao)
     }
