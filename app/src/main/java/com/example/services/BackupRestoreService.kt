@@ -145,7 +145,7 @@ object BackupRestoreService {
             val payload = adapter.fromJson(trimmed)
                 ?: return Result.failure(IllegalArgumentException("অকার্যকর ব্যাকআপ ফরম্যাট।"))
 
-            if (payload.schemaVersion !in 1..13) {
+            if (payload.schemaVersion !in 1..AppConfig.BACKUP_SCHEMA_VERSION) {
                 return Result.failure(
                     IllegalArgumentException("ব্যাকআপ স্কিমা ভার্সন (${payload.schemaVersion}) সমর্থিত নয়।")
                 )
@@ -189,6 +189,9 @@ object BackupRestoreService {
             }
             if (payload.ramadanDayLogs.any { it.taraweehRakat !in 0..40 || it.quranJuzCompleted !in 0..30 }) {
                 return Result.failure(IllegalArgumentException("ব্যাকআপে রমজানের রাকাত বা জুজ সংখ্যা সঠিক নয়।"))
+            }
+            if (payload.reviews.any { it.moodLevel !in 0..5 }) {
+                return Result.failure(IllegalArgumentException("ব্যাকআপে দৈনিক রিভিউয়ের মানসিক প্রশান্তির মান সঠিক নয়।"))
             }
             val timeRegex = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
             if (payload.routines.any {

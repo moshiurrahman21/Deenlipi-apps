@@ -68,6 +68,8 @@ import com.example.services.QuranWeeklyDayProgress
 import com.example.services.RamadanOverallStats
 import com.example.services.RamadanScheduleSummary
 import com.example.services.RamadanService
+import com.example.services.ReflectionAnalyticsSummary
+import com.example.services.ReflectionWellbeingService
 import com.example.services.ReminderService
 import com.example.services.ShareCardInput
 import com.example.services.ShareCardRenderer
@@ -137,7 +139,8 @@ data class DinlipiUiState(
     val topPendingItem: PendingNudgeItem? = null,
     val gamificationSummary: GamificationSummary = GamificationSummary(),
     val ramadanCalendar: HijriDateInfo? = null,
-    val ramadanSchedule: RamadanScheduleSummary? = null
+    val ramadanSchedule: RamadanScheduleSummary? = null,
+    val reflectionAnalytics: ReflectionAnalyticsSummary = ReflectionAnalyticsSummary()
 )
 
 enum class RamadanChecklistField {
@@ -608,6 +611,10 @@ class DinlipiViewModel(
             nowMillis = nowMillis,
             settings = effectiveMetrics.p1.settings
         )
+        val reflectionAnalytics = ReflectionWellbeingService.computeAnalytics(
+            reviews = effectiveMetrics.p2.reviews,
+            todayDateKey = today
+        )
 
         DinlipiUiState(
             isInitialized = effectiveMetrics.p1.isInitialized,
@@ -645,7 +652,8 @@ class DinlipiViewModel(
             topPendingItem = effectiveMetrics.topPendingItem,
             gamificationSummary = effectiveMetrics.gamificationSummary,
             ramadanCalendar = ramadanCalendar,
-            ramadanSchedule = ramadanSchedule
+            ramadanSchedule = ramadanSchedule,
+            reflectionAnalytics = reflectionAnalytics
         )
     }.stateIn(
         scope = viewModelScope,
@@ -1166,7 +1174,9 @@ class DinlipiViewModel(
         timeUsedProperly: String,
         importantTasksFinished: String,
         improveTomorrow: String,
-        privateNote: String
+        privateNote: String,
+        moodLevel: Int = 0,
+        gratitudeNote: String = ""
     ) {
         viewModelScope.launch {
             repository.saveReview(
@@ -1177,9 +1187,41 @@ class DinlipiViewModel(
                 timeUsedProperly = timeUsedProperly,
                 importantTasksFinished = importantTasksFinished,
                 improveTomorrow = improveTomorrow,
-                privateNote = privateNote
+                privateNote = privateNote,
+                moodLevel = moodLevel,
+                gratitudeNote = gratitudeNote
             )
             showToast("দৈনিক রিভিউ সংরক্ষিত হয়েছে")
+        }
+    }
+
+    fun convertImprovementToTask(rawTitle: String) {
+        val cleanTitle = rawTitle.trim()
+        if (cleanTitle.isEmpty()) {
+            showToast("প্রথমে আগামীকালের উন্নতির লক্ষ্যটি লিখুন")
+            return
+        }
+        viewModelScope.launch {
+            val added = repository.convertImprovementToTask(cleanTitle, uiState.value.todayDate)
+            showToast(
+                if (added) "আগামীকালের কাজে যোগ করা হয়েছে"
+                else "আগামীকালের কাজে এই লক্ষ্যটি ইতোমধ্যে যোগ করা আছে"
+            )
+        }
+    }
+
+    fun convertImprovementToHabit(rawTitle: String) {
+        val cleanTitle = rawTitle.trim()
+        if (cleanTitle.isEmpty()) {
+            showToast("প্রথমে উন্নতির বিষয়টি লিখুন")
+            return
+        }
+        viewModelScope.launch {
+            val added = repository.convertImprovementToHabit(cleanTitle)
+            showToast(
+                if (added) "দৈনিক অভ্যাসে যোগ করা হয়েছে"
+                else "এই নামে একটি সক্রিয় অভ্যাস আগে থেকেই আছে"
+            )
         }
     }
 

@@ -14,7 +14,7 @@ object AppConfig {
     const val APP_NAME_BN = "দিনলিপি"
     const val TAGLINE = "ছোট পদক্ষেপ। ধারাবাহিকতা। আত্মউন্নয়ন। সুন্দর জীবন।"
     const val APP_VERSION = "1.0.0"
-    const val BACKUP_SCHEMA_VERSION = 13
+    const val BACKUP_SCHEMA_VERSION = 14
 
     const val SCALE_DISCLAIMER =
         "এই হিসাব শুধু নিজের অভ্যাস ও কাজের মূল্যায়নের জন্য। আল্লাহর কাছে আমলের প্রকৃত মূল্য একমাত্র আল্লাহই জানেন।"

@@ -76,7 +76,12 @@ import androidx.compose.ui.unit.dp
 import com.example.config.AppConfig
 import com.example.config.BengaliFormat
 import com.example.data.ReviewEntity
+import com.example.services.DailyReflectionSnapshot
 import com.example.services.DayChartMetric
+import com.example.services.DigitalWellbeingDashboardState
+import com.example.services.DigitalWellbeingFoundationService
+import com.example.services.ReflectionMoodOption
+import com.example.services.ReflectionWellbeingService
 import com.example.services.ShareCardInput
 import com.example.services.ShareCardRenderer
 import com.example.services.ShareCardType
@@ -115,7 +120,22 @@ fun ProgressScreen(
     onShowToast: (String) -> Unit,
     onOpenLifeGarden: () -> Unit = {},
     onOpenJannahGarden: () -> Unit = {},
-    onNavigateToModule: (Int, Int) -> Unit = { _, _ -> }
+    onNavigateToModule: (Int, Int) -> Unit = { _, _ -> },
+    wellbeingState: DigitalWellbeingDashboardState = DigitalWellbeingFoundationService.emptyDashboardState(),
+    onSaveReviewEnhanced: ((
+        id: String?,
+        date: String,
+        goodDone: String,
+        toCorrect: String,
+        timeUsedProperly: String,
+        importantTasksFinished: String,
+        improveTomorrow: String,
+        privateNote: String,
+        moodLevel: Int,
+        gratitudeNote: String
+    ) -> Unit)? = null,
+    onConvertImprovementToTask: (String) -> Unit = {},
+    onConvertImprovementToHabit: (String) -> Unit = {}
 ) {
     val subTabs = listOf("চার্ট", "শেয়ার", "দৈনিক রিভিউ", "মিশন ও অর্জন")
 
@@ -156,8 +176,18 @@ fun ProgressScreen(
             )
             2 -> DailyReviewSubScreen(
                 state = state,
-                onSaveReview = onSaveReview,
-                onDeleteReview = onDeleteReview
+                wellbeingState = wellbeingState,
+                onSaveReview = { id, date, g, c, time, tasks, imp, note, mood, gratitude ->
+                    if (onSaveReviewEnhanced != null) {
+                        onSaveReviewEnhanced(id, date, g, c, time, tasks, imp, note, mood, gratitude)
+                    } else {
+                        onSaveReview(id, date, g, c, time, tasks, imp, note)
+                    }
+                },
+                onDeleteReview = onDeleteReview,
+                onConvertImprovementToTask = onConvertImprovementToTask,
+                onConvertImprovementToHabit = onConvertImprovementToHabit,
+                onOpenWellbeingSettings = { onNavigateToModule(1, 3) }
             )
             else -> GamificationSubScreen(
                 state = state,
@@ -693,9 +723,11 @@ private fun ShareCardsSubScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DailyReviewSubScreen(
     state: DinlipiUiState,
+    wellbeingState: DigitalWellbeingDashboardState,
     onSaveReview: (
         id: String?,
         date: String,
@@ -704,9 +736,14 @@ private fun DailyReviewSubScreen(
         timeUsedProperly: String,
         importantTasksFinished: String,
         improveTomorrow: String,
-        privateNote: String
+        privateNote: String,
+        moodLevel: Int,
+        gratitudeNote: String
     ) -> Unit,
-    onDeleteReview: (String) -> Unit
+    onDeleteReview: (String) -> Unit,
+    onConvertImprovementToTask: (String) -> Unit,
+    onConvertImprovementToHabit: (String) -> Unit,
+    onOpenWellbeingSettings: () -> Unit
 ) {
     val todayReview = state.reviews.find { it.date == state.todayDate }
     var editingReview by remember(todayReview) { mutableStateOf(todayReview) }
@@ -717,13 +754,47 @@ private fun DailyReviewSubScreen(
     var tasksFinished by remember(editingReview) { mutableStateOf(editingReview?.importantTasksFinished ?: "হ্যাঁ") }
     var improveTomorrow by remember(editingReview) { mutableStateOf(editingReview?.improveTomorrow ?: "") }
     var privateNote by remember(editingReview) { mutableStateOf(editingReview?.privateNote ?: "") }
+    var moodLevel by remember(editingReview) { mutableStateOf(editingReview?.moodLevel ?: 0) }
+    var gratitudeNote by remember(editingReview) { mutableStateOf(editingReview?.gratitudeNote ?: "") }
+
+    val dailySnapshot = remember(
+        state.todayDate,
+        state.prayerRecords,
+        state.habits,
+        state.habitLogs,
+        state.tasks,
+        state.focusSessions,
+        wellbeingState
+    ) {
+        ReflectionWellbeingService.computeDailySnapshot(
+            todayDateKey = state.todayDate,
+            prayerRecords = state.prayerRecords,
+            habits = state.habits,
+            habitLogs = state.habitLogs,
+            tasks = state.tasks,
+            focusSessions = state.focusSessions,
+            wellbeingState = wellbeingState
+        )
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(16.dp)
+            .testTag("daily_review_lazy_list"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item {
+            DailyReflectionSnapshotCard(
+                snapshot = dailySnapshot,
+                onOpenWellbeingSettings = onOpenWellbeingSettings
+            )
+        }
+
+        item {
+            ReflectionAnalyticsCard(analytics = state.reflectionAnalytics)
+        }
+
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
@@ -753,6 +824,38 @@ private fun DailyReviewSubScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
+                    Text(
+                        text = "আজকের মানসিক ও আত্মিক অবস্থা (ঐচ্ছিক)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ReflectionMoodOption.entries.forEach { option ->
+                            val selected = moodLevel == option.level
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    moodLevel = if (selected) 0 else option.level
+                                },
+                                label = { Text(option.shortBn) },
+                                modifier = Modifier.testTag("reflection_mood_${option.level}")
+                            )
+                        }
+                    }
+                    ReflectionMoodOption.fromLevel(moodLevel)?.let { chosen ->
+                        Text(
+                            text = "নির্বাচিত অনুভূতি: ${chosen.labelBn}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
                     OutlinedTextField(
                         value = goodDone,
                         onValueChange = { goodDone = it },
@@ -765,15 +868,47 @@ private fun DailyReviewSubScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     OutlinedTextField(
+                        value = gratitudeNote,
+                        onValueChange = { gratitudeNote = it },
+                        label = { Text("২. আজকের শুকরিয়া (আলহামদুলিল্লাহ)") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("review_gratitude_input")
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        ReflectionWellbeingService.gratitudeQuickChips.forEach { chip ->
+                            FilterChip(
+                                selected = gratitudeNote == chip,
+                                onClick = {
+                                    gratitudeNote = if (gratitudeNote.isBlank()) chip else "$gratitudeNote · $chip"
+                                },
+                                label = {
+                                    Text(
+                                        text = chip,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedTextField(
                         value = toCorrect,
                         onValueChange = { toCorrect = it },
-                        label = { Text("২. কোন অভ্যাস বা ভুল আগামীকাল সংশোধন করতে চাই?") },
+                        label = { Text("৩. কোন অভ্যাস বা ভুল আগামীকাল সংশোধন করতে চাই?") },
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    Text("৩. আজ সময়ের সঠিক ব্যবহার করেছি কি?", style = MaterialTheme.typography.labelLarge)
+                    Text("৪. আজ সময়ের সঠিক ব্যবহার করেছি কি?", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("হ্যাঁ", "আংশিক", "না").forEach { opt ->
                             FilterChip(
@@ -786,7 +921,7 @@ private fun DailyReviewSubScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    Text("৪. আজকের গুরুত্বপূর্ণ কাজগুলো শেষ করেছি কি?", style = MaterialTheme.typography.labelLarge)
+                    Text("৫. আজকের গুরুত্বপূর্ণ কাজগুলো শেষ করেছি কি?", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("হ্যাঁ", "আংশিক", "না").forEach { opt ->
                             FilterChip(
@@ -802,16 +937,61 @@ private fun DailyReviewSubScreen(
                     OutlinedTextField(
                         value = improveTomorrow,
                         onValueChange = { improveTomorrow = it },
-                        label = { Text("৫. আগামীকাল কোন একটি বিষয়ে উন্নতি করব?") },
-                        modifier = Modifier.fillMaxWidth()
+                        label = { Text("৬. আগামীকাল কোন একটি বিষয়ে উন্নতি করব?") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("review_improve_input")
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        ReflectionWellbeingService.improvementQuickTemplates.forEach { template ->
+                            FilterChip(
+                                selected = improveTomorrow == template,
+                                onClick = { improveTomorrow = template },
+                                label = {
+                                    Text(
+                                        text = template,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { onConvertImprovementToTask(improveTomorrow) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("convert_improvement_task_button"),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("আগামীকালের কাজে যোগ", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = { onConvertImprovementToHabit(improveTomorrow) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("convert_improvement_habit_button"),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("অভ্যাসে পরিণত করুন", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
                     OutlinedTextField(
                         value = privateNote,
                         onValueChange = { privateNote = it },
-                        label = { Text("৬. ব্যক্তিগত নোট (ঐচ্ছিক — শেয়ার কার্ডে কখনোই দেখানো হয় না)") },
+                        label = { Text("৭. ব্যক্তিগত নোট (ঐচ্ছিক — শেয়ার কার্ডে কখনোই দেখানো হয় না)") },
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -827,7 +1007,9 @@ private fun DailyReviewSubScreen(
                                 timeUsed,
                                 tasksFinished,
                                 improveTomorrow,
-                                privateNote
+                                privateNote,
+                                moodLevel,
+                                gratitudeNote
                             )
                         },
                         colors = ButtonDefaults.buttonColors(
@@ -846,6 +1028,10 @@ private fun DailyReviewSubScreen(
             }
         }
 
+        item {
+            VerifiedReflectionGuidanceCard()
+        }
+
         if (state.reviews.isNotEmpty()) {
             item {
                 Text(
@@ -857,6 +1043,7 @@ private fun DailyReviewSubScreen(
             }
 
             items(state.reviews, key = { it.id }) { rev ->
+                val revMood = ReflectionMoodOption.fromLevel(rev.moodLevel)
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -868,12 +1055,21 @@ private fun DailyReviewSubScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = BengaliFormat.formatReadableDateBn(rev.date),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Column {
+                                Text(
+                                    text = BengaliFormat.formatReadableDateBn(rev.date),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (revMood != null) {
+                                    Text(
+                                        text = "অনুভূতি: ${revMood.labelBn}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                             Row {
                                 IconButton(onClick = { editingReview = rev }) {
                                     Icon(Icons.Default.Edit, contentDescription = "সম্পাদনা", tint = MaterialTheme.colorScheme.onSurface)
@@ -886,6 +1082,9 @@ private fun DailyReviewSubScreen(
                         if (rev.goodDone.isNotBlank()) {
                             Text("ভালো কাজ: ${rev.goodDone}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                         }
+                        if (rev.gratitudeNote.isNotBlank()) {
+                            Text("শুকরিয়া: ${rev.gratitudeNote}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        }
                         if (rev.toCorrect.isNotBlank()) {
                             Text("সংশোধন: ${rev.toCorrect}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                         }
@@ -895,9 +1094,204 @@ private fun DailyReviewSubScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (rev.improveTomorrow.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text("আগামীকালের লক্ষ্য: ${rev.improveTomorrow}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            TextButton(
+                                onClick = { onConvertImprovementToTask(rev.improveTomorrow) }
+                            ) {
+                                Text("কাজে যোগ করুন →")
+                            }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyReflectionSnapshotCard(
+    snapshot: DailyReflectionSnapshot,
+    onOpenWellbeingSettings: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("reflection_daily_snapshot_card")
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "আজকের বাস্তব প্রতিচ্ছবি",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                TextButton(
+                    onClick = onOpenWellbeingSettings,
+                    modifier = Modifier.testTag("reflection_open_wellbeing_button")
+                ) {
+                    Text("ডিজিটাল সুস্থতা →")
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(8.dp)) {
+                        Text("ফরজ নামাজ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "${BengaliFormat.number(snapshot.fardPrayersDone)} / ৫",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(8.dp)) {
+                        Text("অভ্যাস ও কাজ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "${BengaliFormat.number(snapshot.habitsDoneToday)}/${BengaliFormat.number(snapshot.totalActiveHabits)} · ${BengaliFormat.number(snapshot.tasksDoneToday)} কাজ",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(8.dp)) {
+                        Text("ফোকাস সেশন", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "${BengaliFormat.number(snapshot.focusMinutesToday)} মিনিট",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (snapshot.isScreenLimitExceeded) {
+                        SupportAmberLight.copy(alpha = 0.55f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(8.dp)) {
+                        Text("স্ক্রিন-টাইম", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = if (snapshot.wellbeingEnabled) {
+                                "${BengaliFormat.number(snapshot.screenTimeMinutesToday)} / ${BengaliFormat.number(snapshot.wellbeingLimitMinutes)} মি."
+                            } else {
+                                "ঐচ্ছিক অনুমোদন"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (snapshot.isScreenLimitExceeded) SupportAmber else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReflectionAnalyticsCard(
+    analytics: com.example.services.ReflectionAnalyticsSummary
+) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("reflection_analytics_card")
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "আত্মসমালোচনা ও সুস্থতার ধারা",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "বর্তমান ধারা: ${BengaliFormat.number(analytics.currentStreakDays)} দিন · সর্বোচ্চ: ${BengaliFormat.number(analytics.longestStreakDays)} দিন · গত ৭ দিনে: ${BengaliFormat.number(analytics.last7DaysReviewCount)} টি",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val moodText = if (analytics.ratedReviewsCount > 0) {
+                val rounded = ((analytics.averageMoodLevel * 10f).toInt() / 10f)
+                "$rounded / ৫ (${BengaliFormat.number(analytics.ratedReviewsCount)} দিনের গড়)"
+            } else {
+                "এখনও রেটিং দেওয়া হয়নি"
+            }
+            Text(
+                text = "সময়ের সঠিক ব্যবহার: ${BengaliFormat.number(analytics.timeUsedYesPercent)}% · মানসিক প্রশান্তি: $moodText",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+private fun VerifiedReflectionGuidanceCard() {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.55f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("reflection_guidance_card")
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "আত্মসমালোচনা ও শুকরিয়ার দলিলভিত্তিক নির্দেশনা",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            ReflectionWellbeingService.verifiedGuidanceList.forEach { item ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = item.titleBn,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "“${item.textBn}”",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${item.sourceBn} (${item.gradeBn})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

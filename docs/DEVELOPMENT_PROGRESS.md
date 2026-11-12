@@ -24,5 +24,9 @@
   - Added `MIGRATION_12_13` (`app/schemas/com.example.data.DinlipiDatabase/13.json`), `RamadanDayLogEntity` (`ramadan_day_logs`), `ALL_MIGRATIONS` export in `DinlipiDatabase.kt`, and backward-compatible `BackupRestoreService` (`1..13`).
   - Delivered `RamadanScreen.kt`, `ramadan_mode` route in `MainActivity.kt`, and entry cards/switches in `HomeScreen`, `AmalScreen`, and `ProfileScreen`.
   - Verification (`153/153` tests across `19` XML suites, `lintDebug` `0 errors, 166 warnings`, `app-debug.apk` `26,381,453` bytes).
-- **Sprint 3.6 (Up Next):** Reflection, Wellbeing & Life Improvement (guided Daily Muhasabah, mood/energy & gratitude prompts, wellbeing synergy, and actionable next-day improvements).
+- **Sprint 3.6 (`v3.6-stable`, DB `v14`, Backup Schema `14`):**
+  - Built `ReflectionWellbeingService.kt` (Muhasabah streaks/ratios/mood average, Today's Self-Check & Digital Wellbeing snapshot, gratitude/improvement templates, primary-source Quran/Hadith guidance).
+  - Extended `ReviewEntity` (`moodLevel`, `gratitudeNote`), added `MIGRATION_13_14` (`app/schemas/com.example.data.DinlipiDatabase/14.json`), updated `BackupRestoreService.kt` (`1..14`), and added duplicate-safe `convertImprovementToTask`/`Habit` in `DinlipiRepository.kt`.
+  - Upgraded `DailyReviewSubScreen` in `ProgressScreen.kt`, added `HomeReflectionWellbeingCard` on `HomeScreen.kt`, resolved the `Sprint36ReflectionWellbeingTest` main-looper deadlock, and verified sequentially (`158/158` tests across `20` suites, `lintDebug` `0 errors, 166 warnings`, `app-debug.apk` `26,481,451` bytes).
+- **Sprint 3.7 (Up Next):** Complete App Integration & Full Regression QA (end-to-end navigation, full DB migration verification, Dark/Light contrast & font scaling QA).
 

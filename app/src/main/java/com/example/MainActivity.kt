@@ -650,6 +650,10 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                             },
                             onGoToRamadanMode = {
                                 activeFullScreen = "ramadan_mode"
+                            },
+                            onGoToReflection = {
+                                viewModel.selectTab(3)
+                                viewModel.selectProgressSubTab(2)
                             }
                         )
 
@@ -847,7 +851,13 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                 2 -> viewModel.selectAmalSubTab(subTabIndex)
                                 3 -> viewModel.selectProgressSubTab(subTabIndex)
                             }
-                        }
+                        },
+                        wellbeingState = wellbeingState,
+                        onSaveReviewEnhanced = { id, date, g, c, time, tasks, imp, note, mood, gratitude ->
+                            viewModel.saveReview(id, date, g, c, time, tasks, imp, note, mood, gratitude)
+                        },
+                        onConvertImprovementToTask = { viewModel.convertImprovementToTask(it) },
+                        onConvertImprovementToHabit = { viewModel.convertImprovementToHabit(it) }
                     )
 
                     else -> ProfileScreen(

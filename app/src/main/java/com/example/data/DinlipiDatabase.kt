@@ -38,7 +38,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FavoriteDuaEntity::class,
         RamadanDayLogEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = true
 )
 abstract class DinlipiDatabase : RoomDatabase() {
@@ -580,6 +580,13 @@ abstract class DinlipiDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `reviews` ADD COLUMN `moodLevel` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `reviews` ADD COLUMN `gratitudeNote` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
@@ -592,7 +599,8 @@ abstract class DinlipiDatabase : RoomDatabase() {
             MIGRATION_9_10,
             MIGRATION_10_11,
             MIGRATION_11_12,
-            MIGRATION_12_13
+            MIGRATION_12_13,
+            MIGRATION_13_14
         )
 
         fun getInstance(context: Context): DinlipiDatabase {

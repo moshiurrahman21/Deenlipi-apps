@@ -208,6 +208,8 @@ data class ReviewEntity(
     val importantTasksFinished: String, // হ্যাঁ | আংশিক | না
     val improveTomorrow: String,
     val privateNote: String = "",
+    val moodLevel: Int = 0, // 0 = unset, 1..5 mood/energy rating
+    val gratitudeNote: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )

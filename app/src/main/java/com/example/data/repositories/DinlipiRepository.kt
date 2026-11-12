@@ -41,6 +41,7 @@ import com.example.services.JannahGardenService
 import com.example.services.LifeGrowthService
 import com.example.services.MasnunDuaItem
 import com.example.services.QuranProgressService
+import com.example.services.ReflectionWellbeingService
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -405,7 +406,9 @@ class DinlipiRepository(private val dao: DinlipiDao) {
         timeUsedProperly: String,
         importantTasksFinished: String,
         improveTomorrow: String,
-        privateNote: String
+        privateNote: String,
+        moodLevel: Int = 0,
+        gratitudeNote: String = ""
     ) {
         val existingForDate = dao.getReviewForDate(date)
         val now = System.currentTimeMillis()
@@ -418,6 +421,8 @@ class DinlipiRepository(private val dao: DinlipiDao) {
             importantTasksFinished = importantTasksFinished,
             improveTomorrow = improveTomorrow.trim(),
             privateNote = privateNote.trim(),
+            moodLevel = moodLevel.coerceIn(0, 5),
+            gratitudeNote = gratitudeNote.trim(),
             createdAt = existingForDate?.createdAt ?: now,
             updatedAt = now
         )
@@ -425,6 +430,50 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     }
 
     suspend fun deleteReview(id: String) = dao.deleteReview(id)
+
+    /**
+     * Converts a reflection improvement goal into a pending Task for tomorrow.
+     * Returns true if a new task was created, false if blank or an open duplicate exists.
+     */
+    suspend fun convertImprovementToTask(rawTitle: String, todayDateKey: String): Boolean {
+        val cleanTitle = rawTitle.trim()
+        if (cleanTitle.isEmpty()) return false
+        val tomorrowDate = ReflectionWellbeingService.tomorrowDateKey(todayDateKey)
+        val duplicateExists = dao.getAllTasksOnce().any { task ->
+            !task.done &&
+                task.deadline == tomorrowDate &&
+                task.title.trim().equals(cleanTitle, ignoreCase = true)
+        }
+        if (duplicateExists) return false
+        saveTask(
+            id = null,
+            title = cleanTitle,
+            deadline = tomorrowDate,
+            priority = "HIGH",
+            category = "আত্মোন্নয়ন",
+            goalId = null
+        )
+        return true
+    }
+
+    /**
+     * Converts a reflection improvement goal into an active daily Habit (target 1/day).
+     * Returns true if a new habit was created, false if blank or an active duplicate exists.
+     */
+    suspend fun convertImprovementToHabit(rawTitle: String): Boolean {
+        val cleanTitle = rawTitle.trim()
+        if (cleanTitle.isEmpty()) return false
+        val duplicateExists = dao.getAllHabitsOnce().any { habit ->
+            !habit.archived && habit.title.trim().equals(cleanTitle, ignoreCase = true)
+        }
+        if (duplicateExists) return false
+        saveHabit(
+            id = null,
+            title = cleanTitle,
+            dailyTarget = 1
+        )
+        return true
+    }
 
     // --- Sadaqah Savings ---
     suspend fun saveSavingsGoal(

@@ -1,9 +1,9 @@
 # Dinlipi (দিনলিপি) — Autonomous Project Tracker
 
 Last Updated: 2026-11-12  
-Active Baseline Tag: `v3.5-stable`  
-Active Branch: Moving to Sprint 3.6  
-Database Schema Version: `13` (`app/schemas/com.example.data.DinlipiDatabase/13.json`)  
+Active Baseline Tag: `v3.6-stable`  
+Active Branch: Moving to Sprint 3.7  
+Database Schema Version: `14` (`app/schemas/com.example.data.DinlipiDatabase/14.json`)  
 
 ---
 
@@ -17,8 +17,8 @@ Database Schema Version: `13` (`app/schemas/com.example.data.DinlipiDatabase/13.
 | 3.3 | Masnun Dua Library & Amal Integration (DB v11→v12) | Completed | `sprint/3.3-masnun-dua-library` / `v3.3-stable` | `dinlipi-sprint-3.3-stable.zip` | 28 verified Duas, 9 categories, 141/141 tests, 0 lint errors |
 | 3.4 | Dinlipi Gamification System (Noor Tiers, Missions, Milestones + Strict Jannah vs Life Growth Separation) | **Completed** | `sprint/3.4-gamification-system` / `v3.4-stable` | `dinlipi-sprint-3.4-stable.zip` | 5 Noor tiers, 5 daily + 4 weekly missions, 8 milestones, 146/146 tests, 0 lint errors |
 | 3.5 | Complete Ramadan Special Mode | **Completed** | `sprint/3.5-ramadan-mode` / `v3.5-stable` | `dinlipi-sprint-3.5-stable.zip` | Astronomical Sehri/Iftar countdown, `±2` Hijri offset, Taraweeh & 30-Juz Khatam, DB v13, 153/153 tests, 0 lint errors |
-| 3.6 | Reflection, Wellbeing & Life Improvement | **Next** | Starting from `v3.5-stable` | Planned `v3.6-stable` | Guided Daily Muhasabah, gratitude/mood/actionable improvement templates & wellbeing synergy |
-| 3.7 | Complete App Integration & Full Regression QA | Planned | Pending 3.6 completion | Planned `v3.7-stable` | End-to-end integration, migration chain, theme/font/RTL audit |
+| 3.6 | Reflection, Wellbeing & Life Improvement | **Completed** | `sprint/3.6-reflection-wellbeing` / `v3.6-stable` | `dinlipi-sprint-3.6-stable.zip` | Guided Daily Muhasabah, mood/gratitude analytics, Digital Wellbeing synergy, task/habit conversion, DB v14, 158/158 tests, 0 lint errors |
+| 3.7 | Complete App Integration & Full Regression QA | **Next** | Starting from `v3.6-stable` | Planned `v3.7-stable` | End-to-end integration, migration chain v1..v14, theme/font/RTL audit |
 | 3.8 | Android Release Readiness & Final Sign-off | Planned | Pending 3.7 completion | Planned `v3.8-stable` | ProGuard/R8, manifest, permissions, release checklist (no Play Store upload without user) |
 
 ---

@@ -141,7 +141,8 @@ fun HomeScreen(
     onGoToFocus: () -> Unit = {},
     onQuickStartFocus: () -> Unit = {},
     onGoToGamification: () -> Unit = {},
-    onGoToRamadanMode: () -> Unit = {}
+    onGoToRamadanMode: () -> Unit = {},
+    onGoToReflection: () -> Unit = {}
 ) {
     var showDistrictPicker by remember { mutableStateOf(false) }
     var showInspirationShareDialog by remember { mutableStateOf(false) }
@@ -276,6 +277,14 @@ fun HomeScreen(
             HomeGamificationShortcutCard(
                 state = state,
                 onClick = onGoToGamification
+            )
+        }
+
+        // --- 3C. Daily Reflection (Muhasabah) & Wellbeing Shortcut ---
+        item {
+            HomeReflectionWellbeingCard(
+                state = state,
+                onClick = onGoToReflection
             )
         }
 
@@ -1903,6 +1912,67 @@ private fun HomeRamadanShortcutCard(
             }
             Text(
                 text = "খুলুন →",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeReflectionWellbeingCard(
+    state: DinlipiUiState,
+    onClick: () -> Unit
+) {
+    val analytics = state.reflectionAnalytics
+    val statusText = if (analytics.hasReviewedToday) {
+        "আজকের মুহাসাবা সম্পন্ন হয়েছে"
+    } else {
+        "আজকের আত্মসমালোচনা ও শুকরিয়া লিখুন"
+    }
+    val streakBadge = if (analytics.currentStreakDays > 0) {
+        "ধারাবাহিক: ${BengaliFormat.number(analytics.currentStreakDays)} দিন"
+    } else {
+        "মোট রিভিউ: ${BengaliFormat.number(analytics.totalReviews)} টি"
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .testTag("home_reflection_card"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "দৈনিক মুহাসাবা ও সুস্থতা",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = streakBadge,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = "রিভিউ →",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
