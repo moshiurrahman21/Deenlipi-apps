@@ -28,5 +28,9 @@
   - Built `ReflectionWellbeingService.kt` (Muhasabah streaks/ratios/mood average, Today's Self-Check & Digital Wellbeing snapshot, gratitude/improvement templates, primary-source Quran/Hadith guidance).
   - Extended `ReviewEntity` (`moodLevel`, `gratitudeNote`), added `MIGRATION_13_14` (`app/schemas/com.example.data.DinlipiDatabase/14.json`), updated `BackupRestoreService.kt` (`1..14`), and added duplicate-safe `convertImprovementToTask`/`Habit` in `DinlipiRepository.kt`.
   - Upgraded `DailyReviewSubScreen` in `ProgressScreen.kt`, added `HomeReflectionWellbeingCard` on `HomeScreen.kt`, resolved the `Sprint36ReflectionWellbeingTest` main-looper deadlock, and verified sequentially (`158/158` tests across `20` suites, `lintDebug` `0 errors, 166 warnings`, `app-debug.apk` `26,481,451` bytes).
-- **Sprint 3.7 (Up Next):** Complete App Integration & Full Regression QA (end-to-end navigation, full DB migration verification, Dark/Light contrast & font scaling QA).
+- **Sprint 3.7 (`v3.7-stable`, DB `v14`, Backup Schema `14`):**
+  - Unified all cross-module transitions: singleTop MainActivity with `onNewIntent`, `NotificationDeepLink` with direct subtab routing in `ReminderService.kt`, subtab targeting for Pending Nudge items (`HomeScreen.kt`), overlay clearing on Garden module navigation, and full ViewModel runtime state re-sync on backup restore/fresh reset.
+  - Added comprehensive `Sprint37IntegrationQaTest.kt` with 6 exhaustive suites (v1..v14 real SQLite migration chain, 28-entity full backup round-trip, notification deep-linking, domain guardrails, 320dp 1.3x font scale UI under Light and Dark themes).
+  - Verified sequentially (`164/164` tests across `21` suites, `lintDebug` `0 errors, 166 warnings`, `app-debug.apk` `26,485,972` bytes).
+- **Sprint 3.8 (Up Next):** Release Readiness, R8/ProGuard Verification & Release Sign-off.
 

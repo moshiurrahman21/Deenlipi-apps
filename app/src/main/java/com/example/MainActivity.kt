@@ -2,6 +2,7 @@ package com.example
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -64,6 +65,7 @@ import com.example.services.DinlipiAudioController
 import com.example.services.FocusCategory
 import com.example.services.FocusTimerEngine
 import com.example.services.GardenType
+import com.example.services.NotificationDeepLink
 import com.example.services.QuranService
 import com.example.services.ReminderService
 import com.example.state.DinlipiViewModel
@@ -87,9 +89,12 @@ import com.example.ui.screens.RamadanScreen
 import com.example.ui.theme.DinlipiTheme
 
 class MainActivity : ComponentActivity() {
+    private var pendingNotificationDeepLink by mutableStateOf<NotificationDeepLink?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingNotificationDeepLink = ReminderService.extractNotificationDeepLink(intent)
 
         val database = DinlipiDatabase.getInstance(applicationContext)
         val repository = DinlipiRepository(database.dao())
@@ -100,8 +105,24 @@ class MainActivity : ComponentActivity() {
             )
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             DinlipiTheme(darkTheme = state.settings.darkThemeEnabled) {
-                DinlipiAppRoot(viewModel = viewModel)
+                DinlipiAppRoot(
+                    viewModel = viewModel,
+                    pendingNotificationLink = pendingNotificationDeepLink,
+                    onConsumeNotificationLink = {
+                        pendingNotificationDeepLink = null
+                        ReminderService.clearNotificationDeepLinkExtras(intent)
+                    }
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val extracted = ReminderService.extractNotificationDeepLink(intent)
+        if (extracted != null) {
+            pendingNotificationDeepLink = extracted
         }
     }
 }
@@ -114,7 +135,11 @@ private data class BottomNavItem(
 )
 
 @Composable
-fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
+fun DinlipiAppRoot(
+    viewModel: DinlipiViewModel,
+    pendingNotificationLink: NotificationDeepLink? = null,
+    onConsumeNotificationLink: () -> Unit = {}
+) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
@@ -280,6 +305,24 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
         if (state.isInitialized && state.activeFocusSession?.status == ActiveFocusStatus.AWAITING_COMPLETION) {
             activeFullScreen = "focus_session"
         }
+    }
+
+    LaunchedEffect(state.isInitialized, pendingNotificationLink) {
+        val link = pendingNotificationLink ?: return@LaunchedEffect
+        if (!state.isInitialized) return@LaunchedEffect
+        if (link.tabIndex != null) {
+            viewModel.navigateToModuleDestination(link.tabIndex, link.subTabIndex)
+        }
+        val targetFull = link.fullScreenRoute
+        activeFullScreen = when {
+            targetFull == "focus_session" && state.activeFocusSession == null -> {
+                viewModel.navigateToModuleDestination(1, 3)
+                null
+            }
+            !targetFull.isNullOrBlank() -> targetFull
+            else -> null
+        }
+        onConsumeNotificationLink()
     }
 
     // Handle system Back button on full-screen modals or non-Home tabs
@@ -480,12 +523,8 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                     viewModel.updateSettings(context, transform)
                                 },
                                 onNavigateToModule = { tabIdx, subTabIdx ->
-                                    viewModel.selectTab(tabIdx)
-                                    when (tabIdx) {
-                                        1 -> viewModel.selectLifeSubTab(subTabIdx)
-                                        2 -> viewModel.selectAmalSubTab(subTabIdx)
-                                        3 -> viewModel.selectProgressSubTab(subTabIdx)
-                                    }
+                                    activeFullScreen = null
+                                    viewModel.navigateToModuleDestination(tabIdx, subTabIdx)
                                 },
                                 onSyncLifeSnapshot = { viewModel.syncLifeGrowthSnapshot() },
                                 onShowToast = { viewModel.showToast(it) },
@@ -652,8 +691,10 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                 activeFullScreen = "ramadan_mode"
                             },
                             onGoToReflection = {
-                                viewModel.selectTab(3)
-                                viewModel.selectProgressSubTab(2)
+                                viewModel.navigateToModuleDestination(tabIndex = 3, subTabIndex = 2)
+                            },
+                            onNavigateToPendingDestination = { tabIdx, subTabIdx ->
+                                viewModel.navigateToModuleDestination(tabIdx, subTabIdx)
                             }
                         )
 
@@ -899,7 +940,7 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
             pendingItem = pending,
             onDoNow = {
                 viewModel.dismissOverlayNudge()
-                viewModel.selectTab(pending.targetTabIndex)
+                viewModel.navigateToModuleDestination(pending.targetTabIndex, pending.targetSubTabIndex)
             },
             onSnooze = {
                 viewModel.dismissOverlayNudge()

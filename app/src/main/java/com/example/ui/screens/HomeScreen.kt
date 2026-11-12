@@ -142,7 +142,8 @@ fun HomeScreen(
     onQuickStartFocus: () -> Unit = {},
     onGoToGamification: () -> Unit = {},
     onGoToRamadanMode: () -> Unit = {},
-    onGoToReflection: () -> Unit = {}
+    onGoToReflection: () -> Unit = {},
+    onNavigateToPendingDestination: ((Int, Int) -> Unit)? = null
 ) {
     var showDistrictPicker by remember { mutableStateOf(false) }
     var showInspirationShareDialog by remember { mutableStateOf(false) }
@@ -234,7 +235,13 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         TextButton(
-                            onClick = { onNavigateToPendingItem(pendingItem.targetTabIndex) },
+                            onClick = {
+                                if (onNavigateToPendingDestination != null) {
+                                    onNavigateToPendingDestination(pendingItem.targetTabIndex, pendingItem.targetSubTabIndex)
+                                } else {
+                                    onNavigateToPendingItem(pendingItem.targetTabIndex)
+                                }
+                            },
                             modifier = Modifier.align(Alignment.End)
                         ) {
                             Text("এখনই সম্পন্ন করুন →", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)

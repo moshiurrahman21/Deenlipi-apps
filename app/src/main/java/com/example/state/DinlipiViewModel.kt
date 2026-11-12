@@ -64,6 +64,7 @@ import com.example.services.PendingNudgeItem
 import com.example.services.PrayerTimesService
 import com.example.services.QuranDailyProgressSummary
 import com.example.services.QuranProgressService
+import com.example.services.QuranService
 import com.example.services.QuranWeeklyDayProgress
 import com.example.services.RamadanOverallStats
 import com.example.services.RamadanScheduleSummary
@@ -805,9 +806,20 @@ class DinlipiViewModel(
         _selectedProgressSubTab.value = index.coerceIn(0, 3)
     }
 
+    fun navigateToModuleDestination(tabIndex: Int, subTabIndex: Int? = null) {
+        val safeTab = tabIndex.coerceIn(0, 4)
+        _selectedTab.value = safeTab
+        if (subTabIndex != null) {
+            when (safeTab) {
+                1 -> _selectedLifeSubTab.value = subTabIndex.coerceIn(0, 3)
+                2 -> _selectedAmalSubTab.value = subTabIndex.coerceIn(0, 4)
+                3 -> _selectedProgressSubTab.value = subTabIndex.coerceIn(0, 3)
+            }
+        }
+    }
+
     fun navigateToGamification() {
-        _selectedTab.value = 3
-        _selectedProgressSubTab.value = 3
+        navigateToModuleDestination(tabIndex = 3, subTabIndex = 3)
     }
 
     // --- Ramadan Special Mode Actions (Sprint 3.5) ---
@@ -1271,6 +1283,34 @@ class DinlipiViewModel(
         _backupPreview.value = null
     }
 
+    private suspend fun syncStateAfterDataReplacement(context: Context?) {
+        autoCompletedUuidGuard = null
+        _focusPhaseCueEvent.value = null
+        _showOverlayNudge.value = false
+        val currentSettings = repository.getSettings()
+        if (context != null) {
+            val appContext = context.applicationContext
+            ReminderService.syncScheduledReminders(appContext, currentSettings)
+            val refreshedWellbeing = withContext(Dispatchers.IO) {
+                DigitalWellbeingFoundationService.loadDashboardState(appContext, currentSettings)
+            }
+            _wellbeingState.value = refreshedWellbeing
+            DinlipiAudioController.restoreSavedStateIfIdle(
+                lastAudioType = currentSettings.lastAudioType,
+                lastAudioTrackId = currentSettings.lastAudioTrackId,
+                lastAudioReciterId = currentSettings.lastAudioReciterId,
+                lastAudioSurahNumber = currentSettings.lastAudioSurahNumber,
+                lastAudioPositionMs = currentSettings.lastAudioPositionMs,
+                surahs = withContext(Dispatchers.IO) { QuranService.getSurahsMeta(appContext) }
+            )
+        } else {
+            _wellbeingState.value = DigitalWellbeingFoundationService.emptyDashboardState(
+                settings = currentSettings,
+                hasPermission = false
+            )
+        }
+    }
+
     fun confirmRestoreBackup(context: Context? = null) {
         val preview = _backupPreview.value ?: return
         viewModelScope.launch {
@@ -1281,9 +1321,7 @@ class DinlipiViewModel(
                 }
                 BackupRestoreService.applyRestore(repository.getDaoForBackup(), preview.payload)
                 _backupPreview.value = null
-                if (context != null) {
-                    ReminderService.syncScheduledReminders(context, repository.getSettings())
-                }
+                syncStateAfterDataReplacement(context)
                 showToast("সফলভাবে ব্যাকআপ রিস্টোর করা হয়েছে!")
             } catch (e: Exception) {
                 showToast("রিস্টোর ব্যর্থ হয়েছে: ${e.localizedMessage}")
@@ -1305,9 +1343,7 @@ class DinlipiViewModel(
                 ReminderService.cancelFocusCompletionAlert(context)
             }
             repository.resetToFreshStart()
-            if (context != null) {
-                ReminderService.syncScheduledReminders(context, repository.getSettings())
-            }
+            syncStateAfterDataReplacement(context)
             showToast("সব ডেটা রিসেট করে নতুন যাত্রা শুরু করা হয়েছে")
         }
     }

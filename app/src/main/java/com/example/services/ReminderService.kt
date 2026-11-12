@@ -40,7 +40,14 @@ data class PendingNudgeItem(
     val titleBn: String,
     val subtitleBn: String,
     val motivationalMessageBn: String,
-    val targetTabIndex: Int // 1 = My Life, 2 = Amal, 3 = Progress (Review)
+    val targetTabIndex: Int, // 1 = My Life, 2 = Amal, 3 = Progress (Review)
+    val targetSubTabIndex: Int = 0
+)
+
+data class NotificationDeepLink(
+    val tabIndex: Int? = null,
+    val subTabIndex: Int? = null,
+    val fullScreenRoute: String? = null
 )
 
 object ReminderService {
@@ -50,10 +57,29 @@ object ReminderService {
     const val ACTION_PRAYER_ALERT = "com.aistudio.dinlipi.ACTION_PRAYER_ALERT"
     const val ACTION_GARDEN_REMINDER = "com.aistudio.dinlipi.ACTION_GARDEN_REMINDER"
     const val ACTION_FOCUS_COMPLETED = "com.aistudio.dinlipi.ACTION_FOCUS_COMPLETED"
+    const val EXTRA_NAV_TAB = "dinlipi_extra_nav_tab"
+    const val EXTRA_NAV_SUBTAB = "dinlipi_extra_nav_subtab"
+    const val EXTRA_NAV_FULLSCREEN = "dinlipi_extra_nav_fullscreen"
     const val GARDEN_NOTIF_ID = 3401
     const val FOCUS_NOTIF_ID = 3501
     const val FOCUS_BREAK_NOTIF_ID = 3502
     const val WELLBEING_LIMIT_NOTIF_ID = 3601
+
+    fun extractNotificationDeepLink(intent: Intent?): NotificationDeepLink? {
+        if (intent == null) return null
+        val tab = if (intent.hasExtra(EXTRA_NAV_TAB)) intent.getIntExtra(EXTRA_NAV_TAB, -1).takeIf { it >= 0 } else null
+        val subTab = if (intent.hasExtra(EXTRA_NAV_SUBTAB)) intent.getIntExtra(EXTRA_NAV_SUBTAB, -1).takeIf { it >= 0 } else null
+        val fullScreen = intent.getStringExtra(EXTRA_NAV_FULLSCREEN)?.takeIf { it.isNotBlank() }
+        if (tab == null && subTab == null && fullScreen == null) return null
+        return NotificationDeepLink(tabIndex = tab, subTabIndex = subTab, fullScreenRoute = fullScreen)
+    }
+
+    fun clearNotificationDeepLinkExtras(intent: Intent?) {
+        if (intent == null) return
+        intent.removeExtra(EXTRA_NAV_TAB)
+        intent.removeExtra(EXTRA_NAV_SUBTAB)
+        intent.removeExtra(EXTRA_NAV_FULLSCREEN)
+    }
 
     val encouragingMessagesBn: List<String> = listOf(
         "আপনার কাজটি এখনও শেষ করেননি — একটু সময় বের করে শেষ করে ফেলুন।",
@@ -128,7 +154,8 @@ object ReminderService {
                 titleBn = pendingTask.title,
                 subtitleBn = "আজকের বাকি থাকা কাজ",
                 motivationalMessageBn = pickMessage(pendingTask.title.hashCode()),
-                targetTabIndex = 1
+                targetTabIndex = 1,
+                targetSubTabIndex = 1
             )
         }
 
@@ -142,7 +169,8 @@ object ReminderService {
                 titleBn = pendingHabit.title,
                 subtitleBn = "আজকের আমল ও অভ্যাস",
                 motivationalMessageBn = pickMessage(pendingHabit.title.hashCode()),
-                targetTabIndex = 2
+                targetTabIndex = 2,
+                targetSubTabIndex = 2
             )
         }
 
@@ -154,7 +182,8 @@ object ReminderService {
                 titleBn = pendingRoutine.title,
                 subtitleBn = "রুটিন (${BengaliFormat.formatTime24ToBn12(pendingRoutine.startTime)})",
                 motivationalMessageBn = pickMessage(pendingRoutine.title.hashCode()),
-                targetTabIndex = 1
+                targetTabIndex = 1,
+                targetSubTabIndex = 0
             )
         }
 
@@ -272,24 +301,46 @@ object ReminderService {
         }
     }
 
+    private fun buildNotificationLaunchIntent(
+        context: Context,
+        notificationId: Int,
+        targetTab: Int = -1,
+        targetSubTab: Int = -1,
+        targetFullScreen: String? = null
+    ): PendingIntent {
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            if (targetTab >= 0) putExtra(EXTRA_NAV_TAB, targetTab)
+            if (targetSubTab >= 0) putExtra(EXTRA_NAV_SUBTAB, targetSubTab)
+            if (!targetFullScreen.isNullOrBlank()) putExtra(EXTRA_NAV_FULLSCREEN, targetFullScreen)
+        }
+        return PendingIntent.getActivity(
+            context,
+            notificationId,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
     fun sendLocalNotification(
         context: Context,
         title: String,
         body: String,
-        notificationId: Int = 1001
+        notificationId: Int = 1001,
+        targetTab: Int = -1,
+        targetSubTab: Int = -1,
+        targetFullScreen: String? = null
     ): Result<Unit> {
         if (!hasNotificationPermission(context)) {
             return Result.failure(IllegalStateException("নোটিফিকেশন অনুমতি দেওয়া হয়নি।"))
         }
         ensureNotificationChannel(context)
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            0,
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val pendingIntent = buildNotificationLaunchIntent(
+            context = context,
+            notificationId = notificationId,
+            targetTab = targetTab,
+            targetSubTab = targetSubTab,
+            targetFullScreen = targetFullScreen
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -328,20 +379,21 @@ object ReminderService {
         context: Context,
         title: String,
         body: String,
-        notificationId: Int = 3001
+        notificationId: Int = 3001,
+        targetTab: Int = 2,
+        targetSubTab: Int = 0,
+        targetFullScreen: String? = null
     ): Result<Unit> {
         if (!hasNotificationPermission(context)) {
             return Result.failure(IllegalStateException("নোটিফিকেশন অনুমতি দেওয়া হয়নি।"))
         }
         ensurePrayerNotificationChannel(context)
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            0,
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val pendingIntent = buildNotificationLaunchIntent(
+            context = context,
+            notificationId = notificationId,
+            targetTab = targetTab,
+            targetSubTab = targetSubTab,
+            targetFullScreen = targetFullScreen
         )
 
         val notification = NotificationCompat.Builder(context, PRAYER_CHANNEL_ID)
@@ -588,7 +640,9 @@ object ReminderService {
             context = context,
             title = "দৈনিক স্ক্রিন-টাইম স্মরণ",
             body = "আজকের আনুমানিক স্ক্রিন ব্যবহার নির্ধারিত $limitText মিনিট সীমা অতিক্রম করেছে। চাইলে একটু বিরতি নিতে পারেন।",
-            notificationId = WELLBEING_LIMIT_NOTIF_ID
+            notificationId = WELLBEING_LIMIT_NOTIF_ID,
+            targetTab = 1,
+            targetSubTab = 3
         ).isSuccess
     }
 
@@ -743,7 +797,14 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
                         val title = intent.getStringExtra("title") ?: "মৃদু স্মরণ"
                         val body = intent.getStringExtra("body") ?: ReminderService.pickMessage()
                         // Use fixed ID (2001) to update notification in-place and avoid duplicate notifications
-                        ReminderService.sendLocalNotification(appContext, title, body, 2001)
+                        ReminderService.sendLocalNotification(
+                            context = appContext,
+                            title = title,
+                            body = body,
+                            notificationId = 2001,
+                            targetTab = 3,
+                            targetSubTab = 2
+                        )
                     } catch (e: Exception) {
                         if (BuildConfig.DEBUG) e.printStackTrace()
                     } finally {
@@ -755,7 +816,20 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
                 val title = intent.getStringExtra("title") ?: "নামাজের সময়"
                 val body = intent.getStringExtra("body") ?: "নামাজের ওয়াক্ত হয়েছে"
                 val notifId = intent.getIntExtra("notifId", 3001)
-                ReminderService.sendPrayerNotification(context, title, body, notifId)
+                val prayerFullScreen = when (notifId) {
+                    3301 -> "adhkar_MORNING"
+                    3302 -> "adhkar_EVENING"
+                    else -> null
+                }
+                ReminderService.sendPrayerNotification(
+                    context = context,
+                    title = title,
+                    body = body,
+                    notificationId = notifId,
+                    targetTab = 2,
+                    targetSubTab = 0,
+                    targetFullScreen = prayerFullScreen
+                )
                 val pendingResult = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
@@ -780,7 +854,8 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
                     context = context,
                     title = "আমার বাগান",
                     body = JannahGardenService.GARDEN_GENTLE_REMINDER_BN,
-                    notificationId = ReminderService.GARDEN_NOTIF_ID
+                    notificationId = ReminderService.GARDEN_NOTIF_ID,
+                    targetFullScreen = "garden_JANNAH"
                 )
             }
             ReminderService.ACTION_FOCUS_COMPLETED -> {
@@ -808,14 +883,20 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
                                     context = appContext,
                                     title = breakTitle,
                                     body = "আপনার বিরতির সময় সম্পন্ন হয়েছে। চাইলে পরবর্তী ফোকাস সেশন শুরু করতে পারেন।",
-                                    notificationId = ReminderService.FOCUS_BREAK_NOTIF_ID
+                                    notificationId = ReminderService.FOCUS_BREAK_NOTIF_ID,
+                                    targetTab = 1,
+                                    targetSubTab = 3,
+                                    targetFullScreen = "focus_session"
                                 )
                             } else {
                                 ReminderService.sendLocalNotification(
                                     context = appContext,
                                     title = "ফোকাস সম্পন্ন",
                                     body = "আপনার $categoryTitle সেশনটি সম্পন্ন হয়েছে। আলহামদুলিল্লাহ, এখন অনুভূতি সংরক্ষণ করতে পারেন।",
-                                    notificationId = ReminderService.FOCUS_NOTIF_ID
+                                    notificationId = ReminderService.FOCUS_NOTIF_ID,
+                                    targetTab = 1,
+                                    targetSubTab = 3,
+                                    targetFullScreen = "focus_session"
                                 )
                             }
                         }
