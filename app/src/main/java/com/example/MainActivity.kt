@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.app.Activity
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -51,6 +52,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.DinlipiDatabase
@@ -187,9 +191,35 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
         }
     }
 
-    DisposableEffect(Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var wasStoppedInBackground by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    wasStoppedInBackground = true
+                    DinlipiAudioController.persistCurrentPositionSnapshot()
+                }
+                Lifecycle.Event.ON_START -> {
+                    if (wasStoppedInBackground) {
+                        wasStoppedInBackground = false
+                        DinlipiAudioController.reconnectIfServiceRunning(
+                            context = context,
+                            restoreMiniPlayer = true
+                        )
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             DinlipiAudioController.releaseController()
+            if ((context as? Activity)?.isChangingConfigurations != true) {
+                DinlipiAudioController.setPersistCallback(null)
+            }
         }
     }
 
@@ -198,6 +228,11 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
             viewModel.persistLastAudioPlayback(type.id, trackId, reciterId, surahNum, posMs)
         }
         if (state.isInitialized) {
+            val isConfigChange = (context as? Activity)?.isChangingConfigurations == true
+            DinlipiAudioController.reconnectIfServiceRunning(
+                context = context,
+                restoreMiniPlayer = !isConfigChange
+            )
             DinlipiAudioController.restoreSavedStateIfIdle(
                 lastAudioType = state.settings.lastAudioType,
                 lastAudioTrackId = state.settings.lastAudioTrackId,
@@ -206,6 +241,35 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                 lastAudioPositionMs = state.settings.lastAudioPositionMs,
                 surahs = surahsMeta
             )
+            // One-time Sprint 3.0 upgrade from legacy UTHMANI default to Indo-Pak Lateef script
+            val fontPrefs = context.getSharedPreferences("dinlipi_font_migration_prefs", android.content.Context.MODE_PRIVATE)
+            if (!fontPrefs.getBoolean("sprint_30_indopak_migrated", false)) {
+                fontPrefs.edit().putBoolean("sprint_30_indopak_migrated", true).apply()
+                if (state.settings.quranArabicFontStyle == com.example.ui.theme.QuranArabicScriptStyle.UTHMANI.id) {
+                    viewModel.updateQuranArabicFontStyle(com.example.ui.theme.QuranArabicScriptStyle.INDOPAK.id)
+                }
+            }
+            // Ensure scheduled prayer, gentle, garden & running focus alarms stay registered across app launches
+            ReminderService.syncScheduledReminders(context, state.settings)
+            val activeFocus = state.activeFocusSession
+            if (activeFocus != null && activeFocus.status == ActiveFocusStatus.RUNNING) {
+                val nowWall = System.currentTimeMillis()
+                val endMs = FocusTimerEngine.targetEndWallMs(
+                    session = activeFocus,
+                    nowWallMs = nowWall,
+                    nowMonoMs = FocusTimerEngine.currentMonotonicMs(nowWall)
+                )
+                if (endMs != null && endMs > nowWall + 1_000L) {
+                    ReminderService.scheduleFocusCompletionAlert(
+                        context = context,
+                        targetEndWallMs = endMs,
+                        sessionUuid = activeFocus.sessionUuid,
+                        categoryTitleBn = FocusCategory.fromId(activeFocus.category).titleBn,
+                        settings = state.settings,
+                        sessionPhase = activeFocus.sessionPhase
+                    )
+                }
+            }
         }
         if (state.isInitialized && state.activeFocusSession?.status == ActiveFocusStatus.AWAITING_COMPLETION) {
             activeFullScreen = "focus_session"
@@ -249,7 +313,8 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                     onTogglePlayPause = { DinlipiAudioController.togglePlayPause(context, surahsMeta) },
                     onRetry = { DinlipiAudioController.retryCurrentTrack(context, surahsMeta) },
                     onSkipNext = { DinlipiAudioController.skipToNext(context, surahsMeta) },
-                    onDismiss = { DinlipiAudioController.stopAndDismiss() }
+                    onDismiss = { DinlipiAudioController.dismissMiniPlayer() },
+                    onStop = { DinlipiAudioController.stopPlayback(context) }
                 )
                 NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surface,
@@ -383,7 +448,14 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                             if (!startNext) activeFullScreen = null
                                         }
                                     )
-                                }
+                                },
+                                arabicFontStyleId = state.settings.quranArabicFontStyle,
+                                onSelectArabicFontStyle = { styleId ->
+                                    viewModel.updateQuranArabicFontStyle(styleId)
+                                },
+                                onPauseBackgroundAudio = { DinlipiAudioController.pauseIfPlaying() },
+                                onOpenFullAudioLibrary = { activeFullScreen = "audio_library_0" },
+                                isGlobalAudioPlaying = audioState.isPlaying
                             )
                         }
                         activeFullScreen!!.startsWith("garden") -> {
@@ -441,6 +513,7 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                 onSeekTo = { posMs -> DinlipiAudioController.seekTo(posMs) },
                                 onSkipNext = { DinlipiAudioController.skipToNext(context, surahsMeta) },
                                 onSkipPrevious = { DinlipiAudioController.skipToPrevious(context, surahsMeta) },
+                                onStop = { DinlipiAudioController.stopPlayback(context) },
                                 onOpenSurahInReader = { _ ->
                                     activeFullScreen = null
                                     viewModel.selectTab(2)
@@ -450,7 +523,14 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                     attributionReturnScreen = activeFullScreen
                                     activeFullScreen = "audio_attribution"
                                 },
-                                onBack = { activeFullScreen = null }
+                                onBack = { activeFullScreen = null },
+                                onResumeBookmark = {
+                                    requestAudioNotificationIfNeeded()
+                                    DinlipiAudioController.resumeFromBookmark(context, surahsMeta)
+                                },
+                                onDismissBookmark = {
+                                    DinlipiAudioController.dismissResumeBookmark()
+                                }
                             )
                         }
                         activeFullScreen == "audio_attribution" -> {
@@ -708,10 +788,10 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                         onUpdateSettings = { transform -> viewModel.updateSettings(context, transform) },
                         onExportBackupJson = { cb -> viewModel.exportBackupJson(cb) },
                         onPreviewRestoreJson = { raw -> viewModel.previewRestoreJson(raw) },
-                        onConfirmRestore = { viewModel.confirmRestoreBackup() },
+                        onConfirmRestore = { viewModel.confirmRestoreBackup(context) },
                         onCancelRestorePreview = { viewModel.cancelRestorePreview() },
                         onLoadDemoData = { viewModel.loadDemoData() },
-                        onResetAllData = { viewModel.resetAllData() },
+                        onResetAllData = { viewModel.resetAllData(context) },
                         onTriggerOverlayTest = { viewModel.triggerInAppOverlayCheck() },
                         onOpenAttribution = {
                             attributionReturnScreen = null
@@ -729,7 +809,7 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
     if (state.isInitialized && !state.settings.onboardingCompleted) {
         FirstLaunchOnboardingDialog(
             onComplete = { name, districtId, habitTitle, habitTarget ->
-                viewModel.completeOnboarding(name, districtId, habitTitle, habitTarget)
+                viewModel.completeOnboarding(name, districtId, habitTitle, habitTarget, context)
             }
         )
     }

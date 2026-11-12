@@ -169,7 +169,7 @@ fun FocusScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val isDark = state.settings.darkThemeEnabled || isSystemInDarkTheme()
+    val isDark = state.settings.darkThemeEnabled
     val emeraldAccent = if (isDark) DarkPrimaryGreen else PrimaryGreen
     val goldAccent = if (isDark) DarkSoftGold else SoftGoldDark
 
@@ -1702,13 +1702,12 @@ private fun StartFocusSessionDialog(
                         modifier = Modifier.weight(1f)
                     )
                     Switch(
-                        checked = settings.focusCompletionNotifEnabled && hasPerm,
+                        checked = settings.focusCompletionNotifEnabled,
                         onCheckedChange = { want ->
                             if (want && !hasPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                onUpdateSettings { it.copy(focusCompletionNotifEnabled = want) }
                             }
+                            onUpdateSettings { it.copy(focusCompletionNotifEnabled = want) }
                         }
                     )
                 }
@@ -1741,7 +1740,10 @@ private fun StartFocusSessionDialog(
                         selectedTaskId
                     )
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = emeraldAccent,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 modifier = Modifier.testTag("focus_dialog_start_button")
             ) {
                 Text("শুরু করুন", fontWeight = FontWeight.Bold)

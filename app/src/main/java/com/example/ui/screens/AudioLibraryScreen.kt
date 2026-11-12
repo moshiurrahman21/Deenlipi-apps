@@ -36,6 +36,9 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -76,7 +79,11 @@ import com.example.services.DinlipiAudioCatalog
 import com.example.services.DinlipiAudioController
 import com.example.services.NasheedTrack
 import com.example.services.QuranService
+import com.example.services.SavedAudioResumeInfo
 import com.example.services.SurahMeta
+import com.example.ui.theme.DeepEmerald
+import com.example.ui.theme.OffWhite
+import com.example.ui.theme.QuranArabicScriptStyle
 import com.example.ui.theme.SoftGold
 import com.example.ui.theme.arabicTextStyle
 
@@ -85,7 +92,7 @@ import com.example.ui.theme.arabicTextStyle
 fun AudioLibraryScreen(
     audioState: AudioPlaybackUiState,
     preferredReciterId: String,
-    arabicFontStyleId: String = "UTHMANI",
+    arabicFontStyleId: String = QuranArabicScriptStyle.INDOPAK.id,
     initialTab: Int = 0,
     onSelectReciter: (String) -> Unit,
     onPlayQuranSurah: (SurahMeta, List<SurahMeta>, String) -> Unit,
@@ -95,9 +102,12 @@ fun AudioLibraryScreen(
     onSeekTo: (Long) -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
+    onStop: () -> Unit = {},
     onOpenSurahInReader: (Int) -> Unit,
     onOpenAttribution: () -> Unit = {},
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onResumeBookmark: () -> Unit = {},
+    onDismissBookmark: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val surahs = remember { QuranService.getSurahsMeta(context) }
@@ -235,7 +245,16 @@ fun AudioLibraryScreen(
                             onRetry = onRetry,
                             onSeekTo = onSeekTo,
                             onSkipNext = onSkipNext,
-                            onSkipPrevious = onSkipPrevious
+                            onSkipPrevious = onSkipPrevious,
+                            onStop = onStop
+                        )
+                    }
+                } else if (audioState.resumeBookmark != null) {
+                    item(key = "resume_bookmark_quran") {
+                        ResumeAudioCard(
+                            bookmark = audioState.resumeBookmark,
+                            onResume = onResumeBookmark,
+                            onDismiss = onDismissBookmark
                         )
                     }
                 }
@@ -376,7 +395,7 @@ fun AudioLibraryScreen(
                                         text = BengaliFormat.number(surah.number),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isThisCurrent) Color.White else MaterialTheme.colorScheme.onPrimaryContainer
+                                        color = if (isThisCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 }
                             }
@@ -432,7 +451,7 @@ fun AudioLibraryScreen(
                                 Box(contentAlignment = Alignment.Center) {
                                     if (isThisCurrent && audioState.isBuffering) {
                                         CircularProgressIndicator(
-                                            color = Color.White,
+                                            color = MaterialTheme.colorScheme.onPrimary,
                                             strokeWidth = 2.dp,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -440,7 +459,7 @@ fun AudioLibraryScreen(
                                         Icon(
                                             imageVector = if (isThisPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                             contentDescription = if (isThisPlaying) "বিরতি" else "চালু করুন",
-                                            tint = Color.White
+                                            tint = MaterialTheme.colorScheme.onPrimary
                                         )
                                     }
                                 }
@@ -466,7 +485,16 @@ fun AudioLibraryScreen(
                             onRetry = onRetry,
                             onSeekTo = onSeekTo,
                             onSkipNext = onSkipNext,
-                            onSkipPrevious = onSkipPrevious
+                            onSkipPrevious = onSkipPrevious,
+                            onStop = onStop
+                        )
+                    }
+                } else if (audioState.resumeBookmark != null) {
+                    item(key = "resume_bookmark_nasheed") {
+                        ResumeAudioCard(
+                            bookmark = audioState.resumeBookmark,
+                            onResume = onResumeBookmark,
+                            onDismiss = onDismissBookmark
                         )
                     }
                 }
@@ -550,7 +578,7 @@ fun AudioLibraryScreen(
                                     Icon(
                                         imageVector = if (isThisPlaying) Icons.Default.GraphicEq else Icons.Default.MusicNote,
                                         contentDescription = null,
-                                        tint = if (isThisCurrent) Color.White else MaterialTheme.colorScheme.onPrimaryContainer
+                                        tint = if (isThisCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 }
                             }
@@ -587,7 +615,7 @@ fun AudioLibraryScreen(
                                 Box(contentAlignment = Alignment.Center) {
                                     if (isThisCurrent && audioState.isBuffering) {
                                         CircularProgressIndicator(
-                                            color = Color.White,
+                                            color = MaterialTheme.colorScheme.onPrimary,
                                             strokeWidth = 2.dp,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -595,7 +623,7 @@ fun AudioLibraryScreen(
                                         Icon(
                                             imageVector = if (isThisPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                             contentDescription = if (isThisPlaying) "বিরতি" else "চালু করুন",
-                                            tint = Color.White
+                                            tint = MaterialTheme.colorScheme.onPrimary
                                         )
                                     }
                                 }
@@ -609,6 +637,99 @@ fun AudioLibraryScreen(
 }
 
 @Composable
+private fun ResumeAudioCard(
+    bookmark: SavedAudioResumeInfo,
+    onResume: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("audio_resume_bookmark_card")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (bookmark.contentType == AudioContentType.QURAN_SURAH) {
+                            Icons.AutoMirrored.Filled.MenuBook
+                        } else {
+                            Icons.Default.MusicNote
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "সর্বশেষ শোনা অবস্থান (${bookmark.formattedPositionBn})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = bookmark.titleBn,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = bookmark.subtitleBn,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Button(
+                onClick = onResume,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.testTag("audio_resume_play_btn")
+            ) {
+                Text("চালান", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .size(32.dp)
+                    .testTag("audio_resume_dismiss_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "সর্বশেষ অবস্থান লুকান",
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ActiveAudioHeroCard(
     audioState: AudioPlaybackUiState,
     onTogglePlayPause: () -> Unit,
@@ -616,11 +737,12 @@ private fun ActiveAudioHeroCard(
     onSeekTo: (Long) -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
+    onStop: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
+        colors = CardDefaults.cardColors(containerColor = DeepEmerald),
         modifier = modifier
             .fillMaxWidth()
             .testTag("active_audio_hero_card")
@@ -638,7 +760,7 @@ private fun ActiveAudioHeroCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.16f)
+                    color = OffWhite.copy(alpha = 0.16f)
                 ) {
                     Text(
                         text = audioState.contentType.labelBn,
@@ -648,12 +770,44 @@ private fun ActiveAudioHeroCard(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
-                if (audioState.isBuffering) {
-                    Text(
-                        text = "বাফারিং হচ্ছে...",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.9f)
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (audioState.isBuffering) {
+                        Text(
+                            text = "বাফারিং...",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OffWhite.copy(alpha = 0.9f)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = OffWhite.copy(alpha = 0.16f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable { onStop() }
+                            .testTag("audio_hero_stop_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Stop,
+                                contentDescription = "অডিও সম্পূর্ণ বন্ধ করুন",
+                                tint = OffWhite,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "থামান",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = OffWhite
+                            )
+                        }
+                    }
                 }
             }
 
@@ -661,14 +815,14 @@ private fun ActiveAudioHeroCard(
                 text = audioState.titleBn,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = OffWhite,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = audioState.subtitleBn,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.88f),
+                color = OffWhite.copy(alpha = 0.88f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -685,7 +839,7 @@ private fun ActiveAudioHeroCard(
             if (audioState.errorMessageBn != null) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = Color.White.copy(alpha = 0.14f),
+                    color = OffWhite.copy(alpha = 0.14f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -696,7 +850,7 @@ private fun ActiveAudioHeroCard(
                         Text(
                             text = audioState.errorMessageBn,
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
+                            color = OffWhite,
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(
@@ -720,7 +874,7 @@ private fun ActiveAudioHeroCard(
                 colors = SliderDefaults.colors(
                     thumbColor = SoftGold,
                     activeTrackColor = SoftGold,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                    inactiveTrackColor = OffWhite.copy(alpha = 0.25f)
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -732,12 +886,12 @@ private fun ActiveAudioHeroCard(
                 Text(
                     text = audioState.formattedPositionBn,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.9f)
+                    color = OffWhite.copy(alpha = 0.9f)
                 )
                 Text(
                     text = if (audioState.durationMs > 0L) audioState.formattedDurationBn else "--:--",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.9f)
+                    color = OffWhite.copy(alpha = 0.9f)
                 )
             }
 
@@ -750,7 +904,7 @@ private fun ActiveAudioHeroCard(
                     Icon(
                         imageVector = Icons.Default.SkipPrevious,
                         contentDescription = "পূর্ববর্তী",
-                        tint = Color.White,
+                        tint = OffWhite,
                         modifier = Modifier.size(30.dp)
                     )
                 }
@@ -766,7 +920,7 @@ private fun ActiveAudioHeroCard(
                     Box(contentAlignment = Alignment.Center) {
                         if (audioState.isBuffering) {
                             CircularProgressIndicator(
-                                color = MaterialTheme.colorScheme.primary,
+                                color = DeepEmerald,
                                 strokeWidth = 2.5.dp,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -774,7 +928,7 @@ private fun ActiveAudioHeroCard(
                             Icon(
                                 imageVector = if (audioState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                 contentDescription = if (audioState.isPlaying) "বিরতি" else "চালু",
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = DeepEmerald,
                                 modifier = Modifier.size(28.dp)
                             )
                         }
@@ -785,7 +939,7 @@ private fun ActiveAudioHeroCard(
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = "পরবর্তী",
-                        tint = Color.White,
+                        tint = OffWhite,
                         modifier = Modifier.size(30.dp)
                     )
                 }
@@ -795,7 +949,8 @@ private fun ActiveAudioHeroCard(
 }
 
 /**
- * Compact persistent mini-player bar shown across tabs when background audio is active or paused.
+ * Compact persistent mini-player bar shown across tabs when background audio is active or paused,
+ * unless the user temporarily hides it via [onDismiss].
  */
 @Composable
 fun MiniAudioPlayerBar(
@@ -805,9 +960,10 @@ fun MiniAudioPlayerBar(
     onRetry: () -> Unit = onTogglePlayPause,
     onSkipNext: () -> Unit,
     onDismiss: () -> Unit,
+    onStop: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    if (!audioState.hasActiveTrack) return
+    if (!audioState.shouldShowMiniPlayer) return
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -830,13 +986,13 @@ fun MiniAudioPlayerBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onOpenAudioLibrary() }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(36.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -847,11 +1003,11 @@ fun MiniAudioPlayerBar(
                             },
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = audioState.titleBn,
@@ -875,7 +1031,9 @@ fun MiniAudioPlayerBar(
                 }
                 IconButton(
                     onClick = { if (audioState.errorMessageBn != null) onRetry() else onTogglePlayPause() },
-                    modifier = Modifier.testTag("mini_audio_play_pause_btn")
+                    modifier = Modifier
+                        .size(38.dp)
+                        .testTag("mini_audio_play_pause_btn")
                 ) {
                     if (audioState.isBuffering) {
                         CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
@@ -893,7 +1051,10 @@ fun MiniAudioPlayerBar(
                         )
                     }
                 }
-                IconButton(onClick = onSkipNext) {
+                IconButton(
+                    onClick = onSkipNext,
+                    modifier = Modifier.size(38.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = "পরবর্তী",
@@ -901,12 +1062,27 @@ fun MiniAudioPlayerBar(
                     )
                 }
                 IconButton(
+                    onClick = onStop,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .testTag("mini_audio_stop_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Stop,
+                        contentDescription = "অডিও সম্পূর্ণ বন্ধ করুন",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.testTag("mini_audio_close_btn")
+                    modifier = Modifier
+                        .size(38.dp)
+                        .testTag("mini_audio_close_btn")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "অডিও বন্ধ করুন",
+                        contentDescription = "মিনি প্লেয়ার লুকান",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )

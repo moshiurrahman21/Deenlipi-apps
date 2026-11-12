@@ -100,7 +100,7 @@ fun DigitalTasbihScreen(
     onBack: () -> Unit,
     initialSoundEnabled: Boolean = true,
     initialHapticEnabled: Boolean = true,
-    arabicFontStyleId: String = "UTHMANI",
+    arabicFontStyleId: String = "INDOPAK",
     onUpdateDhikrTarget: (DhikrEntity, Int) -> Unit = { _, _ -> },
     onToggleSoundEnabled: (Boolean) -> Unit = {},
     onToggleHapticEnabled: (Boolean) -> Unit = {}
@@ -335,7 +335,7 @@ fun DigitalTasbihScreen(
                     val isSelected = currentTarget == target
                     val label = if (target == 0) "সীমাহীন" else BengaliFormat.number(target)
                     Surface(
-                        color = if (isSelected) PrimaryGreen else MaterialTheme.colorScheme.surface,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(
                             1.dp,
@@ -353,7 +353,7 @@ fun DigitalTasbihScreen(
                                 text = label,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                             )
                         }
@@ -361,7 +361,7 @@ fun DigitalTasbihScreen(
                 }
                 val isCustomActive = currentTarget !in setOf(33, 99, 100, 0)
                 Surface(
-                    color = if (isCustomActive) PrimaryGreen else MaterialTheme.colorScheme.surface,
+                    color = if (isCustomActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(
                         1.dp,
@@ -377,7 +377,7 @@ fun DigitalTasbihScreen(
                             text = if (isCustomActive) "কাস্টম (${BengaliFormat.number(currentTarget)})" else "কাস্টম",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isCustomActive) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isCustomActive) Color.White else MaterialTheme.colorScheme.onSurface,
+                            color = if (isCustomActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                         )
                     }

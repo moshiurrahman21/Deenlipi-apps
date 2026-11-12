@@ -132,7 +132,7 @@ fun BalanceScaleCard(
             .fillMaxWidth()
             .testTag("balance_scale_card"),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
@@ -144,14 +144,14 @@ fun BalanceScaleCard(
             Text(
                 text = "আমার আমলের প্রতিফলন",
                 style = MaterialTheme.typography.titleLarge,
-                color = DeepEmerald,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "আজকের ভালো কাজ ও সংশোধনের অভ্যাসের প্রতীকী পাল্লা",
                 style = MaterialTheme.typography.bodySmall,
-                color = MutedText
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -297,7 +297,7 @@ fun BalanceScaleCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Surface(
-                    color = LightGreen,
+                    color = MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -308,19 +308,19 @@ fun BalanceScaleCard(
                         Text(
                             text = BengaliFormat.number(status.goodCount),
                             style = MaterialTheme.typography.headlineMedium,
-                            color = PrimaryGreen,
+                            color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "ভালো কাজ",
                             style = MaterialTheme.typography.labelLarge,
-                            color = DeepEmerald
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         if (status.completedHabitCountToday > 0) {
                             Text(
                                 text = "(${BengaliFormat.number(status.completedHabitCountToday)}টি অভ্যাসসহ)",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MutedText
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                             )
                         }
                     }
@@ -329,7 +329,7 @@ fun BalanceScaleCard(
                 Spacer(modifier = Modifier.width(12.dp))
 
                 Surface(
-                    color = SupportAmberLight,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -346,7 +346,7 @@ fun BalanceScaleCard(
                         Text(
                             text = "যে অভ্যাস বদলাতে চাই",
                             style = MaterialTheme.typography.labelLarge,
-                            color = DarkText,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -369,7 +369,10 @@ fun BalanceScaleCard(
                         .weight(1f)
                         .height(48.dp)
                         .testTag("add_good_deed_button"),
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -398,7 +401,7 @@ fun BalanceScaleCard(
                     Text(
                         "পরিবর্তন করতে চাই",
                         style = MaterialTheme.typography.labelLarge,
-                        color = DarkText
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -409,7 +412,7 @@ fun BalanceScaleCard(
             Text(
                 text = status.motivationalLineBn,
                 style = MaterialTheme.typography.bodyMedium,
-                color = DeepEmerald,
+                color = MaterialTheme.colorScheme.primary,
                 textAlign = TextAlign.Center
             )
 
@@ -424,12 +427,12 @@ fun BalanceScaleCard(
                 ) {
                     Text(
                         text = "আজকের এন্ট্রিসমূহ (${BengaliFormat.number(totalManualEntries)})",
-                        color = PrimaryGreen
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Icon(
                         imageVector = if (expandEntries) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = "তালিকা দেখুন",
-                        tint = PrimaryGreen
+                        tint = MaterialTheme.colorScheme.primary
                     )
                 }
 
@@ -443,7 +446,7 @@ fun BalanceScaleCard(
                         (status.manualGoodDeedsToday + status.manualCorrectionsToday).forEach { deed ->
                             val isGood = deed.type == "good"
                             Surface(
-                                color = if (isGood) LightGreen else SupportAmberLight,
+                                color = if (isGood) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -457,13 +460,13 @@ fun BalanceScaleCard(
                                         modifier = Modifier
                                             .size(10.dp)
                                             .clip(CircleShape)
-                                            .background(if (isGood) PrimaryGreen else SupportAmber)
+                                            .background(if (isGood) MaterialTheme.colorScheme.primary else SupportAmber)
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
                                         text = deed.title,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = DarkText,
+                                        color = if (isGood) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.weight(1f)
                                     )
                                     IconButton(
@@ -475,7 +478,7 @@ fun BalanceScaleCard(
                                         Icon(
                                             Icons.Default.Edit,
                                             contentDescription = "সম্পাদনা",
-                                            tint = DeepEmerald,
+                                            tint = if (isGood) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -497,14 +500,14 @@ fun BalanceScaleCard(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = LightGreenBorder)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(modifier = Modifier.height(8.dp))
 
             // Mandatory Exact Disclaimer
             Text(
                 text = AppConfig.SCALE_DISCLAIMER,
                 style = MaterialTheme.typography.labelSmall,
-                color = MutedText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
         }
@@ -573,7 +576,10 @@ fun BalanceScaleCard(
                             editingDeed = null
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     modifier = Modifier.testTag("save_deed_confirm_button")
                 ) {
                     Text("সংরক্ষণ করুন")
@@ -834,7 +840,7 @@ fun FirstLaunchOnboardingDialog(
                 .padding(20.dp)
                 .widthIn(max = 460.dp),
             shape = RoundedCornerShape(24.dp),
-            color = OffWhite
+            color = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier
@@ -844,19 +850,19 @@ fun FirstLaunchOnboardingDialog(
                 Text(
                     text = "আসসালামু আলাইকুম",
                     style = MaterialTheme.typography.titleMedium,
-                    color = PrimaryGreen
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Text(
                     text = "${AppConfig.APP_NAME_BN}-তে আপনাকে স্বাগতম",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = DeepEmerald,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = AppConfig.TAGLINE,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MutedText
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -919,7 +925,7 @@ fun FirstLaunchOnboardingDialog(
                 Text(
                     text = "টিপস: শুরুতে মাত্র ১টি ছোট অভ্যাস দিয়ে যাত্রা শুরু করুন। কোনো অ্যাকাউন্ট বা ইন্টারনেটের প্রয়োজন নেই।",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MutedText
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -948,7 +954,10 @@ fun FirstLaunchOnboardingDialog(
                                 habitTarget
                             )
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)

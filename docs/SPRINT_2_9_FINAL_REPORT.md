@@ -102,3 +102,4 @@ No live Android handset or booted emulator was attached during automated QA (`ad
 5. [ ] **Real GPS Fix & Masjid Timetable Check:** Grant fine/coarse location outdoors/indoors on Android 11+, verify `অটো` sets precise coordinates in `PrayerTrackerScreen`, verify manual district switches reset GPS flag, and compare calculated times with the local Masjid schedule.
 6. [ ] **Backup/Restore & Upgrade Smoke Test:** Install release/debug over an existing Sprint 2.8 DB (`v10`), verify all settings/bookmarks/focus/garden history survive intact, and run Export -> Clear Storage -> File Restore cycle.
 7. [ ] **Upload Signing Provisioning:** Provide `my-upload-key.jks`, `STORE_PASSWORD`, and `KEY_PASSWORD` in secure CI/release environment and sign production AAB (`bundleRelease`).
+

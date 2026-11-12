@@ -28,6 +28,7 @@ import com.example.data.SavingsGoalEntity
 import com.example.data.SunnahRecordEntity
 import com.example.data.TaskEntity
 import com.example.data.TasbihSessionEntity
+import com.example.data.repositories.DinlipiRepository
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -155,6 +156,8 @@ object BackupRestoreService {
                 payload.settings.pomodoroLongBreakMinutes !in 1..90 ||
                 payload.settings.pomodoroSessionsBeforeLongBreak !in 1..12 ||
                 payload.settings.wellbeingDailyLimitMinutes !in 15..720 ||
+                payload.settings.prayerPrepMinutesBefore !in 5..30 ||
+                payload.settings.dailyReminderCap !in 1..20 ||
                 payload.settings.lastAudioSurahNumber !in 1..114 ||
                 payload.settings.lastAudioPositionMs < 0L
             ) {
@@ -162,6 +165,17 @@ object BackupRestoreService {
             }
             if (payload.habits.any { it.title.isBlank() || it.dailyTarget < 1 }) {
                 return Result.failure(IllegalArgumentException("ব্যাকআপে অভ্যাসের তথ্য অসম্পূর্ণ।"))
+            }
+            if (payload.goals.any { it.title.isBlank() } || payload.tasks.any { it.title.isBlank() }) {
+                return Result.failure(IllegalArgumentException("ব্যাকআপে লক্ষ্য বা কাজের শিরোনাম অসম্পূর্ণ।"))
+            }
+            if (payload.savingsGoals.any { it.title.isBlank() || !it.targetAmount.isFinite() || it.targetAmount <= 0.0 } ||
+                payload.savingsDeposits.any { !it.amount.isFinite() || it.amount <= 0.0 }
+            ) {
+                return Result.failure(IllegalArgumentException("ব্যাকআপে সদকা বা সঞ্চয়ের তথ্য সঠিক নয়।"))
+            }
+            if (payload.dhikrs.any { it.nameBn.isBlank() || it.targetCount < 0 }) {
+                return Result.failure(IllegalArgumentException("ব্যাকআপে জিকিরের তথ্য অসম্পূর্ণ।"))
             }
             if (payload.focusSessions.any { it.plannedDurationMinutes <= 0 || it.actualDurationSeconds < 0 }) {
                 return Result.failure(IllegalArgumentException("ব্যাকআপে ফোকাস সেশনের সময় সঠিক নয়।"))
@@ -254,5 +268,6 @@ object BackupRestoreService {
                 "${it.dateKey}_${it.surahNumber}_${it.ayahNumber}_${it.progressType}"
             }
         )
+        DinlipiRepository.ensureDefaultDhikrsSeeded(dao)
     }
 }

@@ -313,14 +313,15 @@ private fun ChartsSubScreen(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = "লক্ষ্যসমূহের অগ্রগতি",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DeepEmerald,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -328,7 +329,7 @@ private fun ChartsSubScreen(
                         Text(
                             text = "কোনো লক্ষ্য যুক্ত করা হয়নি।",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MutedText
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
                         state.goalsWithProgress.forEach { gw ->
@@ -337,19 +338,19 @@ private fun ChartsSubScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text(gw.goal.title, style = MaterialTheme.typography.bodyMedium, color = DarkText)
+                                    Text(gw.goal.title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                                     Text(
                                         "${BengaliFormat.number(gw.computedProgressPercent)}%",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = PrimaryGreen,
+                                        color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 LinearProgressIndicator(
                                     progress = { (gw.computedProgressPercent / 100f).coerceIn(0f, 1f) },
-                                    color = PrimaryGreen,
-                                    trackColor = LightGreen,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(7.dp)
@@ -366,7 +367,7 @@ private fun ChartsSubScreen(
             Text(
                 text = AppConfig.CHARTS_DISCLAIMER,
                 style = MaterialTheme.typography.labelSmall,
-                color = MutedText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -383,20 +384,21 @@ private fun SevenDayBarChartCard(
 ) {
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = titleBn,
                 style = MaterialTheme.typography.titleMedium,
-                color = DeepEmerald,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = subtitleBn,
                 style = MaterialTheme.typography.labelSmall,
-                color = MutedText
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -471,8 +473,8 @@ private fun SevenDayBarChartCard(
                         else -> "${BengaliFormat.number(m.goodCount)}/${BengaliFormat.number(m.correctionCount)}"
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(m.shortLabelBn, style = MaterialTheme.typography.labelSmall, color = DarkText)
-                        Text(valLabel, style = MaterialTheme.typography.labelSmall, color = MutedText)
+                        Text(m.shortLabelBn, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                        Text(valLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -518,14 +520,15 @@ private fun ShareCardsSubScreen(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = "অগ্রগতি শেয়ার কার্ড (১০৮০×১০৮০ PNG)",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DeepEmerald,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -537,8 +540,8 @@ private fun ShareCardsSubScreen(
                                 onClick = { selectedType = type },
                                 label = { Text(type.titleBn) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = PrimaryGreen,
-                                    selectedLabelColor = OffWhite
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                 )
                             )
                         }
@@ -552,7 +555,7 @@ private fun ShareCardsSubScreen(
                         Text(
                             text = "কার্ডে আমার নাম দেখান",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = DarkText
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Switch(
                             checked = state.settings.shareIncludeName,
@@ -562,7 +565,7 @@ private fun ShareCardsSubScreen(
 
                     if (selectedType == ShareCardType.CHALLENGE) {
                         TextButton(onClick = { showChallengeDialog = true }) {
-                            Text("চ্যালেঞ্জের নাম ও দিন পরিবর্তন করুন", color = PrimaryGreen)
+                            Text("চ্যালেঞ্জের নাম ও দিন পরিবর্তন করুন", color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -597,7 +600,10 @@ private fun ShareCardsSubScreen(
                         ShareCardRenderer.shareBitmapCard(context, renderedBitmap)
                             .onFailure { onShowToast("শেয়ার করতে সমস্যা হয়েছে: ${it.localizedMessage}") }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -623,7 +629,7 @@ private fun ShareCardsSubScreen(
                 ) {
                     Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("ডাউনলোড PNG", color = DeepEmerald)
+                    Text("ডাউনলোড PNG", color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -707,7 +713,7 @@ private fun DailyReviewSubScreen(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -720,13 +726,13 @@ private fun DailyReviewSubScreen(
                             Text(
                                 text = "দৈনিক আত্মসমালোচনা (মুহাসাবা)",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DeepEmerald,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = "সম্পূর্ণ ব্যক্তিগত ও গোপনীয় · মোট রিভিউ: ${BengaliFormat.number(state.reviews.size)} টি",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MutedText
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -810,7 +816,10 @@ private fun DailyReviewSubScreen(
                                 privateNote
                             )
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -828,7 +837,7 @@ private fun DailyReviewSubScreen(
                 Text(
                     text = "পূর্ববর্তী রিভিউসমূহ (${BengaliFormat.number(state.reviews.size)})",
                     style = MaterialTheme.typography.titleMedium,
-                    color = DeepEmerald,
+                    color = MaterialTheme.colorScheme.onBackground,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -836,7 +845,7 @@ private fun DailyReviewSubScreen(
             items(state.reviews, key = { it.id }) { rev ->
                 Card(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = CardWhite),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
@@ -848,12 +857,12 @@ private fun DailyReviewSubScreen(
                             Text(
                                 text = BengaliFormat.formatReadableDateBn(rev.date),
                                 style = MaterialTheme.typography.titleSmall,
-                                color = PrimaryGreen,
+                                color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold
                             )
                             Row {
                                 IconButton(onClick = { editingReview = rev }) {
-                                    Icon(Icons.Default.Edit, contentDescription = "সম্পাদনা", tint = DeepEmerald)
+                                    Icon(Icons.Default.Edit, contentDescription = "সম্পাদনা", tint = MaterialTheme.colorScheme.onSurface)
                                 }
                                 IconButton(onClick = { onDeleteReview(rev.id) }) {
                                     Icon(Icons.Default.DeleteOutline, contentDescription = "মুছে ফেলুন", tint = SupportAmber)
@@ -861,18 +870,18 @@ private fun DailyReviewSubScreen(
                             }
                         }
                         if (rev.goodDone.isNotBlank()) {
-                            Text("ভালো কাজ: ${rev.goodDone}", style = MaterialTheme.typography.bodySmall, color = DarkText)
+                            Text("ভালো কাজ: ${rev.goodDone}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                         }
                         if (rev.toCorrect.isNotBlank()) {
-                            Text("সংশোধন: ${rev.toCorrect}", style = MaterialTheme.typography.bodySmall, color = DarkText)
+                            Text("সংশোধন: ${rev.toCorrect}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                         }
                         Text(
                             "সময়ের ব্যবহার: ${rev.timeUsedProperly} · গুরুত্বপূর্ণ কাজ: ${rev.importantTasksFinished}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MutedText
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (rev.improveTomorrow.isNotBlank()) {
-                            Text("আগামীকালের লক্ষ্য: ${rev.improveTomorrow}", style = MaterialTheme.typography.bodySmall, color = DeepEmerald)
+                            Text("আগামীকালের লক্ষ্য: ${rev.improveTomorrow}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }

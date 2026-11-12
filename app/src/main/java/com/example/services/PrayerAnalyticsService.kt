@@ -211,5 +211,61 @@ object PrayerAnalyticsService {
         cal.set(Calendar.DAY_OF_MONTH, 1)
         return cal.getActualMaximum(Calendar.DAY_OF_MONTH)
     }
+
+    /**
+     * Returns the number of blank leading calendar cells (0 = Monday .. 6 = Sunday)
+     * before Day 1 of [yearMonth] for a Monday-first ("সোম..রবি") calendar grid.
+     */
+    fun getLeadingEmptyDaysInMonth(yearMonth: String): Int {
+        val parts = yearMonth.split("-")
+        if (parts.size != 2) return 0
+        val year = parts[0].toIntOrNull() ?: return 0
+        val month = parts[1].toIntOrNull()?.coerceIn(1, 12) ?: return 0
+        val cal = Calendar.getInstance(BengaliFormat.dhakaTimeZone).apply {
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, month - 1)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }
+        return (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
+    }
+
+    /**
+     * Shifts a "yyyy-MM" string by [deltaMonths] using the Dhaka calendar timezone.
+     */
+    fun shiftYearMonth(yearMonth: String, deltaMonths: Int): String {
+        val parts = yearMonth.split("-")
+        val cal = Calendar.getInstance(BengaliFormat.dhakaTimeZone)
+        val year = parts.getOrNull(0)?.toIntOrNull() ?: cal.get(Calendar.YEAR)
+        val month = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 12) ?: (cal.get(Calendar.MONTH) + 1)
+        cal.set(Calendar.YEAR, year)
+        cal.set(Calendar.MONTH, month - 1)
+        cal.set(Calendar.DAY_OF_MONTH, 1)
+        cal.add(Calendar.MONTH, deltaMonths)
+        val outYear = cal.get(Calendar.YEAR).toString().padStart(4, '0')
+        val outMonth = (cal.get(Calendar.MONTH) + 1).toString().padStart(2, '0')
+        return "$outYear-$outMonth"
+    }
+
+    /**
+     * Formats "yyyy-MM" into a readable Bengali month and year label (e.g., "নভেম্বর ২০২৬").
+     */
+    fun formatYearMonthBn(yearMonth: String): String {
+        val parts = yearMonth.split("-")
+        if (parts.size != 2) return yearMonth
+        val yearStr = parts[0]
+        val month = parts[1].toIntOrNull() ?: return yearMonth
+        val monthNames = listOf(
+            "জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন",
+            "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"
+        )
+        val monthBn = monthNames.getOrNull(month - 1) ?: parts[1]
+        val bengaliDigits = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
+        val yearBn = buildString(yearStr.length) {
+            for (ch in yearStr) {
+                if (ch in '0'..'9') append(bengaliDigits[ch - '0']) else append(ch)
+            }
+        }
+        return "$monthBn $yearBn"
+    }
 }
 

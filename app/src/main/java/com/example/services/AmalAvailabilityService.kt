@@ -74,35 +74,58 @@ object AmalAvailabilityService {
 
     /**
      * Checks if a scheduled routine with [startTime24] and optional [endTime24] is currently active.
-     * If neither time is set, it's unscheduled and therefore always available.
-     * Allows a grace window: 15 minutes before startTime to 60 minutes after endTime (or startTime if no endTime).
+     * Supports both same-day windows and overnight routines (e.g. 22:00 to 05:00).
+     * Allows a grace window: 15 minutes before startTime to 30 minutes after endTime.
      */
     fun isRoutineAvailable(
         startTime24: String?,
         endTime24: String?,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        daysOfWeek: List<Int>? = null
     ): AvailabilityResult {
         if (startTime24.isNullOrBlank()) {
             return AvailabilityResult(isAvailable = true)
         }
         val startMinutes = parseMinutes(startTime24) ?: return AvailabilityResult(isAvailable = true)
         val endMinutes = if (!endTime24.isNullOrBlank()) {
-            parseMinutes(endTime24) ?: (startMinutes + 60)
+            parseMinutes(endTime24) ?: ((startMinutes + 60) % (24 * 60))
         } else {
-            startMinutes + 60
+            (startMinutes + 60) % (24 * 60)
         }
 
         val cal = Calendar.getInstance(BengaliFormat.dhakaTimeZone).apply {
             timeInMillis = nowMillis
         }
         val currentMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val todayIsoDay = when (cal.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.MONDAY -> 1
+            Calendar.TUESDAY -> 2
+            Calendar.WEDNESDAY -> 3
+            Calendar.THURSDAY -> 4
+            Calendar.FRIDAY -> 5
+            Calendar.SATURDAY -> 6
+            else -> 7
+        }
+        val yesterdayIsoDay = if (todayIsoDay == 1) 7 else todayIsoDay - 1
 
-        // 15 minutes early allowed, up to endMinutes
-        val earliestAllowed = (startMinutes - 15).coerceAtLeast(0)
-        val latestAllowed = (endMinutes + 30).coerceAtMost(24 * 60)
+        val spanMinutes = (endMinutes - startMinutes).let { diff ->
+            if (diff < 0) diff + (24 * 60) else diff
+        }
+        val isOvernight = endMinutes < startMinutes
+        val windowStart = (startMinutes - 15).mod(24 * 60)
+        val expandedSpan = (spanMinutes + 45).coerceAtMost(24 * 60 - 1)
+        val distFromStart = (currentMinutes - windowStart).mod(24 * 60)
+        val isTimeWithin = distFromStart <= expandedSpan
 
-        val isWithin = currentMinutes in earliestAllowed..latestAllowed
-        return if (isWithin) {
+        val isDayAllowed = if (daysOfWeek.isNullOrEmpty()) {
+            true
+        } else if (isOvernight && currentMinutes <= endMinutes + 30) {
+            yesterdayIsoDay in daysOfWeek || todayIsoDay in daysOfWeek
+        } else {
+            todayIsoDay in daysOfWeek
+        }
+
+        return if (isTimeWithin && isDayAllowed) {
             AvailabilityResult(isAvailable = true)
         } else {
             AvailabilityResult(

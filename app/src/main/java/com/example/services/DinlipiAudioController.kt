@@ -2,8 +2,10 @@ package com.example.services
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -24,8 +26,23 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+data class SavedAudioResumeInfo(
+    val contentType: AudioContentType,
+    val trackId: String,
+    val titleBn: String,
+    val subtitleBn: String,
+    val attributionNoteBn: String,
+    val surahNumber: Int,
+    val reciterId: String,
+    val positionMs: Long,
+    val durationMs: Long = 0L
+) {
+    val formattedPositionBn: String get() = DinlipiAudioController.formatDurationMsBn(positionMs)
+}
+
 data class AudioPlaybackUiState(
     val hasActiveTrack: Boolean = false,
+    val isMiniPlayerDismissed: Boolean = false,
     val contentType: AudioContentType = AudioContentType.QURAN_SURAH,
     val trackId: String = "",
     val titleBn: String = "",
@@ -37,8 +54,12 @@ data class AudioPlaybackUiState(
     val isBuffering: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
-    val errorMessageBn: String? = null
+    val errorMessageBn: String? = null,
+    val resumeBookmark: SavedAudioResumeInfo? = null
 ) {
+    val shouldShowMiniPlayer: Boolean
+        get() = hasActiveTrack && !isMiniPlayerDismissed
+
     val progressFraction: Float
         get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
@@ -53,10 +74,13 @@ data class AudioPlaybackUiState(
 object DinlipiAudioController {
 
     private val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+    private val ioScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
 
     private val _uiState = MutableStateFlow(AudioPlaybackUiState())
     val uiState: StateFlow<AudioPlaybackUiState> = _uiState.asStateFlow()
 
+    @Volatile
+    private var playbackGeneration: Long = 0L
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
     private var attachedListenerController: MediaController? = null
@@ -69,6 +93,11 @@ object DinlipiAudioController {
         persistCallback = callback
     }
 
+    /**
+     * Populates only the in-screen [SavedAudioResumeInfo] bookmark on cold launch when idle.
+     * Floating mini-player stays hidden ([hasActiveTrack] = false) until user plays audio
+     * or reconnects to an actively running foreground [DinlipiMediaPlaybackService].
+     */
     fun restoreSavedStateIfIdle(
         lastAudioType: String,
         lastAudioTrackId: String,
@@ -79,46 +108,100 @@ object DinlipiAudioController {
     ) {
         if (_uiState.value.hasActiveTrack || lastAudioType.isBlank()) return
         val contentType = AudioContentType.fromId(lastAudioType)
-        when (contentType) {
+        val bookmark = when (contentType) {
             AudioContentType.QURAN_SURAH -> {
                 val surah = surahs.firstOrNull { it.number == lastAudioSurahNumber } ?: return
                 val reciter = DinlipiAudioCatalog.findReciter(lastAudioReciterId)
-                _uiState.update {
-                    it.copy(
-                        hasActiveTrack = true,
-                        contentType = AudioContentType.QURAN_SURAH,
-                        trackId = "quran_${reciter.id}_${surah.number}",
-                        titleBn = "সূরা ${surah.nameBn}",
-                        subtitleBn = "${reciter.nameBn} • ${surah.meaningBn}",
-                        attributionNoteBn = reciter.attributionNoteBn,
-                        surahNumber = surah.number,
-                        reciterId = reciter.id,
-                        isPlaying = false,
-                        isBuffering = false,
-                        positionMs = lastAudioPositionMs.coerceAtLeast(0L)
-                    )
-                }
+                SavedAudioResumeInfo(
+                    contentType = AudioContentType.QURAN_SURAH,
+                    trackId = "quran_${reciter.id}_${surah.number}",
+                    titleBn = "সূরা ${surah.nameBn}",
+                    subtitleBn = "${reciter.nameBn} • ${surah.meaningBn}",
+                    attributionNoteBn = reciter.attributionNoteBn,
+                    surahNumber = surah.number,
+                    reciterId = reciter.id,
+                    positionMs = lastAudioPositionMs.coerceAtLeast(0L)
+                )
             }
             AudioContentType.ISLAMIC_NASHEED -> {
                 val track = DinlipiAudioCatalog.findNasheed(lastAudioTrackId) ?: return
-                _uiState.update {
-                    it.copy(
-                        hasActiveTrack = true,
-                        contentType = AudioContentType.ISLAMIC_NASHEED,
-                        trackId = track.id,
-                        titleBn = track.titleBn,
-                        subtitleBn = "${track.artistBn} • ${track.categoryBn}",
-                        attributionNoteBn = track.attributionNoteBn,
-                        surahNumber = 1,
-                        reciterId = track.artistEn,
-                        isPlaying = false,
-                        isBuffering = false,
-                        positionMs = lastAudioPositionMs.coerceAtLeast(0L),
-                        durationMs = track.durationSeconds * 1000L
-                    )
-                }
+                SavedAudioResumeInfo(
+                    contentType = AudioContentType.ISLAMIC_NASHEED,
+                    trackId = track.id,
+                    titleBn = track.titleBn,
+                    subtitleBn = "${track.artistBn} • ${track.categoryBn}",
+                    attributionNoteBn = track.attributionNoteBn,
+                    surahNumber = 1,
+                    reciterId = track.artistEn,
+                    positionMs = lastAudioPositionMs.coerceAtLeast(0L),
+                    durationMs = track.durationSeconds * 1000L
+                )
             }
         }
+        _uiState.update { current ->
+            if (current.hasActiveTrack) current else current.copy(resumeBookmark = bookmark)
+        }
+    }
+
+    /**
+     * Reconnects to an actively running foreground [DinlipiMediaPlaybackService] (for instance after
+     * returning from background, configuration changes, or activity recreation) without ever spawning
+     * a service while idle.
+     *
+     * When [restoreMiniPlayer] is true (e.g., returning to the app while background playback is running),
+     * a previously closed mini-player becomes visible again with live playback state. Pass false during
+     * configuration changes so an explicit in-session dismiss persists across screen rotation.
+     */
+    fun reconnectIfServiceRunning(context: Context, restoreMiniPlayer: Boolean = true) {
+        if (!DinlipiMediaPlaybackService.isServiceRunning) {
+            if (_uiState.value.hasActiveTrack) {
+                syncStoppedFromService(clearBookmark = false)
+            }
+            return
+        }
+        val expectedGeneration = playbackGeneration
+        withController(context, expectedGeneration = expectedGeneration) { controller ->
+            if (controller.currentMediaItem != null) {
+                syncFromController(controller, revealMiniPlayer = restoreMiniPlayer)
+                if (controller.isPlaying) {
+                    startPositionTicker(controller)
+                }
+            } else {
+                syncStoppedFromService(clearBookmark = false)
+            }
+        }
+    }
+
+    /**
+     * Hides ONLY the floating Mini Player UI while keeping background playback, the foreground
+     * service, the system media notification, and the resume bookmark intact.
+     */
+    fun dismissMiniPlayer() {
+        _uiState.update { current ->
+            if (current.hasActiveTrack) {
+                current.copy(isMiniPlayerDismissed = true)
+            } else {
+                current
+            }
+        }
+    }
+
+    fun resumeFromBookmark(context: Context, allSurahs: List<SurahMeta>) {
+        val bookmark = _uiState.value.resumeBookmark ?: return
+        when (bookmark.contentType) {
+            AudioContentType.QURAN_SURAH -> {
+                val surah = allSurahs.firstOrNull { it.number == bookmark.surahNumber } ?: return
+                playQuranSurah(context, surah, allSurahs, bookmark.reciterId, bookmark.positionMs)
+            }
+            AudioContentType.ISLAMIC_NASHEED -> {
+                val track = DinlipiAudioCatalog.findNasheed(bookmark.trackId) ?: return
+                playNasheedTrack(context, track, DinlipiAudioCatalog.NASHEED_TRACKS, bookmark.positionMs)
+            }
+        }
+    }
+
+    fun dismissResumeBookmark() {
+        _uiState.update { it.copy(resumeBookmark = null) }
     }
 
     fun playQuranSurah(
@@ -132,10 +215,10 @@ object DinlipiAudioController {
         val startIndex = orderedSurahs.indexOfFirst { it.number == surah.number }.coerceAtLeast(0)
         val reciter = DinlipiAudioCatalog.findReciter(reciterId)
         val items = orderedSurahs.map { DinlipiAudioCatalog.buildQuranMediaItem(it, reciter) }
+        val opGeneration = ++playbackGeneration
 
         _uiState.update {
-            it.copy(
-                hasActiveTrack = true,
+            val bookmark = SavedAudioResumeInfo(
                 contentType = AudioContentType.QURAN_SURAH,
                 trackId = "quran_${reciter.id}_${surah.number}",
                 titleBn = "সূরা ${surah.nameBn}",
@@ -143,14 +226,27 @@ object DinlipiAudioController {
                 attributionNoteBn = reciter.attributionNoteBn,
                 surahNumber = surah.number,
                 reciterId = reciter.id,
+                positionMs = startPositionMs.coerceAtLeast(0L)
+            )
+            it.copy(
+                hasActiveTrack = true,
+                isMiniPlayerDismissed = false,
+                contentType = AudioContentType.QURAN_SURAH,
+                trackId = bookmark.trackId,
+                titleBn = bookmark.titleBn,
+                subtitleBn = bookmark.subtitleBn,
+                attributionNoteBn = bookmark.attributionNoteBn,
+                surahNumber = bookmark.surahNumber,
+                reciterId = bookmark.reciterId,
                 isBuffering = true,
                 positionMs = startPositionMs.coerceAtLeast(0L),
                 durationMs = 0L,
-                errorMessageBn = null
+                errorMessageBn = null,
+                resumeBookmark = bookmark
             )
         }
 
-        withController(context) { controller ->
+        withController(context, expectedGeneration = opGeneration) { controller ->
             controller.setMediaItems(items, startIndex, startPositionMs.coerceAtLeast(0L))
             controller.prepare()
             controller.play()
@@ -167,10 +263,10 @@ object DinlipiAudioController {
         val ordered = playlist.ifEmpty { listOf(track) }
         val startIndex = ordered.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         val items = ordered.map { DinlipiAudioCatalog.buildNasheedMediaItem(it) }
+        val opGeneration = ++playbackGeneration
 
         _uiState.update {
-            it.copy(
-                hasActiveTrack = true,
+            val bookmark = SavedAudioResumeInfo(
                 contentType = AudioContentType.ISLAMIC_NASHEED,
                 trackId = track.id,
                 titleBn = track.titleBn,
@@ -178,14 +274,28 @@ object DinlipiAudioController {
                 attributionNoteBn = track.attributionNoteBn,
                 surahNumber = 1,
                 reciterId = track.artistEn,
+                positionMs = startPositionMs.coerceAtLeast(0L),
+                durationMs = track.durationSeconds * 1000L
+            )
+            it.copy(
+                hasActiveTrack = true,
+                isMiniPlayerDismissed = false,
+                contentType = AudioContentType.ISLAMIC_NASHEED,
+                trackId = bookmark.trackId,
+                titleBn = bookmark.titleBn,
+                subtitleBn = bookmark.subtitleBn,
+                attributionNoteBn = bookmark.attributionNoteBn,
+                surahNumber = 1,
+                reciterId = track.artistEn,
                 isBuffering = true,
                 positionMs = startPositionMs.coerceAtLeast(0L),
-                durationMs = track.durationSeconds * 1000L,
-                errorMessageBn = null
+                durationMs = bookmark.durationMs,
+                errorMessageBn = null,
+                resumeBookmark = bookmark
             )
         }
 
-        withController(context) { controller ->
+        withController(context, expectedGeneration = opGeneration) { controller ->
             controller.setMediaItems(items, startIndex, startPositionMs.coerceAtLeast(0L))
             controller.prepare()
             controller.play()
@@ -266,7 +376,12 @@ object DinlipiAudioController {
 
     fun seekTo(positionMs: Long) {
         val safePos = positionMs.coerceAtLeast(0L)
-        _uiState.update { it.copy(positionMs = safePos) }
+        _uiState.update { current ->
+            current.copy(
+                positionMs = safePos,
+                resumeBookmark = current.resumeBookmark?.copy(positionMs = safePos)
+            )
+        }
         mediaController?.takeIf { it.isConnected }?.seekTo(safePos)
         persistCurrentStateNow()
     }
@@ -313,14 +428,230 @@ object DinlipiAudioController {
         }
     }
 
-    fun stopAndDismiss() {
-        persistCurrentStateNow()
-        mediaController?.takeIf { it.isConnected }?.let {
+    /**
+     * Fully stops audio playback, stops [DinlipiMediaPlaybackService], removes the media notification,
+     * clears active playback state, and hides the Mini Player while preserving [resumeBookmark]
+     * unless [clearBookmark] is explicitly true.
+     */
+    fun stopPlayback(context: Context? = null, clearBookmark: Boolean = false) {
+        playbackGeneration++
+        stopPositionTicker()
+        val controller = mediaController?.takeIf { it.isConnected }
+        val livePosMs = controller?.currentPosition?.coerceAtLeast(0L)
+        val current = _uiState.value
+        val effectivePosMs = livePosMs ?: current.positionMs
+        if (!clearBookmark && current.hasActiveTrack && current.trackId.isNotBlank()) {
+            _uiState.update { it.copy(positionMs = effectivePosMs) }
+            persistCurrentStateNow()
+        }
+        val preservedBookmark = if (clearBookmark) {
+            null
+        } else if (current.hasActiveTrack && current.trackId.isNotBlank()) {
+            SavedAudioResumeInfo(
+                contentType = current.contentType,
+                trackId = current.trackId,
+                titleBn = current.titleBn,
+                subtitleBn = current.subtitleBn,
+                attributionNoteBn = current.attributionNoteBn,
+                surahNumber = current.surahNumber,
+                reciterId = current.reciterId,
+                positionMs = effectivePosMs,
+                durationMs = current.durationMs
+            )
+        } else {
+            current.resumeBookmark
+        }
+        controller?.let {
             it.stop()
             it.clearMediaItems()
         }
+        releaseController()
+        if (context != null) {
+            runCatching {
+                val appContext = context.applicationContext
+                appContext.stopService(Intent(appContext, DinlipiMediaPlaybackService::class.java))
+            }
+        }
+        _uiState.value = AudioPlaybackUiState(resumeBookmark = preservedBookmark)
+    }
+
+    /**
+     * Legacy alias preserved for call sites migrating to [stopPlayback].
+     * UI close-icon actions must call [dismissMiniPlayer] instead.
+     */
+    fun stopAndDismiss(context: Context? = null, clearBookmark: Boolean = false) {
+        stopPlayback(context = context, clearBookmark = clearBookmark)
+    }
+
+    /**
+     * Synchronizes UI state when [DinlipiMediaPlaybackService] stops playback via notification action,
+     * task removal, or service destruction, preserving the last saved resume bookmark.
+     */
+    internal fun syncStoppedFromService(lastKnownPositionMs: Long? = null, clearBookmark: Boolean = false) {
+        playbackGeneration++
         stopPositionTicker()
-        _uiState.value = AudioPlaybackUiState()
+        _uiState.update { current ->
+            val posMs = (lastKnownPositionMs ?: current.positionMs).coerceAtLeast(0L)
+            val preservedBookmark = when {
+                clearBookmark -> null
+                current.hasActiveTrack && current.trackId.isNotBlank() -> SavedAudioResumeInfo(
+                    contentType = current.contentType,
+                    trackId = current.trackId,
+                    titleBn = current.titleBn,
+                    subtitleBn = current.subtitleBn,
+                    attributionNoteBn = current.attributionNoteBn,
+                    surahNumber = current.surahNumber,
+                    reciterId = current.reciterId,
+                    positionMs = posMs,
+                    durationMs = current.durationMs
+                )
+                else -> current.resumeBookmark
+            }
+            AudioPlaybackUiState(resumeBookmark = preservedBookmark)
+        }
+    }
+
+    internal fun syncPlaybackSnapshotFromService(
+        isPlaying: Boolean,
+        isBuffering: Boolean,
+        positionMs: Long,
+        durationMs: Long
+    ) {
+        _uiState.update { current ->
+            if (!current.hasActiveTrack) {
+                current
+            } else {
+                val safePos = positionMs.coerceAtLeast(0L)
+                val safeDur = durationMs.takeIf { it > 0L } ?: current.durationMs
+                current.copy(
+                    isPlaying = isPlaying,
+                    isBuffering = isBuffering,
+                    positionMs = safePos,
+                    durationMs = safeDur,
+                    resumeBookmark = current.resumeBookmark?.copy(
+                        positionMs = safePos,
+                        durationMs = safeDur
+                    )
+                )
+            }
+        }
+    }
+
+    internal fun syncMediaItemFromService(
+        item: MediaItem,
+        positionMs: Long,
+        durationMs: Long,
+        isPlaying: Boolean,
+        isBuffering: Boolean
+    ) {
+        val extras = item.mediaMetadata.extras
+        val safePos = positionMs.coerceAtLeast(0L)
+        _uiState.update { current ->
+            val typeId = extras?.getString(DinlipiAudioCatalog.EXTRA_CONTENT_TYPE)
+                ?: current.contentType.id
+            val contentType = AudioContentType.fromId(typeId)
+            val trackId = extras?.getString(DinlipiAudioCatalog.EXTRA_TRACK_ID)
+                ?: item.mediaId.ifBlank { current.trackId }
+            val titleBn = extras?.getString(DinlipiAudioCatalog.EXTRA_TITLE_BN)
+                ?: item.mediaMetadata.title?.toString()
+                ?: current.titleBn
+            val subtitleBn = extras?.getString(DinlipiAudioCatalog.EXTRA_SUBTITLE_BN)
+                ?: item.mediaMetadata.artist?.toString()
+                ?: current.subtitleBn
+            val attributionNoteBn = extras?.getString(DinlipiAudioCatalog.EXTRA_ATTRIBUTION_BN)
+                ?: current.attributionNoteBn
+            val surahNumber = extras?.getInt(DinlipiAudioCatalog.EXTRA_SURAH_NUMBER, current.surahNumber)
+                ?: current.surahNumber
+            val reciterId = extras?.getString(DinlipiAudioCatalog.EXTRA_RECITER_ID)
+                ?: current.reciterId
+            val safeDur = durationMs.takeIf { it > 0L } ?: current.durationMs
+            val bookmark = if (trackId.isNotBlank()) {
+                SavedAudioResumeInfo(
+                    contentType = contentType,
+                    trackId = trackId,
+                    titleBn = titleBn,
+                    subtitleBn = subtitleBn,
+                    attributionNoteBn = attributionNoteBn,
+                    surahNumber = surahNumber,
+                    reciterId = reciterId,
+                    positionMs = safePos,
+                    durationMs = safeDur
+                )
+            } else {
+                current.resumeBookmark
+            }
+            current.copy(
+                hasActiveTrack = true,
+                contentType = contentType,
+                trackId = trackId,
+                titleBn = titleBn,
+                subtitleBn = subtitleBn,
+                attributionNoteBn = attributionNoteBn,
+                surahNumber = surahNumber,
+                reciterId = reciterId,
+                isPlaying = isPlaying,
+                isBuffering = isBuffering,
+                positionMs = safePos,
+                durationMs = safeDur,
+                errorMessageBn = null,
+                resumeBookmark = bookmark
+            )
+        }
+    }
+
+    internal fun persistMediaSnapshotIfNeeded(
+        context: Context,
+        item: MediaItem,
+        positionMs: Long
+    ) {
+        val extras = item.mediaMetadata.extras
+        val snap = _uiState.value
+        val typeId = extras?.getString(DinlipiAudioCatalog.EXTRA_CONTENT_TYPE)
+        val contentType = if (!typeId.isNullOrBlank()) AudioContentType.fromId(typeId) else snap.contentType
+        val trackId = extras?.getString(DinlipiAudioCatalog.EXTRA_TRACK_ID)
+            ?: item.mediaId.takeIf { it.isNotBlank() }
+            ?: snap.trackId
+        if (trackId.isBlank()) return
+        val reciterId = extras?.getString(DinlipiAudioCatalog.EXTRA_RECITER_ID) ?: snap.reciterId
+        val surahNumber = (extras?.getInt(DinlipiAudioCatalog.EXTRA_SURAH_NUMBER, snap.surahNumber)
+            ?: snap.surahNumber).coerceIn(1, 114)
+        val safePos = positionMs.coerceAtLeast(0L)
+
+        val cb = persistCallback
+        if (cb != null) {
+            cb.invoke(contentType, trackId, reciterId, surahNumber, safePos)
+            return
+        }
+        val appContext = context.applicationContext
+        ioScope.launch {
+            runCatching {
+                val dao = com.example.data.DinlipiDatabase.getInstance(appContext).dao()
+                val currentSettings = dao.getSettingsOnce() ?: com.example.data.AppSettingsEntity()
+                dao.upsertSettings(
+                    currentSettings.copy(
+                        lastAudioType = contentType.id,
+                        lastAudioTrackId = trackId,
+                        lastAudioReciterId = reciterId,
+                        lastAudioSurahNumber = surahNumber,
+                        lastAudioPositionMs = safePos
+                    )
+                )
+            }
+        }
+    }
+
+    fun persistCurrentPositionSnapshot() {
+        val controller = mediaController?.takeIf { it.isConnected }
+        if (controller != null && _uiState.value.hasActiveTrack) {
+            val pos = controller.currentPosition.coerceAtLeast(0L)
+            _uiState.update { current ->
+                current.copy(
+                    positionMs = pos,
+                    resumeBookmark = current.resumeBookmark?.copy(positionMs = pos)
+                )
+            }
+        }
+        persistCurrentStateNow()
     }
 
     fun releaseController() {
@@ -334,10 +665,16 @@ object DinlipiAudioController {
         }
     }
 
-    private fun withController(context: Context, action: (MediaController) -> Unit) {
+    private fun withController(
+        context: Context,
+        expectedGeneration: Long? = null,
+        action: (MediaController) -> Unit
+    ) {
         val existing = mediaController
         if (existing != null && existing.isConnected) {
-            action(existing)
+            if (expectedGeneration == null || expectedGeneration == playbackGeneration) {
+                action(existing)
+            }
             return
         }
         if (existing != null && !existing.isConnected) {
@@ -370,6 +707,13 @@ object DinlipiAudioController {
                     controllerFuture = null
                     error("MediaSession disconnected")
                 }
+                if (expectedGeneration != null && expectedGeneration != playbackGeneration) {
+                    if (controllerFuture === future) {
+                        controllerFuture = null
+                    }
+                    MediaController.releaseFuture(future)
+                    return@addListener
+                }
                 if (mediaController !== controller) {
                     mediaController = controller
                 }
@@ -383,6 +727,9 @@ object DinlipiAudioController {
                 }
                 action(controller)
             }.onFailure { err ->
+                if (expectedGeneration != null && expectedGeneration != playbackGeneration) {
+                    return@onFailure
+                }
                 controllerFuture = null
                 mediaController = null
                 attachedListenerController = null
@@ -459,7 +806,10 @@ object DinlipiAudioController {
         })
     }
 
-    private fun syncFromController(controller: MediaController) {
+    private fun syncFromController(
+        controller: MediaController,
+        revealMiniPlayer: Boolean = false
+    ) {
         val item = controller.currentMediaItem
         val extras = item?.mediaMetadata?.extras
         val duration = controller.duration.takeIf { it > 0L } ?: _uiState.value.durationMs
@@ -468,31 +818,64 @@ object DinlipiAudioController {
 
         _uiState.update { current ->
             if (item == null) {
-                current.copy(isPlaying = false, isBuffering = false)
+                if (controller.mediaItemCount == 0) {
+                    current.copy(
+                        hasActiveTrack = false,
+                        isMiniPlayerDismissed = false,
+                        isPlaying = false,
+                        isBuffering = false
+                    )
+                } else {
+                    current.copy(isPlaying = false, isBuffering = false)
+                }
             } else {
                 val typeId = extras?.getString(DinlipiAudioCatalog.EXTRA_CONTENT_TYPE)
                     ?: current.contentType.id
+                val contentType = AudioContentType.fromId(typeId)
+                val trackId = extras?.getString(DinlipiAudioCatalog.EXTRA_TRACK_ID) ?: item.mediaId
+                val titleBn = extras?.getString(DinlipiAudioCatalog.EXTRA_TITLE_BN)
+                    ?: item.mediaMetadata.title?.toString()
+                    ?: current.titleBn
+                val subtitleBn = extras?.getString(DinlipiAudioCatalog.EXTRA_SUBTITLE_BN)
+                    ?: item.mediaMetadata.artist?.toString()
+                    ?: current.subtitleBn
+                val attributionNoteBn = extras?.getString(DinlipiAudioCatalog.EXTRA_ATTRIBUTION_BN)
+                    ?: current.attributionNoteBn
+                val surahNumber = extras?.getInt(DinlipiAudioCatalog.EXTRA_SURAH_NUMBER, current.surahNumber)
+                    ?: current.surahNumber
+                val reciterId = extras?.getString(DinlipiAudioCatalog.EXTRA_RECITER_ID)
+                    ?: current.reciterId
+                val updatedBookmark = if (trackId.isNotBlank()) {
+                    SavedAudioResumeInfo(
+                        contentType = contentType,
+                        trackId = trackId,
+                        titleBn = titleBn,
+                        subtitleBn = subtitleBn,
+                        attributionNoteBn = attributionNoteBn,
+                        surahNumber = surahNumber,
+                        reciterId = reciterId,
+                        positionMs = pos,
+                        durationMs = duration
+                    )
+                } else {
+                    current.resumeBookmark
+                }
                 current.copy(
                     hasActiveTrack = true,
-                    contentType = AudioContentType.fromId(typeId),
-                    trackId = extras?.getString(DinlipiAudioCatalog.EXTRA_TRACK_ID) ?: item.mediaId,
-                    titleBn = extras?.getString(DinlipiAudioCatalog.EXTRA_TITLE_BN)
-                        ?: item.mediaMetadata.title?.toString()
-                        ?: current.titleBn,
-                    subtitleBn = extras?.getString(DinlipiAudioCatalog.EXTRA_SUBTITLE_BN)
-                        ?: item.mediaMetadata.artist?.toString()
-                        ?: current.subtitleBn,
-                    attributionNoteBn = extras?.getString(DinlipiAudioCatalog.EXTRA_ATTRIBUTION_BN)
-                        ?: current.attributionNoteBn,
-                    surahNumber = extras?.getInt(DinlipiAudioCatalog.EXTRA_SURAH_NUMBER, current.surahNumber)
-                        ?: current.surahNumber,
-                    reciterId = extras?.getString(DinlipiAudioCatalog.EXTRA_RECITER_ID)
-                        ?: current.reciterId,
+                    isMiniPlayerDismissed = if (revealMiniPlayer) false else current.isMiniPlayerDismissed,
+                    contentType = contentType,
+                    trackId = trackId,
+                    titleBn = titleBn,
+                    subtitleBn = subtitleBn,
+                    attributionNoteBn = attributionNoteBn,
+                    surahNumber = surahNumber,
+                    reciterId = reciterId,
                     isPlaying = controller.isPlaying,
                     isBuffering = buffering,
                     positionMs = pos,
                     durationMs = duration,
-                    errorMessageBn = null
+                    errorMessageBn = null,
+                    resumeBookmark = updatedBookmark
                 )
             }
         }
@@ -508,7 +891,11 @@ object DinlipiAudioController {
                     it.copy(
                         positionMs = pos,
                         durationMs = dur,
-                        isBuffering = controller.playbackState == Player.STATE_BUFFERING
+                        isBuffering = controller.playbackState == Player.STATE_BUFFERING,
+                        resumeBookmark = it.resumeBookmark?.copy(
+                            positionMs = pos,
+                            durationMs = dur
+                        )
                     )
                 }
                 val now = System.currentTimeMillis()

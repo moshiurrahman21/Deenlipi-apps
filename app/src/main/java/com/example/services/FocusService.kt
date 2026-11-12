@@ -231,11 +231,15 @@ object FocusTimerEngine {
         val segmentDeltaMs = if (session.status == ActiveFocusStatus.RUNNING) {
             val monoStart = session.segmentStartElapsedMs
             val wallStart = session.segmentStartWallMs
+            val currentBootWallMs = nowWallMs - nowMonoMs
+            val startedBeforeCurrentBoot = wallStart != null && wallStart < (currentBootWallMs - 5_000L)
             when {
                 // Same-boot monotonic measurement: immune to system clock adjustments
-                monoStart != null && nowMonoMs >= monoStart -> (nowMonoMs - monoStart).coerceAtLeast(0L)
-                // Cross-reboot recovery fallback
-                wallStart != null && nowWallMs >= wallStart -> (nowWallMs - wallStart).coerceAtLeast(0L)
+                !startedBeforeCurrentBoot && monoStart != null && nowMonoMs >= monoStart ->
+                    (nowMonoMs - monoStart).coerceAtLeast(0L)
+                // Cross-reboot recovery fallback (handles both low uptime and uptime > monoStart)
+                wallStart != null && nowWallMs >= wallStart ->
+                    (nowWallMs - wallStart).coerceAtLeast(0L)
                 else -> 0L
             }
         } else {

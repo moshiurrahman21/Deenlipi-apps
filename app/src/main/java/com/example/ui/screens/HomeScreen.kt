@@ -177,7 +177,7 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .testTag("home_reminder_banner"),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = SupportAmberLight),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
                     border = BorderStroke(1.dp, SupportAmber.copy(alpha = 0.4f))
                 ) {
                     Column(
@@ -210,7 +210,7 @@ fun HomeScreen(
                                 Icon(
                                     Icons.Default.Close,
                                     contentDescription = "আজকের জন্য বন্ধ করুন",
-                                    tint = MutedText,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -219,21 +219,21 @@ fun HomeScreen(
                         Text(
                             text = pendingItem.titleBn,
                             style = MaterialTheme.typography.titleSmall,
-                            color = DarkText,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = pendingItem.motivationalMessageBn,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MutedText
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         TextButton(
                             onClick = { onNavigateToPendingItem(pendingItem.targetTabIndex) },
                             modifier = Modifier.align(Alignment.End)
                         ) {
-                            Text("এখনই সম্পন্ন করুন →", color = PrimaryGreen, fontWeight = FontWeight.SemiBold)
+                            Text("এখনই সম্পন্ন করুন →", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -653,7 +653,12 @@ private fun DailyProgressSummaryCard(
     state: DinlipiUiState,
     onGoToTasks: () -> Unit
 ) {
-    val completedHabits = state.habitLogs.count { it.date == state.todayDate }
+    val todayLogsByHabitId = state.habitLogs
+        .filter { it.date == state.todayDate }
+        .associateBy { it.habitId }
+    val completedHabits = state.habits.count { habit ->
+        (todayLogsByHabitId[habit.id]?.count ?: 0) >= habit.dailyTarget
+    }
     val totalHabits = state.habits.size.coerceAtLeast(1)
     val progress = (completedHabits.toFloat() / totalHabits).coerceIn(0f, 1f)
 
@@ -827,9 +832,18 @@ private fun DailyAmalShortcutsCard(
     } catch (_: Exception) { 8 }
 
     val isMorningWindow = currentHour in 4..12
+    val isMiddayWindow = currentHour in 13..14
     val period = if (isMorningWindow) "MORNING" else "EVENING"
-    val adhkarLabel = if (isMorningWindow) "সকালের জিকির" else "সন্ধ্যার জিকির"
-    val adhkarTimeHint = if (isMorningWindow) "ফজর থেকে জাওয়াল" else "আসর থেকে রাত"
+    val adhkarLabel = when {
+        isMorningWindow -> "সকালের জিকির"
+        isMiddayWindow -> "সকাল-সন্ধ্যার জিকির"
+        else -> "সন্ধ্যার জিকির"
+    }
+    val adhkarTimeHint = when {
+        isMorningWindow -> "ফজর থেকে জাওয়াল"
+        isMiddayWindow -> "সকাল ও সন্ধ্যার জিকির"
+        else -> "আসর থেকে রাত"
+    }
 
     Card(
         modifier = Modifier
@@ -1345,7 +1359,7 @@ private fun CompactBalanceScaleCard(
             Text(
                 text = "এটি শুধুমাত্র আপনার আত্মউন্নয়ন ও ভালো কাজের ধারাবাহিকতার ব্যক্তিগত প্রতিফলন। কোনো আধ্যাত্মিক হিসাব বা মিজানের মাপকাঠি নয়।",
                 style = MaterialTheme.typography.labelSmall,
-                color = MutedText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
         }
@@ -1364,7 +1378,7 @@ private fun CompactBalanceScaleCard(
                     text = if (isGood) "ভালো কাজ যুক্ত করুন" else "যা সংশোধন করতে চাই",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (isGood) PrimaryGreen else DangerRed
+                    color = if (isGood) MaterialTheme.colorScheme.primary else DangerRed
                 )
             },
             text = {
@@ -1388,7 +1402,8 @@ private fun CompactBalanceScaleCard(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isGood) PrimaryGreen else DangerRed
+                        containerColor = if (isGood) PrimaryGreen else DangerRed,
+                        contentColor = OffWhite
                     )
                 ) {
                     Text("সংরক্ষণ করুন")
@@ -1409,7 +1424,7 @@ private fun CompactBalanceScaleCard(
 @Composable
 private fun DailyInspirationCard(
     quote: com.example.services.InspirationQuote,
-    arabicFontStyleId: String = "UTHMANI",
+    arabicFontStyleId: String = "INDOPAK",
     onShareClick: () -> Unit
 ) {
     Card(

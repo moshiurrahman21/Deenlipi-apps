@@ -104,38 +104,7 @@ class DinlipiRepository(private val dao: DinlipiDao) {
                 )
             }
         }
-        ensureDefaultDhikrsSeeded()
-    }
-
-    private suspend fun ensureDefaultDhikrsSeeded() {
-        val existingDhikrs = dao.getAllDhikrsOnce()
-        if (existingDhikrs.isEmpty()) {
-            val defaults = listOf(
-                DhikrEntity(id = "default_subhanallah", nameBn = "সুবহানাল্লাহ", arabicText = "سُبْحَانَ اللَّهِ", pronunciationBn = "সুবহানাল্লাহ", meaningBn = "আল্লাহ মহাপবিত্র", targetCount = 33),
-                DhikrEntity(id = "default_alhamdulillah", nameBn = "আলহামদুলিল্লাহ", arabicText = "الْحَمْدُ لِلَّهِ", pronunciationBn = "আলহামদুলিল্লাহ", meaningBn = "সকল প্রশংসা কেবল আল্লাহর", targetCount = 33),
-                DhikrEntity(id = "default_allahuakbar", nameBn = "আল্লাহু আকবার", arabicText = "اللَّهُ أَكْبَرُ", pronunciationBn = "আল্লাহু আকবার", meaningBn = "আল্লাহ সর্বশ্রেষ্ঠ", targetCount = 34),
-                DhikrEntity(id = "default_tahlil", nameBn = "লা ইলাহা ইল্লাল্লাহ", arabicText = "لَا إِلَٰهَ إِلَّا اللَّهُ", pronunciationBn = "লা ইলাহা ইল্লাল্লাহ", meaningBn = "আল্লাহ ছাড়া সত্য কোনো উপাস্য নেই", targetCount = 100),
-                DhikrEntity(id = "default_istighfar", nameBn = "আস্তাগফিরুল্লাহ", arabicText = "أَسْتَغْفِرُ اللَّهَ", pronunciationBn = "আস্তাগফিরুল্লাহ", meaningBn = "আমি আল্লাহর নিকট ক্ষমা প্রার্থনা করছি", targetCount = 100),
-                DhikrEntity(id = "default_subhanallahi_bihamdihi", nameBn = "সুবহানাল্লাহি ওয়া বিহামদিহি", arabicText = "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", pronunciationBn = "সুবহানাল্লাহি ওয়া বিহামদিহি", meaningBn = "আল্লাহর প্রশংসাসহ তাঁর পবিত্রতা ঘোষণা করছি", targetCount = 100),
-                DhikrEntity(id = "default_durood", nameBn = "দরূদ শরীফ", arabicText = "اللَّهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ", pronunciationBn = "আল্লাহুম্মা সাল্লি আলা মুহাম্মাদ", meaningBn = "হে আল্লাহ, মুহাম্মাদের ওপর শান্তি বর্ষণ করুন", targetCount = 100),
-                DhikrEntity(id = "default_hawqala", nameBn = "লা হাওলা ওয়ালা কুওয়াতা ইল্লা বিল্লাহ", arabicText = "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ", pronunciationBn = "লা হাওলা ওয়ালা কুওয়াতা ইল্লা বিল্লাহ", meaningBn = "আল্লাহর সাহায্য ছাড়া পাপ থেকে বাঁচার বা পুণ্য করার কোনো শক্তি নেই", targetCount = 100)
-            )
-            dao.insertDhikrs(defaults)
-        }
-        // Ensure explicit Jannah-linked verified Tasbih phrase is available without touching generic phrases
-        if (dao.getDhikrById("jannah_dhikr_subhanallah_azim") == null) {
-            dao.upsertDhikr(
-                DhikrEntity(
-                    id = "jannah_dhikr_subhanallah_azim",
-                    nameBn = "সুবহানাল্লাহিল আজীম ওয়া বিহামদিহী (জান্নাতের বাগান)",
-                    arabicText = "سُبْحَانَ اللَّهِ الْعَظِيمِ وَبِحَمْدِهِ",
-                    pronunciationBn = "সুবহানাল্লাহিল আজীম ওয়া বিহামদিহী",
-                    meaningBn = "মহা-মহিমাময় আল্লাহর প্রশংসাসহ তাঁর পবিত্রতা ঘোষণা করছি",
-                    targetCount = 33,
-                    isCustom = false
-                )
-            )
-        }
+        ensureDefaultDhikrsSeeded(dao)
     }
 
     suspend fun getSettings(): AppSettingsEntity {
@@ -157,13 +126,14 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     suspend fun saveDeed(id: String?, date: String, type: String, title: String) {
         val cleanTitle = title.trim()
         require(cleanTitle.isNotEmpty()) { "শিরোনাম খালি রাখা যাবে না" }
+        val existing = id?.let { targetId -> dao.getAllDeedsOnce().find { it.id == targetId } }
         val now = System.currentTimeMillis()
         val entity = DeedEntity(
             id = id ?: UUID.randomUUID().toString(),
             date = date,
             type = type,
             title = cleanTitle,
-            createdAt = now,
+            createdAt = existing?.createdAt ?: now,
             updatedAt = now
         )
         dao.upsertDeed(entity)
@@ -203,8 +173,7 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     }
 
     suspend fun deleteHabit(id: String) {
-        dao.deleteHabitLogsForHabit(id)
-        dao.deleteHabit(id)
+        dao.deleteHabitTransaction(id)
     }
 
     suspend fun adjustHabitCount(habitId: String, date: String, delta: Int, maxTarget: Int) {
@@ -234,24 +203,30 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     ) {
         val cleanTitle = title.trim()
         require(cleanTitle.isNotEmpty()) { "রুটিনের শিরোনাম লিখুন" }
-        require(endTime > startTime) { "শেষের সময় শুরুর সময়ের পরে হতে হবে" }
+        require(startTime != endTime) { "শুরু ও শেষের সময় একই হতে পারবে না" }
+        val existing = id?.let { targetId -> dao.getAllRoutinesOnce().find { it.id == targetId } }
         val now = System.currentTimeMillis()
+        val normalizedDays = if (daysOfWeek.isEmpty()) {
+            "1,2,3,4,5,6,7"
+        } else {
+            daysOfWeek.filter { it in 1..7 }.distinct().sorted().joinToString(",")
+                .ifBlank { "1,2,3,4,5,6,7" }
+        }
         val entity = RoutineEntity(
             id = id ?: UUID.randomUUID().toString(),
             title = cleanTitle,
             startTime = startTime,
             endTime = endTime,
-            daysOfWeek = if (daysOfWeek.isEmpty()) "1,2,3,4,5,6,7" else daysOfWeek.sorted().joinToString(","),
+            daysOfWeek = normalizedDays,
             reminderEnabled = reminderEnabled,
-            createdAt = now,
+            createdAt = existing?.createdAt ?: now,
             updatedAt = now
         )
         dao.upsertRoutine(entity)
     }
 
     suspend fun deleteRoutine(id: String) {
-        dao.deleteRoutineLogsForRoutine(id)
-        dao.deleteRoutine(id)
+        dao.deleteRoutineTransaction(id)
     }
 
     suspend fun toggleRoutineCompletion(routineId: String, date: String) {
@@ -353,8 +328,7 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     }
 
     suspend fun deleteGoal(id: String) {
-        dao.unlinkTasksFromGoal(id)
-        dao.deleteGoal(id)
+        dao.deleteGoalTransaction(id)
     }
 
     // --- Reviews ---
@@ -437,8 +411,7 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     }
 
     suspend fun deleteSavingsGoal(id: String) {
-        dao.deleteDepositsForGoal(id)
-        dao.deleteSavingsGoal(id)
+        dao.deleteSavingsGoalTransaction(id)
     }
 
     suspend fun deleteSavingsDeposit(id: String) = dao.deleteSavingsDeposit(id)
@@ -652,7 +625,7 @@ class DinlipiRepository(private val dao: DinlipiDao) {
             sortOrder = 0
         )
         dao.clearAllUserDataAndSeedDefaultHabit(defaultHabit, resetSettings)
-        ensureDefaultDhikrsSeeded()
+        ensureDefaultDhikrsSeeded(dao)
     }
 
     // --- Prayer Records ---
@@ -852,7 +825,7 @@ class DinlipiRepository(private val dao: DinlipiDao) {
             arabicText = arabicText.trim(),
             pronunciationBn = pronunciationBn.trim(),
             meaningBn = meaningBn.trim(),
-            targetCount = targetCount.coerceAtLeast(1),
+            targetCount = targetCount.coerceAtLeast(0),
             currentCount = existing?.currentCount ?: 0,
             isCustom = existing?.isCustom ?: true,
             createdAt = existing?.createdAt ?: now,
@@ -1214,4 +1187,40 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     }
 
     suspend fun getDaoForBackup(): DinlipiDao = dao
+
+    companion object {
+        /**
+         * Seeds default verified dhikrs when the table is empty (e.g. fresh install or v1-v5 restore)
+         * and ensures the Jannah-linked dhikr entry is always present without overwriting custom items.
+         */
+        suspend fun ensureDefaultDhikrsSeeded(dao: DinlipiDao) {
+            val existingDhikrs = dao.getAllDhikrsOnce()
+            if (existingDhikrs.isEmpty()) {
+                val defaults = listOf(
+                    DhikrEntity(id = "default_subhanallah", nameBn = "সুবহানাল্লাহ", arabicText = "سُبْحَانَ اللَّهِ", pronunciationBn = "সুবহানাল্লাহ", meaningBn = "আল্লাহ মহাপবিত্র", targetCount = 33),
+                    DhikrEntity(id = "default_alhamdulillah", nameBn = "আলহামদুলিল্লাহ", arabicText = "الْحَمْدُ لِلَّهِ", pronunciationBn = "আলহামদুলিল্লাহ", meaningBn = "সকল প্রশংসা কেবল আল্লাহর", targetCount = 33),
+                    DhikrEntity(id = "default_allahuakbar", nameBn = "আল্লাহু আকবার", arabicText = "اللَّهُ أَكْبَرُ", pronunciationBn = "আল্লাহু আকবার", meaningBn = "আল্লাহ সর্বশ্রেষ্ঠ", targetCount = 34),
+                    DhikrEntity(id = "default_tahlil", nameBn = "লা ইলাহা ইল্লাল্লাহ", arabicText = "لَا إِلَٰهَ إِلَّا اللَّهُ", pronunciationBn = "লা ইলাহা ইল্লাল্লাহ", meaningBn = "আল্লাহ ছাড়া সত্য কোনো উপাস্য নেই", targetCount = 100),
+                    DhikrEntity(id = "default_istighfar", nameBn = "আস্তাগফিরুল্লাহ", arabicText = "أَسْتَغْفِرُ اللَّهَ", pronunciationBn = "আস্তাগফিরুল্লাহ", meaningBn = "আমি আল্লাহর নিকট ক্ষমা প্রার্থনা করছি", targetCount = 100),
+                    DhikrEntity(id = "default_subhanallahi_bihamdihi", nameBn = "সুবহানাল্লাহি ওয়া বিহামদিহি", arabicText = "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", pronunciationBn = "সুবহানাল্লাহি ওয়া বিহামদিহি", meaningBn = "আল্লাহর প্রশংসাসহ তাঁর পবিত্রতা ঘোষণা করছি", targetCount = 100),
+                    DhikrEntity(id = "default_durood", nameBn = "দরূদ শরীফ", arabicText = "اللَّهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ", pronunciationBn = "আল্লাহুম্মা সাল্লি আলা মুহাম্মাদ", meaningBn = "হে আল্লাহ, মুহাম্মাদের ওপর শান্তি বর্ষণ করুন", targetCount = 100),
+                    DhikrEntity(id = "default_hawqala", nameBn = "লা হাওলা ওয়ালা কুওয়াতা ইল্লা বিল্লাহ", arabicText = "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ", pronunciationBn = "লা হাওলা ওয়ালা কুওয়াতা ইল্লা বিল্লাহ", meaningBn = "আল্লাহর সাহায্য ছাড়া পাপ থেকে বাঁচার বা পুণ্য করার কোনো শক্তি নেই", targetCount = 100)
+                )
+                dao.insertDhikrs(defaults)
+            }
+            if (dao.getDhikrById("jannah_dhikr_subhanallah_azim") == null) {
+                dao.upsertDhikr(
+                    DhikrEntity(
+                        id = "jannah_dhikr_subhanallah_azim",
+                        nameBn = "সুবহানাল্লাহিল আজীম ওয়া বিহামদিহী (জান্নাতের বাগান)",
+                        arabicText = "سُبْحَانَ اللَّهِ الْعَظِيمِ وَبِحَمْدِهِ",
+                        pronunciationBn = "সুবহানাল্লাহিল আজীম ওয়া বিহামদিহী",
+                        meaningBn = "মহা-মহিমাময় আল্লাহর প্রশংসাসহ তাঁর পবিত্রতা ঘোষণা করছি",
+                        targetCount = 33,
+                        isCustom = false
+                    )
+                )
+            }
+        }
+    }
 }

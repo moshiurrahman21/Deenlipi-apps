@@ -619,13 +619,13 @@ private fun DayProgressCard(
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (dayOverview.allObligatoryCompleted) PrimaryGreen else MaterialTheme.colorScheme.primaryContainer
+                    color = if (dayOverview.allObligatoryCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
                         text = "${BengaliFormat.number(dayOverview.completedCount)} / ৫ আদায়",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (dayOverview.allObligatoryCompleted) Color.White else MaterialTheme.colorScheme.primary,
+                        color = if (dayOverview.allObligatoryCompleted) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
@@ -769,8 +769,8 @@ private fun ObligatoryPrayerCard(
                 Button(
                     onClick = { onRecord("COMPLETED", isJamaat, currentNote) },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (status == "COMPLETED") PrimaryGreen else MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (status == "COMPLETED") Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                        containerColor = if (status == "COMPLETED") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = if (status == "COMPLETED") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                     ),
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
@@ -928,7 +928,7 @@ private fun ObligatoryPrayerCard(
                             },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = Color.White
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                             )
                         )
 
@@ -948,7 +948,7 @@ private fun ObligatoryPrayerCard(
                             },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = Color.White
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                             )
                         )
                     }
@@ -1145,8 +1145,8 @@ private fun SunnahPrayerRow(
             checked = completed,
             onCheckedChange = { onToggle(it) },
             colors = CheckboxDefaults.colors(
-                checkedColor = PrimaryGreen,
-                checkmarkColor = Color.White
+                checkedColor = MaterialTheme.colorScheme.primary,
+                checkmarkColor = MaterialTheme.colorScheme.onPrimary
             )
         )
     }
@@ -1176,10 +1176,11 @@ private fun PrayerHistoryAndAnalyticsTab(
         }
         sdf.format(Date())
     }
+    var selectedYearMonth by remember(currentYearMonth) { mutableStateOf(currentYearMonth) }
 
-    val monthlySummary = remember(currentYearMonth, state.prayerRecords) {
+    val monthlySummary = remember(selectedYearMonth, state.prayerRecords) {
         PrayerAnalyticsService.calculateMonthlySummary(
-            yearMonth = currentYearMonth,
+            yearMonth = selectedYearMonth,
             allRecords = state.prayerRecords
         )
     }
@@ -1223,7 +1224,53 @@ private fun PrayerHistoryAndAnalyticsTab(
             }
 
             1 -> {
-                // Monthly view
+                // Monthly view with month navigation
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    selectedYearMonth = PrayerAnalyticsService.shiftYearMonth(selectedYearMonth, -1)
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "পূর্ববর্তী মাস",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Text(
+                                text = PrayerAnalyticsService.formatYearMonthBn(selectedYearMonth),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            IconButton(
+                                onClick = {
+                                    selectedYearMonth = PrayerAnalyticsService.shiftYearMonth(selectedYearMonth, 1)
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = "পরবর্তী মাস",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+
                 item {
                     MonthlySummaryCard(summary = monthlySummary)
                 }
@@ -1237,9 +1284,15 @@ private fun PrayerHistoryAndAnalyticsTab(
                 // Calendar view
                 item {
                     PrayerCalendarViewCard(
-                        yearMonth = currentYearMonth,
+                        yearMonth = selectedYearMonth,
                         allRecords = state.prayerRecords,
-                        onSelectDate = onSelectDateForEditing
+                        onSelectDate = onSelectDateForEditing,
+                        onPreviousMonth = {
+                            selectedYearMonth = PrayerAnalyticsService.shiftYearMonth(selectedYearMonth, -1)
+                        },
+                        onNextMonth = {
+                            selectedYearMonth = PrayerAnalyticsService.shiftYearMonth(selectedYearMonth, 1)
+                        }
                     )
                 }
             }
@@ -1529,9 +1582,13 @@ private fun PrayerStatRow(nameBn: String, count: Int, totalDays: Int) {
 private fun PrayerCalendarViewCard(
     yearMonth: String,
     allRecords: List<PrayerRecordEntity>,
-    onSelectDate: (String) -> Unit
+    onSelectDate: (String) -> Unit,
+    onPreviousMonth: (() -> Unit)? = null,
+    onNextMonth: (() -> Unit)? = null
 ) {
     val daysInMonth = remember(yearMonth) { PrayerAnalyticsService.getDaysInMonth(yearMonth) }
+    val leadingEmpty = remember(yearMonth) { PrayerAnalyticsService.getLeadingEmptyDaysInMonth(yearMonth) }
+    val monthTitleBn = remember(yearMonth) { PrayerAnalyticsService.formatYearMonthBn(yearMonth) }
 
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -1540,12 +1597,51 @@ private fun PrayerCalendarViewCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = "মাসিক ক্যালেন্ডার ওভারভিউ",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "মাসিক ক্যালেন্ডার ওভারভিউ",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = monthTitleBn,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("prayer_calendar_month_label")
+                    )
+                }
+                if (onPreviousMonth != null && onNextMonth != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onPreviousMonth,
+                            modifier = Modifier.testTag("prayer_calendar_prev_month")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "পূর্ববর্তী মাস",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        IconButton(
+                            onClick = onNextMonth,
+                            modifier = Modifier.testTag("prayer_calendar_next_month")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = "পরবর্তী মাস",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "যেকোনো তারিখে ট্যাপ করে সেই দিনের ওয়াক্ত হিসাব দেখুন বা সম্পাদনা করুন।",
@@ -1575,47 +1671,68 @@ private fun PrayerCalendarViewCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Calendar dates
-            val chunkedDays = (1..daysInMonth).chunked(7)
-            chunkedDays.forEach { rowDays ->
+            // Calendar dates aligned with the actual first weekday of yearMonth
+            val calendarCells: List<Int?> = List(leadingEmpty) { null } + (1..daysInMonth).toList()
+            val chunkedRows = calendarCells.chunked(7)
+            chunkedRows.forEach { rowCells ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    for (day in rowDays) {
-                        val dayStr = if (day < 10) "0$day" else "$day"
-                        val dateKey = "$yearMonth-$dayStr"
-                        val dayRecords = allRecords.filter { it.date == dateKey }
-                        val completedCount = dayRecords.count { it.status == "COMPLETED" }
+                    for (day in rowCells) {
+                        if (day == null) {
+                            Spacer(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                                    .padding(2.dp)
+                            )
+                        } else {
+                            val dayStr = if (day < 10) "0$day" else "$day"
+                            val dateKey = "$yearMonth-$dayStr"
+                            val dayRecords = allRecords.filter { it.date == dateKey }
+                            val completedCount = dayRecords.count { it.status == "COMPLETED" }
 
-                        val cellColor = when {
-                            completedCount == 5 -> PrimaryGreen
-                            completedCount in 1..4 -> SupportAmber
-                            dayRecords.any { it.status == "MISSED" } -> DangerRed
-                            else -> MaterialTheme.colorScheme.surfaceVariant
+                            val cellColor = when {
+                                completedCount == 5 -> MaterialTheme.colorScheme.primary
+                                completedCount in 1..4 -> SupportAmber
+                                dayRecords.any { it.status == "MISSED" } -> DangerRed
+                                else -> MaterialTheme.colorScheme.surfaceVariant
+                            }
+                            val textColor = when {
+                                completedCount == 5 -> MaterialTheme.colorScheme.onPrimary
+                                completedCount in 1..4 || dayRecords.any { it.status == "MISSED" } -> Color.White
+                                else -> MaterialTheme.colorScheme.onSurface
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                                    .padding(2.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(cellColor.copy(alpha = if (completedCount > 0) 0.9f else 0.4f))
+                                    .clickable { onSelectDate(dateKey) }
+                                    .testTag("prayer_calendar_day_$day"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = BengaliFormat.number(day),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (completedCount == 5) FontWeight.Bold else FontWeight.Normal,
+                                    color = textColor
+                                )
+                            }
                         }
-
-                        Box(
+                    }
+                    // Fill remaining empty trailing cells in final row
+                    for (k in rowCells.size until 7) {
+                        Spacer(
                             modifier = Modifier
                                 .weight(1f)
                                 .aspectRatio(1f)
                                 .padding(2.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(cellColor.copy(alpha = if (completedCount > 0) 0.85f else 0.4f))
-                            .clickable { onSelectDate(dateKey) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = BengaliFormat.number(day),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (completedCount == 5) FontWeight.Bold else FontWeight.Normal,
-                                color = if (completedCount == 5) Color.White else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                    // Fill remaining empty cells in row
-                    for (k in rowDays.size until 7) {
-                        Spacer(modifier = Modifier.weight(1f))
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -1728,8 +1845,8 @@ private fun AfterPrayerAmalTab(
                                 onClick = { selectedPrayerKey = key },
                                 label = { Text(label, style = MaterialTheme.typography.labelSmall) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = PrimaryGreen,
-                                    selectedLabelColor = Color.White
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                 )
                             )
                         }
@@ -1837,7 +1954,7 @@ private fun AfterPrayerAmalTab(
 private fun AfterPrayerAmalCard(
     amal: AfterPrayerAmalItem,
     isDone: Boolean,
-    arabicFontStyleId: String = "UTHMANI",
+    arabicFontStyleId: String = "INDOPAK",
     onToggle: (Boolean) -> Unit
 ) {
     Card(
@@ -1847,7 +1964,7 @@ private fun AfterPrayerAmalCard(
         ),
         border = BorderStroke(
             width = if (isDone) 1.5.dp else 1.dp,
-            color = if (isDone) PrimaryGreen else MaterialTheme.colorScheme.outline
+            color = if (isDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
         ),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1878,19 +1995,19 @@ private fun AfterPrayerAmalCard(
                                 text = amal.targetCountLabelBn,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = SupportAmberLight
+                            color = MaterialTheme.colorScheme.secondaryContainer
                         ) {
                             Text(
                                 text = amal.referenceBn,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Medium,
-                                color = SupportAmber,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -1901,8 +2018,8 @@ private fun AfterPrayerAmalCard(
                     checked = isDone,
                     onCheckedChange = { onToggle(it) },
                     colors = CheckboxDefaults.colors(
-                        checkedColor = PrimaryGreen,
-                        checkmarkColor = Color.White
+                        checkedColor = MaterialTheme.colorScheme.primary,
+                        checkmarkColor = MaterialTheme.colorScheme.onPrimary
                     )
                 )
             }
@@ -2222,7 +2339,10 @@ private fun PrayerSettingsTab(
                                 onUpdateSettings { it.copy(prayerNotifEnabled = checked) }
                                 onShowToast(if (checked) "ওয়াক্ত নোটিফিকেশন চালু করা হয়েছে" else "ওয়াক্ত নোটিফিকেশন বন্ধ করা হয়েছে")
                             },
-                            colors = SwitchDefaults.colors(checkedThumbColor = PrimaryGreen)
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary
+                            )
                         )
                     }
 
@@ -2253,7 +2373,10 @@ private fun PrayerSettingsTab(
                                 onUpdateSettings { it.copy(prayerPrepNotifEnabled = checked) }
                                 onShowToast(if (checked) "প্রস্তুতি রিমাইন্ডার চালু করা হয়েছে" else "প্রস্তুতি রিমাইন্ডার বন্ধ করা হয়েছে")
                             },
-                            colors = SwitchDefaults.colors(checkedThumbColor = PrimaryGreen)
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary
+                            )
                         )
                     }
 
@@ -2284,7 +2407,10 @@ private fun PrayerSettingsTab(
                                 onUpdateSettings { it.copy(morningAmalNotifEnabled = checked) }
                                 onShowToast(if (checked) "সকালের আমল রিমাইন্ডার চালু করা হয়েছে" else "সকালের আমল রিমাইন্ডার বন্ধ করা হয়েছে")
                             },
-                            colors = SwitchDefaults.colors(checkedThumbColor = PrimaryGreen)
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary
+                            )
                         )
                     }
 
@@ -2315,7 +2441,10 @@ private fun PrayerSettingsTab(
                                 onUpdateSettings { it.copy(eveningAmalNotifEnabled = checked) }
                                 onShowToast(if (checked) "সন্ধ্যার আমল রিমাইন্ডার চালু করা হয়েছে" else "সন্ধ্যার আমল রিমাইন্ডার বন্ধ করা হয়েছে")
                             },
-                            colors = SwitchDefaults.colors(checkedThumbColor = PrimaryGreen)
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary
+                            )
                         )
                     }
                 }

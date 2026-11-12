@@ -142,7 +142,7 @@ fun GardenScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
-    val isDark = state.settings.darkThemeEnabled || isSystemInDarkTheme()
+    val isDark = state.settings.darkThemeEnabled
 
     var selectedGarden by remember(initialGardenType) { mutableStateOf(initialGardenType) }
     var selectedJannahPlantId by remember { mutableStateOf<String?>(null) }
@@ -701,7 +701,10 @@ fun GardenScreen(
                             onCheckedChange = { enabled ->
                                 onUpdateSettings { it.copy(gardenAnimationEnabled = enabled) }
                             },
-                            colors = SwitchDefaults.colors(checkedThumbColor = emeraldAccent)
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                checkedTrackColor = emeraldAccent
+                            )
                         )
                     }
 
@@ -735,7 +738,10 @@ fun GardenScreen(
                                     onUpdateSettings { it.copy(gardenReminderEnabled = enabled) }
                                 }
                             },
-                            colors = SwitchDefaults.colors(checkedThumbColor = emeraldAccent)
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                checkedTrackColor = emeraldAccent
+                            )
                         )
                     }
                 }

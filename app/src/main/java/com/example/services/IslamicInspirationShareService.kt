@@ -141,13 +141,13 @@ object IslamicInspirationShareService {
         val canvas = Canvas(bitmap)
 
         val bengaliTypeface = try {
-            ResourcesCompat.getFont(context, R.font.hind_siliguri) ?: Typeface.DEFAULT
+            ResourcesCompat.getFont(context, R.font.noto_sans_bengali_regular) ?: Typeface.DEFAULT
         } catch (_: Exception) {
             Typeface.DEFAULT
         }
 
         val arabicTypeface = try {
-            ResourcesCompat.getFont(context, R.font.amiri_quran) ?: Typeface.DEFAULT
+            ResourcesCompat.getFont(context, R.font.lateef_medium) ?: Typeface.DEFAULT
         } catch (_: Exception) {
             Typeface.DEFAULT
         }

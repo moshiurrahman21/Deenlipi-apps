@@ -88,6 +88,7 @@ import com.example.ui.theme.MutedText
 import com.example.ui.theme.OffWhite
 import com.example.ui.theme.PrimaryGreen
 import com.example.ui.theme.SoftGold
+import com.example.ui.theme.QuranArabicScriptStyle
 import com.example.ui.theme.arabicTextStyle
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -105,7 +106,7 @@ fun QuranHomeScreen(
     weeklyProgress: List<QuranWeeklyDayProgress> = emptyList(),
     onOpenAudioLibrary: (initialTab: Int) -> Unit = {},
     onPlaySurahAudio: (SurahMeta) -> Unit = {},
-    arabicFontStyleId: String = "UTHMANI"
+    arabicFontStyleId: String = QuranArabicScriptStyle.INDOPAK.id
 ) {
     val context = LocalContext.current
 
@@ -276,6 +277,7 @@ fun QuranHomeScreen(
                     items(juzMeta, key = { it.juzNumber }) { juz ->
                         JuzListItem(
                             juz = juz,
+                            arabicFontStyleId = arabicFontStyleId,
                             onClick = { onOpenSurah(juz.startSurah, juz.startAyah) }
                         )
                     }
@@ -473,7 +475,7 @@ private fun ContinueReadingCard(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .clickable { onContinue() },
-        colors = CardDefaults.cardColors(containerColor = PrimaryGreen),
+        colors = CardDefaults.cardColors(containerColor = DeepEmerald),
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.6f))
     ) {
@@ -834,7 +836,7 @@ private fun QuranAudioEntryCard(
 @Composable
 private fun SurahListItem(
     surah: SurahMeta,
-    arabicFontStyleId: String = "UTHMANI",
+    arabicFontStyleId: String = QuranArabicScriptStyle.INDOPAK.id,
     onPlayAudio: () -> Unit = {},
     onClick: () -> Unit
 ) {
@@ -948,6 +950,7 @@ private fun SurahListItem(
 @Composable
 private fun JuzListItem(
     juz: JuzMeta,
+    arabicFontStyleId: String = QuranArabicScriptStyle.INDOPAK.id,
     onClick: () -> Unit
 ) {
     Card(
@@ -1002,8 +1005,12 @@ private fun JuzListItem(
 
             Text(
                 text = juz.nameAr,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                style = arabicTextStyle(
+                    fontSize = 20.sp,
+                    styleId = arabicFontStyleId,
+                    lineHeightMultiplier = 1.9f
+                ),
+                fontWeight = if (arabicFontStyleId == QuranArabicScriptStyle.UTHMANI.id) FontWeight.Normal else FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
         }

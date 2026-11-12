@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -287,7 +289,7 @@ private fun RoutineSubScreen(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -296,17 +298,21 @@ private fun RoutineSubScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        ) {
                             Text(
                                 text = "দৈনিক রুটিন টাইমলাইন",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DeepEmerald,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = "আজ সম্পন্ন: ${BengaliFormat.number(completedCount)} / ${BengaliFormat.number(totalCount)}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MutedText
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Button(
@@ -314,7 +320,10 @@ private fun RoutineSubScreen(
                                 editingRoutine = null
                                 showForm = true
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .height(48.dp)
@@ -322,15 +331,15 @@ private fun RoutineSubScreen(
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("নতুন রুটিন")
+                            Text("নতুন রুটিন", maxLines = 1, softWrap = false)
                         }
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
                     LinearProgressIndicator(
                         progress = { progressRatio },
-                        color = PrimaryGreen,
-                        trackColor = LightGreen,
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(8.dp)
@@ -345,7 +354,7 @@ private fun RoutineSubScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = CardWhite),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -357,19 +366,19 @@ private fun RoutineSubScreen(
                         Icon(
                             Icons.Default.Schedule,
                             contentDescription = null,
-                            tint = PrimaryGreen,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(40.dp)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "আপনার নিজস্ব দৈনিক রুটিন তৈরি করুন",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DeepEmerald
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "সকাল, পড়াশোনা, কাজ বা ইবাদতের সময়সূচি যোগ করে দিনটি সুন্দরভাবে সাজান।",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MutedText
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -440,14 +449,14 @@ private fun RoutineSubScreen(
                                 RoutineTimelineStatus.COMPLETED -> Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = "সম্পন্ন",
-                                    tint = OffWhite,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 RoutineTimelineStatus.CURRENT -> Box(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(DeepEmerald)
+                                        .background(MaterialTheme.colorScheme.onPrimaryContainer)
                                 )
                                 else -> Unit
                             }
@@ -520,10 +529,10 @@ private fun RoutineSubScreen(
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
                                             color = when (status) {
-                                                RoutineTimelineStatus.COMPLETED -> PrimaryGreen.copy(alpha = 0.14f)
-                                                RoutineTimelineStatus.CURRENT -> PrimaryGreen
-                                                RoutineTimelineStatus.UPCOMING -> SoftGold.copy(alpha = 0.25f)
-                                                RoutineTimelineStatus.MISSED -> SupportAmberLight
+                                                RoutineTimelineStatus.COMPLETED -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                                RoutineTimelineStatus.CURRENT -> MaterialTheme.colorScheme.primary
+                                                RoutineTimelineStatus.UPCOMING -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)
+                                                RoutineTimelineStatus.MISSED -> MaterialTheme.colorScheme.tertiaryContainer
                                             }
                                         ) {
                                             Text(
@@ -531,10 +540,10 @@ private fun RoutineSubScreen(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = when (status) {
-                                                    RoutineTimelineStatus.CURRENT -> OffWhite
-                                                    RoutineTimelineStatus.COMPLETED -> PrimaryGreen
+                                                    RoutineTimelineStatus.CURRENT -> MaterialTheme.colorScheme.onPrimary
+                                                    RoutineTimelineStatus.COMPLETED -> MaterialTheme.colorScheme.primary
                                                     RoutineTimelineStatus.UPCOMING -> MaterialTheme.colorScheme.onSurface
-                                                    RoutineTimelineStatus.MISSED -> DeepEmerald
+                                                    RoutineTimelineStatus.MISSED -> MaterialTheme.colorScheme.onTertiaryContainer
                                                 },
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                             )
@@ -607,7 +616,10 @@ private fun RoutineSubScreen(
                 Text(if (editingRoutine == null) "নতুন রুটিন যোগ করুন" else "রুটিন সম্পাদনা")
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it; errorMsg = null },
@@ -748,15 +760,21 @@ private fun TasksSubScreen(
                 Text(
                     text = "আমার কাজের তালিকা",
                     style = MaterialTheme.typography.titleLarge,
-                    color = DeepEmerald,
-                    fontWeight = FontWeight.Bold
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
                 )
                 Button(
                     onClick = {
                         editingTask = null
                         showForm = true
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .height(48.dp)
@@ -764,7 +782,7 @@ private fun TasksSubScreen(
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("নতুন কাজ")
+                    Text("নতুন কাজ", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -789,8 +807,8 @@ private fun TasksSubScreen(
                             Text("$labelBn (${BengaliFormat.number(count)})")
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = PrimaryGreen,
-                            selectedLabelColor = OffWhite
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
                 }
@@ -801,7 +819,7 @@ private fun TasksSubScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = CardWhite),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -813,19 +831,19 @@ private fun TasksSubScreen(
                         Icon(
                             Icons.Default.TaskAlt,
                             contentDescription = null,
-                            tint = PrimaryGreen,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(40.dp)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "এই বিভাগে কোনো কাজ নেই",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DeepEmerald
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "নতুন কাজ যোগ করুন এবং লক্ষ্যের সাথে সংযুক্ত করুন।",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MutedText
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -835,7 +853,7 @@ private fun TasksSubScreen(
                 val linkedGoal = state.goalsWithProgress.find { it.goal.id == task.goalId }?.goal
                 Card(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = CardWhite),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -847,13 +865,13 @@ private fun TasksSubScreen(
                         Checkbox(
                             checked = task.done,
                             onCheckedChange = { onToggleTaskDone(task) },
-                            colors = CheckboxDefaults.colors(checkedColor = PrimaryGreen)
+                            colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = task.title,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = if (task.done) MutedText else DarkText,
+                                color = if (task.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                                 textDecoration = if (task.done) TextDecoration.LineThrough else null
                             )
                             Row(
@@ -861,27 +879,27 @@ private fun TasksSubScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Surface(
-                                    color = if (task.priority == "MUST_DO") SupportAmberLight else LightGreen,
+                                    color = if (task.priority == "MUST_DO") MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer,
                                     shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
                                         text = priorityNameBn(task.priority),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (task.priority == "MUST_DO") SupportAmber else PrimaryGreen,
+                                        color = if (task.priority == "MUST_DO") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
                                 Text(
                                     text = BengaliFormat.formatReadableDateBn(task.deadline),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MutedText
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             if (linkedGoal != null) {
                                 Text(
                                     text = "লক্ষ্য: ${linkedGoal.title}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = PrimaryGreen
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -889,7 +907,7 @@ private fun TasksSubScreen(
                             editingTask = task
                             showForm = true
                         }) {
-                            Icon(Icons.Default.Edit, contentDescription = "সম্পাদনা", tint = DeepEmerald)
+                            Icon(Icons.Default.Edit, contentDescription = "সম্পাদনা", tint = MaterialTheme.colorScheme.primary)
                         }
                         IconButton(onClick = { onDeleteTask(task.id) }) {
                             Icon(Icons.Default.DeleteOutline, contentDescription = "মুছে ফেলুন", tint = SupportAmber)
@@ -915,7 +933,10 @@ private fun TasksSubScreen(
             onDismissRequest = { showForm = false },
             title = { Text(if (editingTask == null) "নতুন কাজ যোগ করুন" else "কাজ সম্পাদনা") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it; errorMsg = null },
@@ -1044,17 +1065,21 @@ private fun GoalsSubScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                ) {
                     Text(
                         text = "জীবনের লক্ষ্যসমূহ",
                         style = MaterialTheme.typography.titleLarge,
-                        color = DeepEmerald,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "ছোট কাজগুলো সম্পন্ন হলে যুক্ত লক্ষ্যের অগ্রগতি স্বয়ংক্রিয়ভাবে বাড়ে",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MutedText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Button(
@@ -1062,7 +1087,10 @@ private fun GoalsSubScreen(
                         editingGoal = null
                         showForm = true
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .height(48.dp)
@@ -1070,7 +1098,7 @@ private fun GoalsSubScreen(
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("লক্ষ্য")
+                    Text("লক্ষ্য", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -1079,7 +1107,7 @@ private fun GoalsSubScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = CardWhite),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -1091,19 +1119,19 @@ private fun GoalsSubScreen(
                         Icon(
                             Icons.Default.Flag,
                             contentDescription = null,
-                            tint = PrimaryGreen,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(40.dp)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "এখনও কোনো লক্ষ্য নির্ধারণ করা হয়নি",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DeepEmerald
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "দ্বীন, শিক্ষা, ক্যারিয়ার বা পরিবারের জন্য একটি লক্ষ্য তৈরি করুন।",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MutedText
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -1113,7 +1141,7 @@ private fun GoalsSubScreen(
                 val goal = item.goal
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = CardWhite),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -1125,38 +1153,44 @@ private fun GoalsSubScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                color = LightGreen,
-                                shape = RoundedCornerShape(8.dp)
+                            FlowRow(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = goal.category,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = PrimaryGreen,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = goal.category,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                                if (goal.deadline.isNotBlank()) {
+                                    Text(
+                                        text = "মেয়াদ: ${BengaliFormat.formatReadableDateBn(goal.deadline)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            if (goal.deadline.isNotBlank()) {
-                                Text(
-                                    text = "মেয়াদ: ${BengaliFormat.formatReadableDateBn(goal.deadline)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MutedText
-                                )
-                            }
-                            Spacer(modifier = Modifier.weight(1f))
                             IconButton(onClick = { onToggleGoalDone(goal) }) {
                                 Icon(
                                     Icons.Default.CheckCircle,
                                     contentDescription = "সম্পন্ন চিহ্নিত করুন",
-                                    tint = if (goal.done) PrimaryGreen else MutedText.copy(alpha = 0.4f)
+                                    tint = if (goal.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                                 )
                             }
                             IconButton(onClick = {
                                 editingGoal = item
                                 showForm = true
                             }) {
-                                Icon(Icons.Default.Edit, contentDescription = "সম্পাদনা", tint = DeepEmerald)
+                                Icon(Icons.Default.Edit, contentDescription = "সম্পাদনা", tint = MaterialTheme.colorScheme.primary)
                             }
                             IconButton(onClick = { onDeleteGoal(goal.id) }) {
                                 Icon(Icons.Default.DeleteOutline, contentDescription = "মুছে ফেলুন", tint = SupportAmber)
@@ -1166,7 +1200,7 @@ private fun GoalsSubScreen(
                         Text(
                             text = goal.title,
                             style = MaterialTheme.typography.titleMedium,
-                            color = DeepEmerald,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold
                         )
 
@@ -1181,11 +1215,11 @@ private fun GoalsSubScreen(
                             } else {
                                 "ম্যানুয়াল অগ্রগতি"
                             }
-                            Text(sourceNote, style = MaterialTheme.typography.labelSmall, color = MutedText)
+                            Text(sourceNote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
                                 "${BengaliFormat.number(item.computedProgressPercent)}%",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = PrimaryGreen,
+                                color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -1193,8 +1227,8 @@ private fun GoalsSubScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                         LinearProgressIndicator(
                             progress = { (item.computedProgressPercent / 100f).coerceIn(0f, 1f) },
-                            color = PrimaryGreen,
-                            trackColor = LightGreen,
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(8.dp)
@@ -1218,7 +1252,10 @@ private fun GoalsSubScreen(
             onDismissRequest = { showForm = false },
             title = { Text(if (currentGoal == null) "নতুন লক্ষ্য তৈরি করুন" else "লক্ষ্য সম্পাদনা") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it; errorMsg = null },

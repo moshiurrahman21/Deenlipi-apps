@@ -41,6 +41,7 @@ import com.example.services.DayChartMetric
 import com.example.services.DigitalWellbeingAnalytics
 import com.example.services.DigitalWellbeingDashboardState
 import com.example.services.DigitalWellbeingFoundationService
+import com.example.services.DinlipiAudioController
 import com.example.services.FocusAnalyticsService
 import com.example.services.FocusCategory
 import com.example.services.FocusDashboardSummary
@@ -726,7 +727,13 @@ class DinlipiViewModel(
         _showOverlayNudge.value = false
     }
 
-    fun completeOnboarding(userName: String, districtId: String, firstHabitTitle: String, firstHabitTarget: Int) {
+    fun completeOnboarding(
+        userName: String,
+        districtId: String,
+        firstHabitTitle: String,
+        firstHabitTarget: Int,
+        context: Context? = null
+    ) {
         viewModelScope.launch {
             try {
                 repository.updateSettings { current ->
@@ -743,6 +750,9 @@ class DinlipiViewModel(
                         dailyTarget = firstHabitTarget.coerceAtLeast(1),
                         firstHabitReplace = true
                     )
+                }
+                if (context != null) {
+                    ReminderService.syncScheduledReminders(context, repository.getSettings())
                 }
                 showToast("দিনলিপিতে আপনাকে স্বাগতম!")
             } catch (e: Exception) {
@@ -1040,12 +1050,19 @@ class DinlipiViewModel(
         _backupPreview.value = null
     }
 
-    fun confirmRestoreBackup() {
+    fun confirmRestoreBackup(context: Context? = null) {
         val preview = _backupPreview.value ?: return
         viewModelScope.launch {
             try {
+                DinlipiAudioController.stopPlayback(context, clearBookmark = true)
+                if (context != null) {
+                    ReminderService.cancelFocusCompletionAlert(context)
+                }
                 BackupRestoreService.applyRestore(repository.getDaoForBackup(), preview.payload)
                 _backupPreview.value = null
+                if (context != null) {
+                    ReminderService.syncScheduledReminders(context, repository.getSettings())
+                }
                 showToast("সফলভাবে ব্যাকআপ রিস্টোর করা হয়েছে!")
             } catch (e: Exception) {
                 showToast("রিস্টোর ব্যর্থ হয়েছে: ${e.localizedMessage}")
@@ -1060,9 +1077,16 @@ class DinlipiViewModel(
         }
     }
 
-    fun resetAllData() {
+    fun resetAllData(context: Context? = null) {
         viewModelScope.launch {
+            DinlipiAudioController.stopPlayback(context, clearBookmark = true)
+            if (context != null) {
+                ReminderService.cancelFocusCompletionAlert(context)
+            }
             repository.resetToFreshStart()
+            if (context != null) {
+                ReminderService.syncScheduledReminders(context, repository.getSettings())
+            }
             showToast("সব ডেটা রিসেট করে নতুন যাত্রা শুরু করা হয়েছে")
         }
     }

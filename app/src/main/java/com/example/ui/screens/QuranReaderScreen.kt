@@ -116,7 +116,7 @@ fun QuranReaderScreen(
     onRecordRead: (surahNumber: Int, ayahNumber: Int, surahNameBn: String, surahNameAr: String) -> Unit,
     onUpdateDisplaySettings: (arabicFontSize: Float, bengaliFontSize: Float, showTranslation: Boolean) -> Unit,
     todayReadAyahNumbers: Set<Int> = emptySet(),
-    arabicFontStyleId: String = QuranArabicScriptStyle.UTHMANI.id,
+    arabicFontStyleId: String = QuranArabicScriptStyle.INDOPAK.id,
     onSelectArabicFontStyle: (String) -> Unit = {},
     onPauseBackgroundAudio: () -> Unit = {},
     onOpenFullAudioLibrary: () -> Unit = {},
@@ -766,7 +766,7 @@ fun QuranReaderScreen(
 @Composable
 private fun SurahHeaderCard(
     surah: SurahDetail,
-    arabicFontStyleId: String = QuranArabicScriptStyle.UTHMANI.id,
+    arabicFontStyleId: String = QuranArabicScriptStyle.INDOPAK.id,
     onOpenFullAudioLibrary: () -> Unit = {}
 ) {
     Card(
@@ -791,7 +791,7 @@ private fun SurahHeaderCard(
                     lineHeightMultiplier = 1.9f
                 ),
                 color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
+                fontWeight = if (arabicFontStyleId == QuranArabicScriptStyle.UTHMANI.id) FontWeight.Normal else FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(4.dp))
@@ -842,7 +842,7 @@ private fun SurahHeaderCard(
                         lineHeightMultiplier = 1.95f
                     ),
                     color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = if (arabicFontStyleId == QuranArabicScriptStyle.UTHMANI.id) FontWeight.Normal else FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
             }
@@ -856,7 +856,7 @@ private fun AyahCard(
     surahNumber: Int,
     surahNameBn: String,
     arabicFontSize: Float,
-    arabicFontStyleId: String = QuranArabicScriptStyle.UTHMANI.id,
+    arabicFontStyleId: String = QuranArabicScriptStyle.INDOPAK.id,
     bengaliFontSize: Float,
     showTranslation: Boolean,
     isPlaying: Boolean,
@@ -1150,7 +1150,7 @@ private fun AudioPlayerBottomBar(
                     Box(contentAlignment = Alignment.Center) {
                         if (isBuffering) {
                             CircularProgressIndicator(
-                                color = OffWhite,
+                                color = MaterialTheme.colorScheme.onPrimary,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -1158,7 +1158,7 @@ private fun AudioPlayerBottomBar(
                             Icon(
                                 imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                 contentDescription = if (isPlaying) "বিরতি" else "চালান",
-                                tint = OffWhite,
+                                tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(26.dp)
                             )
                         }
@@ -1236,7 +1236,7 @@ private fun GoToSurahAyahDialog(
     allSurahs: List<SurahMeta>,
     initialSurahNumber: Int,
     initialAyahNumber: Int,
-    arabicFontStyleId: String = QuranArabicScriptStyle.UTHMANI.id,
+    arabicFontStyleId: String = QuranArabicScriptStyle.INDOPAK.id,
     onDismiss: () -> Unit,
     onNavigate: (surahNumber: Int, ayahNumber: Int) -> Unit
 ) {

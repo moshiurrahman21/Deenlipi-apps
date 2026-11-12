@@ -74,7 +74,7 @@ fun MorningEveningAdhkarScreen(
     initialPeriod: String = "MORNING", // "MORNING" or "EVENING"
     todayDate: String = BengaliFormat.todayDateKey(),
     adhkarLogs: List<MorningEveningAdhkarLogEntity>,
-    arabicFontStyleId: String = "UTHMANI",
+    arabicFontStyleId: String = "INDOPAK",
     onToggleAdhkar: (date: String, period: String, adhkarId: String, completed: Boolean) -> Unit,
     onBack: () -> Unit
 ) {
@@ -211,9 +211,9 @@ fun MorningEveningAdhkarScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 12.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3CD)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFFFFEEBA))
+                    border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.5f))
                 ) {
                     Row(
                         modifier = Modifier
@@ -224,7 +224,7 @@ fun MorningEveningAdhkarScreen(
                         Icon(
                             imageVector = Icons.Default.Schedule,
                             contentDescription = null,
-                            tint = Color(0xFF856404),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
@@ -233,13 +233,13 @@ fun MorningEveningAdhkarScreen(
                                 text = availability.reasonBn ?: AmalAvailabilityService.UNAVAILABLE_MESSAGE_BN,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF856404)
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                             availability.availableWindowBn?.let { window ->
                                 Text(
                                     text = "আমলের সময়: $window",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF856404).copy(alpha = 0.85f)
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                                 )
                             }
                         }
@@ -346,14 +346,14 @@ fun MorningEveningAdhkarScreen(
                             modifier = Modifier.weight(1f)
                         )
                         Surface(
-                            color = if (isCurrentCompleted) PrimaryGreen else SoftGold.copy(alpha = 0.2f),
+                            color = if (isCurrentCompleted) MaterialTheme.colorScheme.primary else SoftGold.copy(alpha = 0.2f),
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
                                 text = "${BengaliFormat.number(currentItem.count)} বার",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isCurrentCompleted) Color.White else MaterialTheme.colorScheme.onSurface,
+                                color = if (isCurrentCompleted) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -445,8 +445,10 @@ fun MorningEveningAdhkarScreen(
                         },
                         enabled = availability.isAvailable,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isCurrentCompleted) PrimaryGreen else DeepEmerald,
-                            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant
+                            containerColor = if (isCurrentCompleted) MaterialTheme.colorScheme.primary else DeepEmerald,
+                            contentColor = if (isCurrentCompleted) MaterialTheme.colorScheme.onPrimary else Color.White,
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
@@ -458,19 +460,16 @@ fun MorningEveningAdhkarScreen(
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = null,
-                                tint = Color.White,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "সম্পন্ন হয়েছে (বাতিল করতে চাপুন)",
-                                color = Color.White,
                                 fontWeight = FontWeight.Bold
                             )
                         } else {
                             Text(
                                 text = if (availability.isAvailable) "সম্পন্ন করুন" else "সময় হলে সম্পন্ন করতে পারবেন",
-                                color = if (availability.isAvailable) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.Bold
                             )
                         }

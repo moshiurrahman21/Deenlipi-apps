@@ -1,0 +1,406 @@
+package com.example
+
+import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.config.AppConfig
+import com.example.data.AppSettingsEntity
+import com.example.data.DinlipiDatabase
+import com.example.data.repositories.DinlipiRepository
+import com.example.services.AudioContentType
+import com.example.services.AudioPlaybackUiState
+import com.example.services.BackupRestoreService
+import com.example.services.DinlipiAudioController
+import com.example.services.DinlipiBackupPayload
+import com.example.services.DinlipiMediaPlaybackService
+import com.example.services.PrayerAnalyticsService
+import com.example.services.PrayerTimesService
+import com.example.services.QuranService
+import com.example.services.ReminderService
+import com.example.services.SavedAudioResumeInfo
+import com.example.state.DinlipiUiState
+import com.example.ui.screens.AudioLibraryScreen
+import com.example.ui.screens.MiniAudioPlayerBar
+import com.example.ui.screens.MyLifeScreen
+import com.example.ui.screens.PrayerTrackerScreen
+import com.example.ui.screens.ProfileScreen
+import com.example.ui.theme.DinlipiTheme
+import com.example.ui.theme.QuranArabicScriptStyle
+import com.example.ui.theme.arabicTextStyle
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class Sprint30RobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun quranAssets_all114SurahsTextBnFreeOfHtmlEntitiesAndCorruption() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val htmlEntityRegex = Regex("&(quot|amp|lt|gt|apos|#\\d+|#x[0-9a-fA-F]+);")
+        var totalAyahs = 0
+
+        for (surahNumber in 1..114) {
+            val detail = QuranService.loadSurah(context, surahNumber)
+            assertNotNull("Failed to load Surah $surahNumber", detail)
+            detail!!.ayahs.forEach { ayah ->
+                totalAyahs++
+                assertTrue("Blank textAr at $surahNumber:${ayah.numberInSurah}", ayah.textAr.isNotBlank())
+                assertTrue("Blank textBn at $surahNumber:${ayah.numberInSurah}", ayah.textBn.isNotBlank())
+                assertFalse(
+                    "HTML entity found in textBn at $surahNumber:${ayah.numberInSurah}: ${ayah.textBn}",
+                    htmlEntityRegex.containsMatchIn(ayah.textBn)
+                )
+                assertFalse(
+                    "Replacement char found in textBn at $surahNumber:${ayah.numberInSurah}",
+                    ayah.textBn.contains('\uFFFD')
+                )
+            }
+        }
+        assertEquals(6236, totalAyahs)
+    }
+
+    @Test
+    fun audioController_restoreSavedStateIfIdleAndStopAndDismissLifecycle() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val surahs = QuranService.getSurahsMeta(context)
+
+        // Start cleanly from idle state
+        DinlipiAudioController.stopAndDismiss(context, clearBookmark = true)
+        assertFalse(DinlipiMediaPlaybackService.isServiceRunning)
+
+        DinlipiAudioController.restoreSavedStateIfIdle(
+            lastAudioType = "QURAN",
+            lastAudioTrackId = "quran_alafasy_18",
+            lastAudioReciterId = "alafasy",
+            lastAudioSurahNumber = 18,
+            lastAudioPositionMs = 45_000L,
+            surahs = surahs
+        )
+
+        val restoredState = DinlipiAudioController.uiState.value
+        assertFalse("Floating player must stay hidden on cold launch", restoredState.hasActiveTrack)
+        assertNotNull(restoredState.resumeBookmark)
+        assertEquals(18, restoredState.resumeBookmark?.surahNumber)
+        assertEquals(45_000L, restoredState.resumeBookmark?.positionMs)
+
+        // Safe no-op when service isn't running
+        DinlipiAudioController.reconnectIfServiceRunning(context)
+        assertFalse(DinlipiAudioController.uiState.value.hasActiveTrack)
+
+        // stopAndDismiss preserves bookmark by default and clears when requested
+        DinlipiAudioController.stopAndDismiss(context, clearBookmark = false)
+        assertNotNull(DinlipiAudioController.uiState.value.resumeBookmark)
+
+        DinlipiAudioController.stopAndDismiss(context, clearBookmark = true)
+        assertNull(DinlipiAudioController.uiState.value.resumeBookmark)
+    }
+
+    @Test
+    fun repository_overnightRoutinePreservesCreatedAtZeroTargetDhikrAndV5RestoreReseedsDefaults() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, DinlipiDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val dao = db.dao()
+            val repo = DinlipiRepository(dao)
+            repo.ensureInitialized()
+
+            // Overnight routine + createdAt preservation on edit
+            repo.saveRoutine(
+                id = "r_tahajjud",
+                title = "তাহাজ্জুদ",
+                startTime = "23:30",
+                endTime = "01:15",
+                daysOfWeek = listOf(1, 5),
+                reminderEnabled = true
+            )
+            val created = dao.getAllRoutinesOnce().first { it.id == "r_tahajjud" }
+            val originalCreatedAt = created.createdAt
+
+            Thread.sleep(5)
+            repo.saveRoutine(
+                id = "r_tahajjud",
+                title = "তাহাজ্জুদ ও মুনাজাত",
+                startTime = "23:30",
+                endTime = "01:15",
+                daysOfWeek = listOf(1, 5),
+                reminderEnabled = false
+            )
+            val updated = dao.getAllRoutinesOnce().first { it.id == "r_tahajjud" }
+            assertEquals("তাহাজ্জুদ ও মুনাজাত", updated.title)
+            assertEquals(originalCreatedAt, updated.createdAt)
+            assertTrue(updated.updatedAt >= originalCreatedAt)
+
+            // Unlimited targetCount = 0 dhikr is accepted cleanly
+            repo.saveDhikr(
+                id = "d_unlimited",
+                nameBn = "দরুদ শরীফ",
+                arabicText = "صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ",
+                pronunciationBn = "",
+                meaningBn = "",
+                targetCount = 0
+            )
+            val savedDhikr = dao.getDhikrById("d_unlimited")
+            assertNotNull(savedDhikr)
+            assertEquals(0, savedDhikr?.targetCount)
+
+            // Legacy v5 restore with empty dhikrs automatically reseeds default dhikrs
+            val legacyV5Payload = DinlipiBackupPayload(
+                schemaVersion = 5,
+                settings = AppSettingsEntity(userName = "হাসান"),
+                dhikrs = emptyList()
+            )
+            BackupRestoreService.applyRestore(dao, legacyV5Payload)
+            assertTrue("Default dhikrs must be reseeded on legacy restore", dao.getAllDhikrsOnce().isNotEmpty())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun reminderService_dailyReminderQuotaEnforcesCapAndResetsNextDay() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("dinlipi_notif_cap_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+
+        assertTrue(ReminderService.tryConsumeDailyReminderQuota(context, dailyCap = 2, todayKey = "2026-11-12"))
+        assertTrue(ReminderService.tryConsumeDailyReminderQuota(context, dailyCap = 2, todayKey = "2026-11-12"))
+        assertFalse(ReminderService.tryConsumeDailyReminderQuota(context, dailyCap = 2, todayKey = "2026-11-12"))
+
+        // Resets cleanly on the next day
+        assertTrue(ReminderService.tryConsumeDailyReminderQuota(context, dailyCap = 2, todayKey = "2026-11-13"))
+    }
+
+    @Test
+    fun composeUi_miniPlayerHiddenWhenIdleWithBookmarkAndResumeCardShownInAudioLibrary() {
+        var resumedClicked = false
+        var dismissedClicked = false
+
+        val idleWithBookmark = AudioPlaybackUiState(
+            hasActiveTrack = false,
+            resumeBookmark = SavedAudioResumeInfo(
+                contentType = AudioContentType.QURAN_SURAH,
+                trackId = "quran_alafasy_36",
+                titleBn = "সূরা ইয়াসিন",
+                subtitleBn = "শাইখ মিশারি রশিদ আল-আফাসি • ইয়াসিন",
+                attributionNoteBn = "",
+                surahNumber = 36,
+                reciterId = "alafasy",
+                positionMs = 65_000L
+            )
+        )
+
+        composeRule.setContent {
+            DinlipiTheme(darkTheme = true) {
+                Box {
+                    MiniAudioPlayerBar(
+                        audioState = idleWithBookmark,
+                        onOpenAudioLibrary = {},
+                        onTogglePlayPause = {},
+                        onSkipNext = {},
+                        onDismiss = {}
+                    )
+                    AudioLibraryScreen(
+                        audioState = idleWithBookmark,
+                        preferredReciterId = "alafasy",
+                        arabicFontStyleId = QuranArabicScriptStyle.INDOPAK.id,
+                        onSelectReciter = {},
+                        onPlayQuranSurah = { _, _, _ -> },
+                        onPlayNasheed = {},
+                        onTogglePlayPause = {},
+                        onSeekTo = {},
+                        onSkipNext = {},
+                        onSkipPrevious = {},
+                        onOpenSurahInReader = {},
+                        onBack = {},
+                        onResumeBookmark = { resumedClicked = true },
+                        onDismissBookmark = { dismissedClicked = true }
+                    )
+                }
+            }
+        }
+
+        // Mini bar must stay hidden while hasActiveTrack is false
+        assertTrue(composeRule.onAllNodesWithTag("mini_audio_player_bar").fetchSemanticsNodes().isEmpty())
+
+        // Resume bookmark card is displayed in Quran tab and triggers callbacks
+        composeRule.onNodeWithTag("audio_resume_bookmark_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("audio_resume_play_btn").performClick()
+        assertTrue(resumedClicked)
+        composeRule.onNodeWithTag("audio_resume_dismiss_btn").performClick()
+        assertTrue(dismissedClicked)
+
+        // Switching to Nasheed tab also keeps resume bookmark card accessible
+        composeRule.onNodeWithTag("audio_tab_nasheed").performClick()
+        composeRule.onNodeWithTag("audio_resume_bookmark_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun composeUi_darkMode320dpHighFontScale_goalsAddButtonPrayerCalendarAndProfileExactAlarm() {
+        val currentMonth = SimpleDateFormat("yyyy-MM", Locale.US).apply {
+            timeZone = com.example.config.BengaliFormat.dhakaTimeZone
+        }.format(Date())
+        val expectedCurrentBn = PrayerAnalyticsService.formatYearMonthBn(currentMonth)
+        val expectedPrevBn = PrayerAnalyticsService.formatYearMonthBn(
+            PrayerAnalyticsService.shiftYearMonth(currentMonth, -1)
+        )
+
+        val settings = AppSettingsEntity(
+            darkThemeEnabled = true,
+            quranArabicFontStyle = QuranArabicScriptStyle.INDOPAK.id
+        )
+        val state = DinlipiUiState(
+            isInitialized = true,
+            settings = settings,
+            prayerSchedule = PrayerTimesService.getPrayerSchedule(settings)
+        )
+
+        // 1. Goals tab at 320dp + 1.3f fontScale displays add_goal_button and opens dialog cleanly
+        composeRule.setContent {
+            DinlipiTheme(darkTheme = true) {
+                CompositionLocalProvider(LocalDensity provides Density(density = 2f, fontScale = 1.3f)) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        MyLifeScreen(
+                            state = state,
+                            selectedSubTab = 2,
+                            onSelectSubTab = {},
+                            onSaveRoutine = { _, _, _, _, _, _ -> },
+                            onToggleRoutineToday = {},
+                            onDeleteRoutine = {},
+                            onSaveTask = { _, _, _, _, _, _ -> },
+                            onToggleTaskDone = {},
+                            onDeleteTask = {},
+                            onSaveGoal = { _, _, _, _, _, _ -> },
+                            onToggleGoalDone = {},
+                            onDeleteGoal = {}
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithTag("add_goal_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("goal_title_input").assertIsDisplayed()
+    }
+
+    @Test
+    fun composeUi_darkMode320dp_prayerCalendarMonthNavigationAndProfileTypography() {
+        val currentMonth = SimpleDateFormat("yyyy-MM", Locale.US).apply {
+            timeZone = com.example.config.BengaliFormat.dhakaTimeZone
+        }.format(Date())
+        val expectedCurrentBn = PrayerAnalyticsService.formatYearMonthBn(currentMonth)
+        val expectedPrevBn = PrayerAnalyticsService.formatYearMonthBn(
+            PrayerAnalyticsService.shiftYearMonth(currentMonth, -1)
+        )
+        assertNotEquals(expectedCurrentBn, expectedPrevBn)
+
+        val settings = AppSettingsEntity(
+            darkThemeEnabled = true,
+            quranArabicFontStyle = QuranArabicScriptStyle.INDOPAK.id
+        )
+        val state = DinlipiUiState(
+            isInitialized = true,
+            settings = settings,
+            prayerSchedule = PrayerTimesService.getPrayerSchedule(settings)
+        )
+
+        composeRule.setContent {
+            DinlipiTheme(darkTheme = true) {
+                val styleCheck = arabicTextStyle(styleId = QuranArabicScriptStyle.INDOPAK.id)
+                assertTrue(styleCheck.fontSize.value > 26f)
+                Box(modifier = Modifier.width(320.dp).height(800.dp)) {
+                    PrayerTrackerScreen(
+                        state = state,
+                        onRecordPrayer = { _, _, _, _, _ -> },
+                        onClearPrayerRecord = { _, _ -> },
+                        onToggleSunnah = { _, _, _ -> },
+                        onToggleAfterPrayerAmal = { _, _, _, _ -> },
+                        onSelectDistrict = {},
+                        onUpdateSettings = {},
+                        onShowToast = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("prayer_tab_2").performScrollTo().performClick()
+        composeRule.onNodeWithText("ক্যালেন্ডার").performClick()
+        composeRule.onNodeWithTag("prayer_calendar_month_label").assertTextEquals(expectedCurrentBn)
+        composeRule.onNodeWithTag("prayer_calendar_day_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("prayer_calendar_prev_month").performClick()
+        composeRule.onNodeWithTag("prayer_calendar_month_label").assertTextEquals(expectedPrevBn)
+    }
+
+    @Config(sdk = [34], qualifiers = "w320dp-h800dp")
+    @Test
+    fun composeUi_profileScreenDisplaysExactAlarmStatusCard() {
+        val state = DinlipiUiState(
+            isInitialized = true,
+            settings = AppSettingsEntity(darkThemeEnabled = true)
+        )
+        composeRule.setContent {
+            DinlipiTheme(darkTheme = true) {
+                Box(modifier = Modifier.width(320.dp)) {
+                    ProfileScreen(
+                        state = state,
+                        backupPreview = null,
+                        onUpdateSettings = {},
+                        onExportBackupJson = {},
+                        onPreviewRestoreJson = {},
+                        onConfirmRestore = {},
+                        onCancelRestorePreview = {},
+                        onLoadDemoData = {},
+                        onResetAllData = {},
+                        onTriggerOverlayTest = {},
+                        onOpenAttribution = {},
+                        onShowToast = {}
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("profile_lazy_list")
+            .performScrollToNode(hasTestTag("profile_exact_alarm_status_card"))
+        composeRule.onNodeWithTag("profile_exact_alarm_status_card")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+}
+

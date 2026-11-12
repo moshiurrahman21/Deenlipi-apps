@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -105,9 +104,14 @@ fun FocusSessionScreen(
     pomodoroEnabled: Boolean = false,
     onSaveAndStartBreak: (reflectionNote: String) -> Unit = {},
     onExtendBreak: () -> Unit = {},
-    onSkipOrFinishBreak: (startNextFocus: Boolean) -> Unit = {}
+    onSkipOrFinishBreak: (startNextFocus: Boolean) -> Unit = {},
+    arabicFontStyleId: String = com.example.ui.theme.QuranArabicScriptStyle.INDOPAK.id,
+    onSelectArabicFontStyle: (String) -> Unit = {},
+    onPauseBackgroundAudio: () -> Unit = {},
+    onOpenFullAudioLibrary: () -> Unit = {},
+    isGlobalAudioPlaying: Boolean = false
 ) {
-    val isDark = darkThemeEnabled || isSystemInDarkTheme()
+    val isDark = darkThemeEnabled
     val emeraldAccent = if (isDark) DarkPrimaryGreen else PrimaryGreen
     val goldAccent = if (isDark) DarkSoftGold else SoftGoldDark
 
@@ -307,7 +311,12 @@ fun FocusSessionScreen(
                     onToggleBookmark = onToggleQuranBookmark,
                     onRecordRead = onRecordQuranRead,
                     onUpdateDisplaySettings = onUpdateQuranDisplaySettings,
-                    todayReadAyahNumbers = todaySurahReadSet
+                    todayReadAyahNumbers = todaySurahReadSet,
+                    arabicFontStyleId = arabicFontStyleId,
+                    onSelectArabicFontStyle = onSelectArabicFontStyle,
+                    onPauseBackgroundAudio = onPauseBackgroundAudio,
+                    onOpenFullAudioLibrary = onOpenFullAudioLibrary,
+                    isGlobalAudioPlaying = isGlobalAudioPlaying
                 )
             }
         }
@@ -501,7 +510,7 @@ fun FocusSessionScreen(
                         onClick = if (isPaused) onResume else onPause,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (isPaused) emeraldAccent else goldAccent,
-                            contentColor = if (isPaused) Color.White else DeepEmerald
+                            contentColor = if (isPaused) MaterialTheme.colorScheme.onPrimary else DeepEmerald
                         ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier

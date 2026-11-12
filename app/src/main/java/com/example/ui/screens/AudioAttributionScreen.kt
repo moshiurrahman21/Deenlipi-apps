@@ -360,7 +360,7 @@ fun AudioAttributionScreen(
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                         Text("টাইপোগ্রাফি ফন্ট (SIL Open Font License 1.1):", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                         Text(
-                            text = "• Amiri & Amiri Quran (Copyright 2010-2022 The Amiri Project Authors — Khaled Hosny / aliftype)\n• Scheherazade New v4.5 (Copyright 1994-2026 SIL Global)\n• Hind Siliguri (Copyright 2015 Indian Type Foundry)",
+                            text = "• Lateef (Copyright 1994-2023 SIL Global — ইন্দো-পাক নাসখ আরবি)\n• Scheherazade New v4.5 (Copyright 1994-2026 SIL Global — হাফেজী নাসখ)\n• Amiri Quran (Copyright 2010-2022 The Amiri Project Authors — Khaled Hosny)\n• Noto Sans Bengali (Copyright 2014 Google LLC — বাংলা টাইপোগ্রাফি)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

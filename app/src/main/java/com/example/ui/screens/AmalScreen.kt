@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
@@ -306,7 +308,7 @@ private fun HabitTrackerSubScreen(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = LightGreen),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -320,13 +322,13 @@ private fun HabitTrackerSubScreen(
                         Text(
                             text = "আমল ও অভ্যাস ট্র্যাকার",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DeepEmerald,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "একটি ছোট অভ্যাস দিয়ে শুরু করুন। কোনো দিন বাদ গেলে হতাশ না হয়ে পরদিন আবার শুরু করুন।",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MutedText
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
@@ -335,7 +337,10 @@ private fun HabitTrackerSubScreen(
                             editingHabit = null
                             showForm = true
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .height(48.dp)
@@ -372,8 +377,8 @@ private fun HabitTrackerSubScreen(
 
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = CardWhite),
-                border = if (isDoneToday) BorderStroke(1.5.dp, PrimaryGreen) else null,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = if (isDoneToday) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -390,7 +395,7 @@ private fun HabitTrackerSubScreen(
                                 Text(
                                     text = habit.title,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = DeepEmerald,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.Bold
                                 )
                                 if (isDoneToday) {
@@ -398,7 +403,7 @@ private fun HabitTrackerSubScreen(
                                     Icon(
                                         Icons.Default.CheckCircle,
                                         contentDescription = "সম্পন্ন",
-                                        tint = PrimaryGreen,
+                                        tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -406,7 +411,7 @@ private fun HabitTrackerSubScreen(
                             Text(
                                 text = "৩০ দিনে সম্পন্ন: ${BengaliFormat.number(completed30Days)} দিন · চলমান ধারা: ${BengaliFormat.number(habitStreak)} দিন",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MutedText
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
@@ -414,7 +419,7 @@ private fun HabitTrackerSubScreen(
                             editingHabit = habit
                             showForm = true
                         }) {
-                            Icon(Icons.Default.Edit, contentDescription = "সম্পাদনা", tint = DeepEmerald)
+                            Icon(Icons.Default.Edit, contentDescription = "সম্পাদনা", tint = MaterialTheme.colorScheme.primary)
                         }
                         if (state.habits.size > 1) {
                             IconButton(onClick = { onDeleteHabit(habit.id) }) {
@@ -440,13 +445,13 @@ private fun HabitTrackerSubScreen(
                                         modifier = Modifier
                                             .size(20.dp)
                                             .clip(CircleShape)
-                                            .background(if (dayDone) PrimaryGreen else LightGreen),
+                                            .background(if (dayDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = BengaliFormat.shortDayLabelBn(dKey),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (dayDone) OffWhite else MutedText
+                                            color = if (dayDone) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -460,34 +465,34 @@ private fun HabitTrackerSubScreen(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = LightGreen,
+                                color = MaterialTheme.colorScheme.primaryContainer,
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clickable { onAdjustHabitCount(habit, -1) }
                                     .testTag("habit_minus_${habit.id}")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Remove, contentDescription = "কমান", tint = DeepEmerald)
+                                    Icon(Icons.Default.Remove, contentDescription = "কমান", tint = MaterialTheme.colorScheme.onPrimaryContainer)
                                 }
                             }
 
                             Text(
                                 text = "${BengaliFormat.number(todayCount)}/${BengaliFormat.number(habit.dailyTarget)}",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = if (isDoneToday) PrimaryGreen else DarkText,
+                                color = if (isDoneToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold
                             )
 
                             Surface(
                                 shape = CircleShape,
-                                color = PrimaryGreen,
+                                color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clickable { onAdjustHabitCount(habit, 1) }
                                     .testTag("habit_plus_${habit.id}")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Add, contentDescription = "বাড়ান", tint = OffWhite)
+                                    Icon(Icons.Default.Add, contentDescription = "বাড়ান", tint = MaterialTheme.colorScheme.onPrimary)
                                 }
                             }
                         }
@@ -506,7 +511,10 @@ private fun HabitTrackerSubScreen(
             onDismissRequest = { showForm = false },
             title = { Text(if (editingHabit == null) "নতুন অভ্যাস যোগ করুন" else "অভ্যাস সম্পাদনা") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it; errorMsg = null },
@@ -541,7 +549,10 @@ private fun HabitTrackerSubScreen(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 ) {
                     Text("সংরক্ষণ করুন")
                 }
@@ -596,7 +607,7 @@ private fun IslamicCornerSubScreen(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = CardWhite),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -605,7 +616,7 @@ private fun IslamicCornerSubScreen(
                         text = "আমল ও জিকির হাব",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = DeepEmerald
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(
@@ -613,9 +624,9 @@ private fun IslamicCornerSubScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Surface(
-                            color = PrimaryGreen.copy(alpha = 0.1f),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.3f)),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable { onGoToMorningEveningAdhkar("MORNING") }
@@ -625,13 +636,13 @@ private fun IslamicCornerSubScreen(
                                     text = "সকাল-সন্ধ্যার জিকির",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = DeepEmerald
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "সহীহ দোয়া ও আমল",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = PrimaryGreen
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -655,7 +666,7 @@ private fun IslamicCornerSubScreen(
                                 Text(
                                     text = "মাল্টি-জিকির ও ইতিহাস",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f)
+                                    color = OffWhite.copy(alpha = 0.85f)
                                 )
                             }
                         }
@@ -718,7 +729,7 @@ private fun IslamicCornerSubScreen(
 
                     val plantedJannah = state.jannahPlants.count { it.isPlanted }
                     Surface(
-                        color = PrimaryGreen.copy(alpha = 0.08f),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.45f)),
                         modifier = Modifier
@@ -737,7 +748,7 @@ private fun IslamicCornerSubScreen(
                                 Icon(
                                     imageVector = Icons.Default.Park,
                                     contentDescription = null,
-                                    tint = PrimaryGreen,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
@@ -746,19 +757,19 @@ private fun IslamicCornerSubScreen(
                                         text = "জান্নাতের বাগান (প্রতীকী জিকির)",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = DeepEmerald
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                     Text(
                                         text = if (plantedJannah > 0) "প্রামাণ্য জিকির ও রোপিত বৃক্ষ: ${BengaliFormat.number(plantedJannah)} টি" else "সহীহ হাদিসের আলোকে নির্ধারিত জিকির পাঠ করুন",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = PrimaryGreen
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = "জান্নাতের বাগান খুলুন",
-                                tint = DeepEmerald,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -941,12 +952,20 @@ private fun IslamicCornerSubScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val tasbihSwitchColors = androidx.compose.material3.SwitchDefaults.colors(
+                            checkedThumbColor = DeepEmerald,
+                            checkedTrackColor = SoftGold,
+                            uncheckedThumbColor = OffWhite,
+                            uncheckedTrackColor = OffWhite.copy(alpha = 0.28f),
+                            uncheckedBorderColor = OffWhite.copy(alpha = 0.55f)
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("কম্পন", style = MaterialTheme.typography.labelSmall, color = OffWhite)
                             Spacer(modifier = Modifier.width(6.dp))
                             Switch(
                                 checked = state.settings.tasbihVibration,
-                                onCheckedChange = { onToggleTasbihVibration(it) }
+                                onCheckedChange = { onToggleTasbihVibration(it) },
+                                colors = tasbihSwitchColors
                             )
                         }
 
@@ -955,7 +974,8 @@ private fun IslamicCornerSubScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             Switch(
                                 checked = state.settings.tasbihCompletionSoundEnabled,
-                                onCheckedChange = { onToggleTasbihSound(it) }
+                                onCheckedChange = { onToggleTasbihSound(it) },
+                                colors = tasbihSwitchColors
                             )
                         }
                     }
@@ -1075,8 +1095,8 @@ private fun VerifiedContentPlaceholderCard(
 ) {
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
-        border = BorderStroke(1.dp, LightGreenBorder),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -1088,27 +1108,27 @@ private fun VerifiedContentPlaceholderCard(
                 Icon(
                     Icons.AutoMirrored.Filled.MenuBook,
                     contentDescription = null,
-                    tint = PrimaryGreen,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = titleBn,
                     style = MaterialTheme.typography.titleMedium,
-                    color = DeepEmerald,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
             Surface(
-                color = LightGreen,
+                color = MaterialTheme.colorScheme.primaryContainer,
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = AppConfig.VERIFIED_CONTENT_PLACEHOLDER,
                     style = MaterialTheme.typography.labelLarge,
-                    color = PrimaryGreen,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(10.dp)
@@ -1118,7 +1138,7 @@ private fun VerifiedContentPlaceholderCard(
             Text(
                 text = descriptionBn,
                 style = MaterialTheme.typography.bodySmall,
-                color = MutedText
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -1145,7 +1165,7 @@ private fun SadaqahSavingsSubScreen(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = LightGreen),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -1158,19 +1178,22 @@ private fun SadaqahSavingsSubScreen(
                             Text(
                                 text = "সদকা সঞ্চয় ট্র্যাকার",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DeepEmerald,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = AppConfig.SADAQAH_DISCLAIMER,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MutedText
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = { showGoalForm = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .height(48.dp)
@@ -1189,7 +1212,8 @@ private fun SadaqahSavingsSubScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = CardWhite),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -1201,19 +1225,19 @@ private fun SadaqahSavingsSubScreen(
                         Icon(
                             Icons.Default.Savings,
                             contentDescription = null,
-                            tint = PrimaryGreen,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(40.dp)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "কোনো সদকা সঞ্চয় লক্ষ্য নেই",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DeepEmerald
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "প্রতিদিন বা প্রতি সপ্তাহে সামান্য অর্থ আলাদা করে সদকার জন্য জমানোর হিসাব রাখুন।",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MutedText,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -1227,7 +1251,8 @@ private fun SadaqahSavingsSubScreen(
 
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = CardWhite),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -1243,22 +1268,22 @@ private fun SadaqahSavingsSubScreen(
                                 Text(
                                     text = goal.title,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = DeepEmerald,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     text = "জমা: ${BengaliFormat.currency(savedSum)} / লক্ষ্য: ${BengaliFormat.currency(goal.targetAmount)}",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = PrimaryGreen,
+                                    color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
                             if (goal.donated) {
-                                Surface(color = PrimaryGreen, shape = RoundedCornerShape(8.dp)) {
+                                Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(8.dp)) {
                                     Text(
                                         text = "দান সম্পন্ন",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = OffWhite,
+                                        color = MaterialTheme.colorScheme.onPrimary,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
@@ -1271,8 +1296,8 @@ private fun SadaqahSavingsSubScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         LinearProgressIndicator(
                             progress = { progress },
-                            color = PrimaryGreen,
-                            trackColor = LightGreen,
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(8.dp)
@@ -1284,7 +1309,10 @@ private fun SadaqahSavingsSubScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
                                     onClick = { depositForGoal = goal },
-                                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
@@ -1295,19 +1323,19 @@ private fun SadaqahSavingsSubScreen(
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("দান করেছি", color = DeepEmerald)
+                                    Text("দান করেছি", color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
 
                         if (deposits.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(10.dp))
-                            HorizontalDivider(color = LightGreenBorder)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "জমার বিবরণ (${BengaliFormat.number(deposits.size)} টি):",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MutedText
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             deposits.take(5).forEach { dep ->
                                 Row(
@@ -1319,12 +1347,12 @@ private fun SadaqahSavingsSubScreen(
                                     Text(
                                         text = "${BengaliFormat.formatReadableDateBn(dep.date)} ${if (dep.note.isNotBlank()) "· ${dep.note}" else ""}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = DarkText
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = BengaliFormat.currency(dep.amount),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = PrimaryGreen,
+                                        color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -1346,7 +1374,10 @@ private fun SadaqahSavingsSubScreen(
             onDismissRequest = { showGoalForm = false },
             title = { Text("নতুন সদকা সঞ্চয় লক্ষ্য") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it; errorMsg = null },
@@ -1387,7 +1418,10 @@ private fun SadaqahSavingsSubScreen(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 ) {
                     Text("সংরক্ষণ করুন")
                 }
@@ -1408,7 +1442,10 @@ private fun SadaqahSavingsSubScreen(
             onDismissRequest = { depositForGoal = null },
             title = { Text("জমা যোগ করুন: ${goal.title}") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(
                         value = amountStr,
                         onValueChange = { amountStr = it; errorMsg = null },
@@ -1439,7 +1476,10 @@ private fun SadaqahSavingsSubScreen(
                             depositForGoal = null
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 ) {
                     Text("জমা করুন")
                 }
@@ -1464,7 +1504,10 @@ private fun SadaqahSavingsSubScreen(
                         onMarkSavingsGoalDonated(goal)
                         confirmDonatedGoal = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 ) {
                     Text("হ্যাঁ, দান করেছি")
                 }

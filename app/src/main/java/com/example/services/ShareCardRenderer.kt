@@ -58,7 +58,7 @@ object ShareCardRenderer {
         val canvas = Canvas(bitmap)
 
         val customTypeface = try {
-            ResourcesCompat.getFont(context, R.font.hind_siliguri) ?: Typeface.DEFAULT
+            ResourcesCompat.getFont(context, R.font.noto_sans_bengali_regular) ?: Typeface.DEFAULT
         } catch (_: Exception) {
             Typeface.DEFAULT
         }

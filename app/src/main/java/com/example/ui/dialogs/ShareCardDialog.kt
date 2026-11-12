@@ -97,7 +97,7 @@ fun ShareCardDialog(
                 .fillMaxWidth(0.95f)
                 .padding(vertical = 20.dp),
             shape = RoundedCornerShape(20.dp),
-            color = OffWhite,
+            color = MaterialTheme.colorScheme.surface,
             shadowElevation = 8.dp
         ) {
             Column(
@@ -124,11 +124,15 @@ fun ShareCardDialog(
                             text = "ইসলামিক কার্ড শেয়ার",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = DeepEmerald
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "বন্ধ করুন")
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "বন্ধ করুন",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
 
@@ -156,7 +160,7 @@ fun ShareCardDialog(
                     text = "ডিজাইন টেমপ্লেট নির্বাচন করুন:",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = DeepEmerald
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 LazyRow(
@@ -166,16 +170,19 @@ fun ShareCardDialog(
                     items(ShareCardTemplate.values()) { tmpl ->
                         val isSelected = tmpl == selectedTemplate
                         Surface(
-                            color = if (isSelected) DeepEmerald else CardWhite,
+                            color = if (isSelected) DeepEmerald else MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, if (isSelected) SoftGold else PrimaryGreen.copy(alpha = 0.25f)),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) SoftGold else MaterialTheme.colorScheme.outlineVariant
+                            ),
                             modifier = Modifier.clickable { selectedTemplate = tmpl }
                         ) {
                             Text(
                                 text = tmpl.titleBn,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) SoftGold else DeepEmerald,
+                                color = if (isSelected) SoftGold else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
@@ -189,7 +196,7 @@ fun ShareCardDialog(
                     text = "বাণী নির্বাচন করুন:",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = DeepEmerald
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 LazyRow(
@@ -199,16 +206,19 @@ fun ShareCardDialog(
                     items(IslamicInspirationShareService.curatedQuotes) { q ->
                         val isSelected = q.id == selectedQuote.id
                         Surface(
-                            color = if (isSelected) PrimaryGreen else CardWhite,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, if (isSelected) SoftGold else PrimaryGreen.copy(alpha = 0.25f)),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) SoftGold else MaterialTheme.colorScheme.outlineVariant
+                            ),
                             modifier = Modifier.clickable { selectedQuote = q }
                         ) {
                             Text(
                                 text = "${q.category.labelBn} (${q.sourceBn})",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) Color.White else DeepEmerald,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
@@ -247,11 +257,11 @@ fun ShareCardDialog(
                         },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, PrimaryGreen)
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                     ) {
-                        Icon(imageVector = Icons.Default.Download, contentDescription = null, tint = PrimaryGreen)
+                        Icon(imageVector = Icons.Default.Download, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("গ্যালারিতে সংরক্ষণ", color = PrimaryGreen, style = MaterialTheme.typography.labelMedium)
+                        Text("গ্যালারিতে সংরক্ষণ", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                     }
 
                     // Share
@@ -266,12 +276,15 @@ fun ShareCardDialog(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("share_card_confirm_button"),
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
                         shape = RoundedCornerShape(10.dp)
                     ) {
-                        Icon(imageVector = Icons.Default.Share, contentDescription = null, tint = Color.White)
+                        Icon(imageVector = Icons.Default.Share, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("ছবি শেয়ার করুন", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                        Text("ছবি শেয়ার করুন", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }

@@ -56,6 +56,12 @@ interface DinlipiDao {
     @Query("DELETE FROM habit_logs WHERE habitId = :habitId")
     suspend fun deleteHabitLogsForHabit(habitId: String)
 
+    @Transaction
+    suspend fun deleteHabitTransaction(habitId: String) {
+        deleteHabitLogsForHabit(habitId)
+        deleteHabit(habitId)
+    }
+
     @Query("SELECT * FROM habit_logs")
     fun observeAllHabitLogs(): Flow<List<HabitLogEntity>>
 
@@ -86,6 +92,12 @@ interface DinlipiDao {
 
     @Query("DELETE FROM goals WHERE id = :id")
     suspend fun deleteGoal(id: String)
+
+    @Transaction
+    suspend fun deleteGoalTransaction(goalId: String) {
+        unlinkTasksFromGoal(goalId)
+        deleteGoal(goalId)
+    }
 
     // --- Tasks ---
     @Query("SELECT * FROM tasks ORDER BY done ASC, deadline ASC, createdAt DESC")
@@ -124,6 +136,12 @@ interface DinlipiDao {
 
     @Query("DELETE FROM routine_logs WHERE routineId = :routineId")
     suspend fun deleteRoutineLogsForRoutine(routineId: String)
+
+    @Transaction
+    suspend fun deleteRoutineTransaction(routineId: String) {
+        deleteRoutineLogsForRoutine(routineId)
+        deleteRoutine(routineId)
+    }
 
     @Query("SELECT * FROM routine_logs")
     fun observeAllRoutineLogs(): Flow<List<RoutineLogEntity>>
@@ -192,6 +210,12 @@ interface DinlipiDao {
 
     @Query("DELETE FROM savings_deposits WHERE savingsGoalId = :goalId")
     suspend fun deleteDepositsForGoal(goalId: String)
+
+    @Transaction
+    suspend fun deleteSavingsGoalTransaction(goalId: String) {
+        deleteDepositsForGoal(goalId)
+        deleteSavingsGoal(goalId)
+    }
 
     @Query("DELETE FROM savings_deposits WHERE id = :id")
     suspend fun deleteSavingsDeposit(id: String)

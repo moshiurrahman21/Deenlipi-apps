@@ -123,14 +123,32 @@ fun ProfileScreen(
         }
     }
 
+    var pendingNotifAction by remember { mutableStateOf("system") }
+
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            onUpdateSettings { it.copy(reminderEnabled = true, systemNotifEnabled = true) }
-            onShowToast("নোটিফিকেশন অনুমতি সক্রিয় হয়েছে")
+            when (pendingNotifAction) {
+                "garden" -> {
+                    onUpdateSettings { it.copy(gardenReminderEnabled = true) }
+                    onShowToast("বাগানের মৃদু রিমাইন্ডার সক্রিয় হয়েছে")
+                }
+                "focus" -> {
+                    onUpdateSettings { it.copy(focusCompletionNotifEnabled = true) }
+                    onShowToast("ফোকাস সমাপ্তি নোটিফিকেশন সক্রিয় হয়েছে")
+                }
+                else -> {
+                    onUpdateSettings { it.copy(reminderEnabled = true, systemNotifEnabled = true) }
+                    onShowToast("নোটিফিকেশন অনুমতি সক্রিয় হয়েছে")
+                }
+            }
         } else {
-            onUpdateSettings { it.copy(systemNotifEnabled = false) }
+            when (pendingNotifAction) {
+                "garden" -> onUpdateSettings { it.copy(gardenReminderEnabled = false) }
+                "focus" -> onUpdateSettings { it.copy(focusCompletionNotifEnabled = false) }
+                else -> onUpdateSettings { it.copy(systemNotifEnabled = false) }
+            }
             onShowToast("নোটিফিকেশন অনুমতি না দেওয়ায় শুধুমাত্র ইন-অ্যাপ ব্যানার কাজ করবে")
         }
     }
@@ -389,13 +407,14 @@ fun ProfileScreen(
                             Text(
                                 text = if (hasPerm) "অনুমতি সক্রিয় আছে" else "অনুমতি প্রয়োজন (অ্যাপ বন্ধ থাকলেও মনে করাবে)",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (hasPerm) PrimaryGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (hasPerm) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Switch(
                             checked = s.systemNotifEnabled && hasPerm,
                             onCheckedChange = { wantEnable ->
                                 if (wantEnable && !hasPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    pendingNotifAction = "system"
                                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 } else {
                                     onUpdateSettings { it.copy(reminderEnabled = wantEnable || it.reminderEnabled, systemNotifEnabled = wantEnable) }
@@ -432,6 +451,7 @@ fun ProfileScreen(
                             checked = s.gardenReminderEnabled,
                             onCheckedChange = { wantEnable ->
                                 if (wantEnable && !hasPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    pendingNotifAction = "garden"
                                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 }
                                 onUpdateSettings { st -> st.copy(gardenReminderEnabled = wantEnable) }
@@ -449,13 +469,13 @@ fun ProfileScreen(
                             Text("ফোকাস সময় শেষ হলে মৃদু নোটিফিকেশন দেখাবে", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(
-                            checked = s.focusCompletionNotifEnabled && hasPerm,
+                            checked = s.focusCompletionNotifEnabled,
                             onCheckedChange = { wantEnable ->
                                 if (wantEnable && !hasPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    pendingNotifAction = "focus"
                                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    onUpdateSettings { st -> st.copy(focusCompletionNotifEnabled = wantEnable) }
                                 }
+                                onUpdateSettings { st -> st.copy(focusCompletionNotifEnabled = wantEnable) }
                             }
                         )
                     }
@@ -489,11 +509,51 @@ fun ProfileScreen(
                             fieldTag = "profile_quiet_end_picker"
                         )
                     }
-                    Text(
-                        text = "এক্স্যাক্ট অ্যালার্ম স্ট্যাটাস: ${if (canExact) "সক্রিয়" else "ব্যাটারি সেভার / সিস্টেম সেটিংস সাপেক্ষে"}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Surface(
+                        color = if (canExact) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_exact_alarm_status_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "সঠিক সময়ে অ্যালার্ম অনুমতি",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (canExact) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Text(
+                                    text = if (canExact) {
+                                        "সক্রিয় (নামাজ ও ফোকাস অ্যালার্ম সঠিক সময়ে বাজবে)"
+                                    } else {
+                                        "সক্রিয় নয় — Android সেটিংস থেকে 'Alarms & reminders' চালু করুন"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (canExact) MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                )
+                            }
+                            if (!canExact) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                OutlinedButton(
+                                    onClick = { ReminderService.openExactAlarmSettings(context) },
+                                    modifier = Modifier.testTag("profile_open_exact_alarm_settings_btn")
+                                ) {
+                                    Text("সেটিংস")
+                                }
+                            }
+                        }
+                    }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
@@ -507,6 +567,7 @@ fun ProfileScreen(
                                     onShowToast("টেস্ট নোটিফিকেশন পাঠানো হয়েছে")
                                 }.onFailure {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        pendingNotifAction = "system"
                                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     } else {
                                         onShowToast(it.message ?: "নোটিফিকেশন পাঠানো যায়নি")
@@ -559,7 +620,10 @@ fun ProfileScreen(
                                     createBackupFileLauncher.launch("dinlipi_backup_${state.todayDate}.json")
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("export_backup_button")
