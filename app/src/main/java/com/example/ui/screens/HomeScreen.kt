@@ -140,7 +140,8 @@ fun HomeScreen(
     onGoToGarden: (String) -> Unit = {},
     onGoToFocus: () -> Unit = {},
     onQuickStartFocus: () -> Unit = {},
-    onGoToGamification: () -> Unit = {}
+    onGoToGamification: () -> Unit = {},
+    onGoToRamadanMode: () -> Unit = {}
 ) {
     var showDistrictPicker by remember { mutableStateOf(false) }
     var showInspirationShareDialog by remember { mutableStateOf(false) }
@@ -250,6 +251,16 @@ fun HomeScreen(
                 onDistrictClick = { showDistrictPicker = true },
                 onGoToPrayerTracker = onGoToPrayerTracker
             )
+        }
+
+        // --- 2B. Ramadan Special Mode Banner (when enabled or Ramadan month) ---
+        if (state.settings.ramadanModeEnabled || state.ramadanCalendar?.isRamadanMonth == true) {
+            item {
+                HomeRamadanShortcutCard(
+                    state = state,
+                    onOpenRamadan = onGoToRamadanMode
+                )
+            }
         }
 
         // --- 3. Compact Daily Progress ---
@@ -1835,6 +1846,66 @@ private fun HomeGamificationShortcutCard(
                     .height(6.dp),
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeRamadanShortcutCard(
+    state: DinlipiUiState,
+    onOpenRamadan: () -> Unit
+) {
+    val calendar = state.ramadanCalendar
+    val schedule = state.ramadanSchedule
+    val badge = if (calendar?.ramadanDay != null) {
+        "রমজান · দিন ${BengaliFormat.number(calendar.ramadanDay)}"
+    } else {
+        "রমজান বিশেষ মোড"
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpenRamadan() }
+            .testTag("home_ramadan_card"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
+        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.7f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = badge,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (schedule != null) {
+                    Text(
+                        text = "${schedule.phase.titleBn}: ${schedule.countdownTextBn}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "সেহরি: ${schedule.sehriEndsTimeBn12} · ইফতার: ${schedule.iftarTimeBn12}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Text(
+                text = "খুলুন →",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
             )
         }
     }

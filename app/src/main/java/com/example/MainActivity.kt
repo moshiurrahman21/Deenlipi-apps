@@ -67,6 +67,7 @@ import com.example.services.GardenType
 import com.example.services.QuranService
 import com.example.services.ReminderService
 import com.example.state.DinlipiViewModel
+import com.example.state.RamadanChecklistField
 import com.example.ui.components.FirstLaunchOnboardingDialog
 import com.example.ui.components.InAppReminderOverlayDialog
 import com.example.ui.screens.AmalScreen
@@ -82,6 +83,7 @@ import com.example.ui.screens.MorningEveningAdhkarScreen
 import com.example.ui.screens.MyLifeScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ProgressScreen
+import com.example.ui.screens.RamadanScreen
 import com.example.ui.theme.DinlipiTheme
 
 class MainActivity : ComponentActivity() {
@@ -128,6 +130,8 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
     val quranLastRead by viewModel.quranLastRead.collectAsStateWithLifecycle()
     val quranGoal by viewModel.quranGoal.collectAsStateWithLifecycle()
     val favoriteDuaIds by viewModel.favoriteDuaIds.collectAsStateWithLifecycle()
+    val ramadanLogs by viewModel.ramadanLogs.collectAsStateWithLifecycle()
+    val ramadanStats by viewModel.ramadanStats.collectAsStateWithLifecycle()
     val quranDailyAyahProgress by viewModel.quranDailyAyahProgress.collectAsStateWithLifecycle()
     val quranDailyProgressSummary by viewModel.quranDailyProgressSummary.collectAsStateWithLifecycle()
     val quranWeeklyProgress by viewModel.quranWeeklyProgress.collectAsStateWithLifecycle()
@@ -555,6 +559,30 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                 onBack = { activeFullScreen = null }
                             )
                         }
+                        activeFullScreen == "ramadan_mode" -> {
+                            RamadanScreen(
+                                state = state,
+                                ramadanLogs = ramadanLogs,
+                                ramadanStats = ramadanStats,
+                                onToggleRamadanMode = { enabled -> viewModel.toggleRamadanMode(enabled) },
+                                onAdjustHijriOffset = { delta -> viewModel.adjustRamadanHijriOffset(delta) },
+                                onToggleField = { dateKey, field, dayNo ->
+                                    viewModel.toggleRamadanChecklistField(dateKey, field, dayNo)
+                                },
+                                onSetTaraweehRakat = { dateKey, rakat, dayNo ->
+                                    viewModel.setRamadanTaraweehRakat(dateKey, rakat, dayNo)
+                                },
+                                onSetJuzCompleted = { dateKey, juz, dayNo ->
+                                    viewModel.setRamadanJuzCompleted(dateKey, juz, dayNo)
+                                },
+                                onOpenQuranReader = {
+                                    activeFullScreen = null
+                                    viewModel.selectTab(2)
+                                    viewModel.selectAmalSubTab(1)
+                                },
+                                onBack = { activeFullScreen = null }
+                            )
+                        }
                     }
                 } else {
                     when (selectedTab) {
@@ -619,6 +647,9 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                             },
                             onGoToGamification = {
                                 viewModel.navigateToGamification()
+                            },
+                            onGoToRamadanMode = {
+                                activeFullScreen = "ramadan_mode"
                             }
                         )
 
@@ -756,6 +787,9 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                         },
                         onOpenJannahGarden = {
                             activeFullScreen = "garden_JANNAH"
+                        },
+                        onOpenRamadanMode = {
+                            activeFullScreen = "ramadan_mode"
                         },
                         onOpenAudioLibrary = { tabIdx ->
                             activeFullScreen = if (tabIdx == 1) "audio_library_1" else "audio_library_0"

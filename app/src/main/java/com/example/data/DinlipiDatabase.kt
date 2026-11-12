@@ -35,9 +35,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FocusSessionEntity::class,
         ActiveFocusSessionEntity::class,
         QuranDailyAyahProgressEntity::class,
-        FavoriteDuaEntity::class
+        FavoriteDuaEntity::class,
+        RamadanDayLogEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = true
 )
 abstract class DinlipiDatabase : RoomDatabase() {
@@ -554,6 +555,46 @@ abstract class DinlipiDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `ramadanModeEnabled` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `ramadanHijriDayOffset` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ramadan_day_logs` (
+                        `dateKey` TEXT NOT NULL,
+                        `ramadanDayNumber` INTEGER,
+                        `fastingCompleted` INTEGER NOT NULL DEFAULT 0,
+                        `sehriHad` INTEGER NOT NULL DEFAULT 0,
+                        `iftarSupplicated` INTEGER NOT NULL DEFAULT 0,
+                        `taraweehRakat` INTEGER NOT NULL DEFAULT 0,
+                        `tahajjudDone` INTEGER NOT NULL DEFAULT 0,
+                        `charityDone` INTEGER NOT NULL DEFAULT 0,
+                        `quranJuzCompleted` INTEGER NOT NULL DEFAULT 0,
+                        `note` TEXT NOT NULL DEFAULT '',
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`dateKey`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            MIGRATION_5_6,
+            MIGRATION_6_7,
+            MIGRATION_7_8,
+            MIGRATION_8_9,
+            MIGRATION_9_10,
+            MIGRATION_10_11,
+            MIGRATION_11_12,
+            MIGRATION_12_13
+        )
+
         fun getInstance(context: Context): DinlipiDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -561,19 +602,7 @@ abstract class DinlipiDatabase : RoomDatabase() {
                     DinlipiDatabase::class.java,
                     "dinlipi_local.db"
                 )
-                    .addMigrations(
-                        MIGRATION_1_2,
-                        MIGRATION_2_3,
-                        MIGRATION_3_4,
-                        MIGRATION_4_5,
-                        MIGRATION_5_6,
-                        MIGRATION_6_7,
-                        MIGRATION_7_8,
-                        MIGRATION_8_9,
-                        MIGRATION_9_10,
-                        MIGRATION_10_11,
-                        MIGRATION_11_12
-                    )
+                    .addMigrations(*ALL_MIGRATIONS)
                     // Note: Destructive migration is strictly forbidden to preserve user data
                     .build()
                     .also { INSTANCE = it }

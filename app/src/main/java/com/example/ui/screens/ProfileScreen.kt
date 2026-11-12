@@ -249,6 +249,46 @@ fun ProfileScreen(
             }
         }
 
+        // 1C. Ramadan Special Mode Toggle
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "রমজান বিশেষ মোড (Ramadan Mode)",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (s.ramadanModeEnabled) "হোম ও আমল পেইজে সেহরি-ইফতার ও খতম কার্ড সক্রিয়" else "রমজান বা নফল সিয়ামের জন্য চালু করুন",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = s.ramadanModeEnabled,
+                        onCheckedChange = { enabled ->
+                            onUpdateSettings { it.copy(ramadanModeEnabled = enabled) }
+                            onShowToast(if (enabled) "রমজান বিশেষ মোড চালু হয়েছে" else "রমজান বিশেষ মোড বন্ধ হয়েছে")
+                        },
+                        modifier = Modifier.testTag("profile_ramadan_switch")
+                    )
+                }
+            }
+        }
+
         // 2. Prayer Calculation Settings
         item {
             val district = PrayerTimesService.getDistrictById(s.districtId)

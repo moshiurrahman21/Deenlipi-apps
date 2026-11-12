@@ -143,6 +143,7 @@ fun AmalScreen(
     onGoToTasbih: () -> Unit = {},
     onOpenDuaLibrary: () -> Unit = {},
     onOpenJannahGarden: () -> Unit = {},
+    onOpenRamadanMode: () -> Unit = {},
     onOpenAudioLibrary: (Int) -> Unit = {},
     onPlaySurahAudio: (SurahMeta) -> Unit = {},
     onPauseBackgroundAudio: () -> Unit = {},
@@ -269,6 +270,7 @@ fun AmalScreen(
                 onGoToTasbih = onGoToTasbih,
                 onOpenDuaLibrary = onOpenDuaLibrary,
                 onOpenJannahGarden = onOpenJannahGarden,
+                onOpenRamadanMode = onOpenRamadanMode,
                 onOpenAudioLibrary = onOpenAudioLibrary,
                 onIncrementActiveDhikr = onIncrementActiveDhikr,
                 onResetActiveDhikr = onResetActiveDhikr,
@@ -598,6 +600,7 @@ private fun IslamicCornerSubScreen(
     onGoToTasbih: () -> Unit = {},
     onOpenDuaLibrary: () -> Unit = {},
     onOpenJannahGarden: () -> Unit = {},
+    onOpenRamadanMode: () -> Unit = {},
     onOpenAudioLibrary: (Int) -> Unit = {},
     onIncrementActiveDhikr: (DhikrEntity) -> Unit = {},
     onResetActiveDhikr: (DhikrEntity) -> Unit = {},
@@ -1139,6 +1142,46 @@ private fun IslamicCornerSubScreen(
                         }
                     }
 
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenRamadanMode() }
+                    .testTag("islamic_corner_ramadan_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "রমজান বিশেষ মোড",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "সেহরি-ইফতার কাউন্টডাউন, রোজা, তারাবিহ ও খতম ট্র্যাকার",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,

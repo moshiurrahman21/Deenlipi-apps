@@ -1,0 +1,291 @@
+package com.example.services
+
+import com.example.config.BengaliFormat
+import com.example.data.AppSettingsEntity
+import com.example.data.QuranDailyAyahProgressEntity
+import com.example.data.QuranGoalEntity
+import com.example.data.RamadanDayLogEntity
+import java.util.Calendar
+import java.util.Locale
+
+enum class RamadanCountdownPhase(val titleBn: String) {
+    BEFORE_SEHRI("সেহরির শেষ সময় বাকি"),
+    FASTING_TO_IFTAR("ইফতারের বাকি"),
+    AFTER_IFTAR_TO_TOMORROW_SEHRI("আগামীকালের সেহরির বাকি")
+}
+
+data class HijriDateInfo(
+    val hijriYear: Int,
+    val hijriMonth: Int,
+    val hijriDay: Int,
+    val monthNameBn: String,
+    val isRamadanMonth: Boolean,
+    val ramadanDay: Int?,
+    val isLastTenNights: Boolean,
+    val isOddNightQadrCandidate: Boolean,
+    val formattedBn: String
+)
+
+data class RamadanScheduleSummary(
+    val locationLabelBn: String,
+    val sehriEndsTimeBn12: String,
+    val sehriCautionTimeBn12: String,
+    val iftarTimeBn12: String,
+    val tomorrowSehriTimeBn12: String,
+    val todayFajrEpoch: Long,
+    val todayMaghribEpoch: Long,
+    val tomorrowFajrEpoch: Long,
+    val phase: RamadanCountdownPhase,
+    val targetEpochMillis: Long,
+    val countdownSeconds: Long,
+    val countdownTextBn: String,
+    val fastingProgressFraction: Float
+)
+
+data class RamadanDuaOrGuidance(
+    val id: String,
+    val titleBn: String,
+    val arabicText: String,
+    val pronunciationBn: String,
+    val meaningOrNoteBn: String,
+    val referenceBn: String,
+    val hadithGradingBn: String
+)
+
+data class RamadanOverallStats(
+    val totalFastedDays: Int = 0,
+    val totalSehriCount: Int = 0,
+    val totalIftarDuaCount: Int = 0,
+    val totalTaraweehSessions: Int = 0,
+    val totalTaraweehRakat: Int = 0,
+    val totalTahajjudNights: Int = 0,
+    val totalCharityDays: Int = 0,
+    val totalJuzCompleted: Int = 0,
+    val khatamProgressFraction: Float = 0f,
+    val recommendedDailyAyahsForKhatam: Int = 200
+)
+
+/**
+ * Pure domain service for Ramadan astronomical Sehri/Iftar schedules,
+ * crescent-sighting-adjustable Hijri calendar info, 30-Juz Khatam calculations,
+ * and primary-source verified Ramadan Adhkar/Hadith guidance.
+ */
+object RamadanService {
+
+    const val RAMADAN_SEHRI_ADVISORY_BN =
+        "ফজরের ওয়াক্ত শুরুর সময়ই সেহরির শেষ সময়। সতর্কতামূলকভাবে ফজরের আজানের অন্তত ৫-১০ মিনিট আগে খাবার শেষ করা উত্তম; চূড়ান্ত নিশ্চিতের জন্য স্থানীয় মসজিদের সময়সূচি অনুসরণ করুন।"
+
+    const val RAMADAN_TRACKING_DISCLAIMER_BN =
+        "রমজান ট্র্যাকার কেবল নিজের ইবাদত, রোজা ও কুরআন খতমের ব্যক্তিগত শৃঙ্খলা সহজ করার সহায়ক ব্যবস্থা। কোনো ইবাদতের সওয়াব বা কবুল হওয়া একমাত্র আল্লাহ তাআলার নিকট।"
+
+    private val hijriMonthNamesBn = listOf(
+        "মুহাররম",
+        "সফর",
+        "রবিউল আউয়াল",
+        "রবিউস সানি",
+        "জুমাদাল উলা",
+        "জুমাদাস সানি",
+        "রজব",
+        "শাবান",
+        "রমজান",
+        "শাওয়াল",
+        "জিলকদ",
+        "জিলহজ"
+    )
+
+    /**
+     * Verified primary-source references for Ramadan worship.
+     * Note: Deliberately avoids any unverified or fabricated verbal Niyyah formula.
+     */
+    val verifiedRamadanGuidance: List<RamadanDuaOrGuidance> = listOf(
+        RamadanDuaOrGuidance(
+            id = "iftar_dua",
+            titleBn = "ইফতারের পর সুন্নাহ দোয়া",
+            arabicText = "ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ، وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ",
+            pronunciationBn = "যাহাবায যামাউ ওয়াবতাল্লাতিল উরূকু, ওয়া ছাবাতাল আজরু ইন শা-আল্লাহ।",
+            meaningOrNoteBn = "পিপাসা দূর হয়েছে, শিরা-উপশিরা সিক্ত হয়েছে এবং ইন শা-আল্লাহ প্রতিদান স্থির হয়েছে।",
+            referenceBn = "সুনান আবূ দাঊদ, হাদিস: ২৩৫৭",
+            hadithGradingBn = "হাসান (শাইখ আলবানী — সহীহ আবূ দাঊদ: ২০৬৬)"
+        ),
+        RamadanDuaOrGuidance(
+            id = "laylatul_qadr_dua",
+            titleBn = "লাইলাতুল কদরের বিশেষ দোয়া",
+            arabicText = "اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي",
+            pronunciationBn = "আল্লাহুম্মা ইন্নাকা আফুউউন তুহিব্বুল আফওয়া ফা’ফু আন্নী।",
+            meaningOrNoteBn = "হে আল্লাহ! নিশ্চয়ই আপনি ক্ষমাশীল, ক্ষমা করতে ভালোবাসেন; অতএব আমাকে ক্ষমা করে দিন।",
+            referenceBn = "জামে আত-তিরমিযী, হাদিস: ৩৫১৩; সুনান ইবনে মাজাহ: ৩৮৫০",
+            hadithGradingBn = "সহীহ (শাইখ আলবানী ও ইমাম তিরমিযী)"
+        ),
+        RamadanDuaOrGuidance(
+            id = "sahoor_blessing",
+            titleBn = "সাহরীর সুন্নাহ ও বরকত",
+            arabicText = "تَسَحَّرُوا فَإِنَّ فِي السَّحُورِ بَرَكَةً",
+            pronunciationBn = "তাসাহ্হারূ ফা-ইন্না ফিস-সাহূরি বারাকাহ।",
+            meaningOrNoteBn = "তোমরা সাহরী খাও, কারণ সাহরীতে বরকত রয়েছে।",
+            referenceBn = "সহীহ আল-বুখারী, হাদিস: ১৯২৩; সহীহ মুসলিম, হাদিস: ১০৯৫",
+            hadithGradingBn = "সহীহ (মুত্তাফাকুন আলাইহি)"
+        ),
+        RamadanDuaOrGuidance(
+            id = "niyyah_principle",
+            titleBn = "রোজার নিয়্যত (অন্তরের সংকল্প)",
+            arabicText = "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ",
+            pronunciationBn = "ইন্নামাল আ’মালু বিন-নিয়্যাত।",
+            meaningOrNoteBn = "সকল আমল নিয়্যতের ওপর নির্ভরশীল। ফজরের আগে রোজা রাখার দৃঢ় অন্তরের সংকল্পই যথেষ্ট; হাদিসে মুখে পড়া নির্দিষ্ট কোনো আরবি নিয়্যত-বাক্য নির্ধারিত নেই।",
+            referenceBn = "সহীহ আল-বুখারী, হাদিস: ১; সহীহ মুসলিম, হাদিস: ১৯০৭",
+            hadithGradingBn = "সহীহ (মুত্তাফাকুন আলাইহি)"
+        )
+    )
+
+    fun computeRamadanCalendarInfo(
+        nowMillis: Long,
+        hijriDayOffset: Int = 0
+    ): HijriDateInfo {
+        val safeOffset = hijriDayOffset.coerceIn(-2, 2)
+        val adjustedMillis = nowMillis + (safeOffset * 86_400_000L)
+        val resolvedTz = BengaliFormat.dhakaTimeZone
+        val cal = Calendar.getInstance(resolvedTz).apply { timeInMillis = adjustedMillis }
+        val gYear = cal.get(Calendar.YEAR)
+        val gMonth = cal.get(Calendar.MONTH) + 1
+        val gDay = cal.get(Calendar.DAY_OF_MONTH)
+
+        val (hYear, hMonth, hDay) = gregorianToHijri(gYear, gMonth, gDay)
+        val monthName = hijriMonthNamesBn.getOrElse(hMonth - 1) { "" }
+        val isRamadan = hMonth == 9
+        val ramadanDay = if (isRamadan) hDay.coerceIn(1, 30) else null
+        val isLastTen = ramadanDay != null && ramadanDay >= 21
+        val isOddNight = ramadanDay != null && ramadanDay in setOf(21, 23, 25, 27, 29)
+        val formattedBn = "${BengaliFormat.number(hDay)} $monthName, ${BengaliFormat.number(hYear)} হিজরি"
+
+        return HijriDateInfo(
+            hijriYear = hYear,
+            hijriMonth = hMonth,
+            hijriDay = hDay,
+            monthNameBn = monthName,
+            isRamadanMonth = isRamadan,
+            ramadanDay = ramadanDay,
+            isLastTenNights = isLastTen,
+            isOddNightQadrCandidate = isOddNight,
+            formattedBn = formattedBn
+        )
+    }
+
+    fun computeScheduleSummary(
+        nowMillis: Long,
+        settings: AppSettingsEntity
+    ): RamadanScheduleSummary {
+        val resolved = PrayerTimesService.resolveLocation(settings)
+        val todayEpochs = PrayerTimesService.computeDayPrayerEpochs(nowMillis, settings)
+        val tomorrowEpochs = PrayerTimesService.computeDayPrayerEpochs(nowMillis + 86_400_000L, settings)
+
+        val todayFajr = todayEpochs.fajr
+        val todayMaghrib = todayEpochs.maghrib
+        val tomorrowFajr = tomorrowEpochs.fajr
+
+        val phase = when {
+            nowMillis < todayFajr -> RamadanCountdownPhase.BEFORE_SEHRI
+            nowMillis < todayMaghrib -> RamadanCountdownPhase.FASTING_TO_IFTAR
+            else -> RamadanCountdownPhase.AFTER_IFTAR_TO_TOMORROW_SEHRI
+        }
+
+        val targetEpoch = when (phase) {
+            RamadanCountdownPhase.BEFORE_SEHRI -> todayFajr
+            RamadanCountdownPhase.FASTING_TO_IFTAR -> todayMaghrib
+            RamadanCountdownPhase.AFTER_IFTAR_TO_TOMORROW_SEHRI -> tomorrowFajr
+        }
+
+        val countdownSec = ((targetEpoch - nowMillis) / 1000L).coerceAtLeast(0L)
+        val fastingSpan = (todayMaghrib - todayFajr).coerceAtLeast(1L)
+        val fastingProgress = when {
+            nowMillis < todayFajr -> 0f
+            nowMillis >= todayMaghrib -> 1f
+            else -> ((nowMillis - todayFajr).toFloat() / fastingSpan.toFloat()).coerceIn(0f, 1f)
+        }
+
+        // Advisory caution time: 5 minutes prior to calculated Fajr start
+        val sehriCautionEpoch = todayFajr - (5L * 60_000L)
+
+        fun formatEpoch12Bn(epochMillis: Long): String {
+            val cal = Calendar.getInstance(resolved.timeZone).apply { timeInMillis = epochMillis }
+            val time24 = String.format(
+                Locale.US,
+                "%02d:%02d",
+                cal.get(Calendar.HOUR_OF_DAY),
+                cal.get(Calendar.MINUTE)
+            )
+            return BengaliFormat.formatTime24ToBn12(time24)
+        }
+
+        return RamadanScheduleSummary(
+            locationLabelBn = resolved.displayNameBn,
+            sehriEndsTimeBn12 = formatEpoch12Bn(todayFajr),
+            sehriCautionTimeBn12 = formatEpoch12Bn(sehriCautionEpoch),
+            iftarTimeBn12 = formatEpoch12Bn(todayMaghrib),
+            tomorrowSehriTimeBn12 = formatEpoch12Bn(tomorrowFajr),
+            todayFajrEpoch = todayFajr,
+            todayMaghribEpoch = todayMaghrib,
+            tomorrowFajrEpoch = tomorrowFajr,
+            phase = phase,
+            targetEpochMillis = targetEpoch,
+            countdownSeconds = countdownSec,
+            countdownTextBn = BengaliFormat.formatCountdownBn(countdownSec),
+            fastingProgressFraction = fastingProgress
+        )
+    }
+
+    fun computeOverallStats(
+        logs: List<RamadanDayLogEntity>,
+        quranGoal: QuranGoalEntity?,
+        quranDailyAyahProgress: List<QuranDailyAyahProgressEntity>
+    ): RamadanOverallStats {
+        val totalJuz = logs.sumOf { it.quranJuzCompleted.coerceIn(0, 30) }.coerceIn(0, 30)
+        val targetDays = (quranGoal?.khatamTargetDays ?: 30).coerceIn(1, 365)
+        // Total Ayahs in Al-Quran = 6236
+        val recommendedAyahsPerDay = ((6236 + targetDays - 1) / targetDays).coerceAtLeast(1)
+        val readingProgressCount = quranDailyAyahProgress.size
+        val ayahFraction = (readingProgressCount.toFloat() / 6236f).coerceIn(0f, 1f)
+        val juzFraction = (totalJuz.toFloat() / 30f).coerceIn(0f, 1f)
+
+        return RamadanOverallStats(
+            totalFastedDays = logs.count { it.fastingCompleted },
+            totalSehriCount = logs.count { it.sehriHad },
+            totalIftarDuaCount = logs.count { it.iftarSupplicated },
+            totalTaraweehSessions = logs.count { it.taraweehRakat > 0 },
+            totalTaraweehRakat = logs.sumOf { it.taraweehRakat.coerceAtLeast(0) },
+            totalTahajjudNights = logs.count { it.tahajjudDone },
+            totalCharityDays = logs.count { it.charityDone },
+            totalJuzCompleted = totalJuz,
+            khatamProgressFraction = maxOf(juzFraction, ayahFraction),
+            recommendedDailyAyahsForKhatam = recommendedAyahsPerDay
+        )
+    }
+
+    /**
+     * Tabular Islamic / Kuwaiti astronomical algorithm for Gregorian -> Hijri conversion.
+     */
+    internal fun gregorianToHijri(year: Int, month: Int, day: Int): Triple<Int, Int, Int> {
+        var y = year
+        var m = month
+        val d = day
+        val jd: Long = if (y > 1582 || (y == 1582 && m > 10) || (y == 1582 && m == 10 && d > 14)) {
+            ((1461L * (y + 4800L + (m - 14L) / 12L)) / 4L) +
+                ((367L * (m - 2L - 12L * ((m - 14L) / 12L))) / 12L) -
+                ((3L * ((y + 4900L + (m - 14L) / 12L) / 100L)) / 4L) +
+                d - 32075L
+        } else {
+            367L * y - ((7L * (y + 5001L + (m - 9L) / 7L)) / 4L) +
+                ((275L * m) / 9L) + d + 1729777L
+        }
+
+        val l = jd - 1948440L + 10632L
+        val n = (l - 1L) / 10631L
+        val l2 = l - 10631L * n + 354L
+        val j = ((10985L - l2) / 5316L) * ((50L * l2) / 17719L) +
+            (l2 / 5670L) * ((43L * l2) / 15238L)
+        val l3 = l2 - ((30L - j) / 15L) * ((17719L * j) / 50L) -
+            (j / 16L) * ((15238L * j) / 43L) + 29L
+        val hMonth = ((24L * l3) / 709L).toInt().coerceIn(1, 12)
+        val hDay = (l3 - (709L * hMonth) / 24L).toInt().coerceIn(1, 30)
+        val hYear = (30L * n + j - 30L).toInt()
+        return Triple(hYear, hMonth, hDay)
+    }
+}

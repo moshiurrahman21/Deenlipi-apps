@@ -23,6 +23,7 @@ import com.example.data.QuranDailyAyahProgressEntity
 import com.example.data.QuranGoalEntity
 import com.example.data.QuranHistoryEntity
 import com.example.data.QuranLastReadEntity
+import com.example.data.RamadanDayLogEntity
 import com.example.data.ReviewEntity
 import com.example.data.RoutineEntity
 import com.example.data.RoutineLogEntity
@@ -52,6 +53,7 @@ import com.example.services.FocusTimerSnapshot
 import com.example.services.GamificationService
 import com.example.services.GamificationSummary
 import com.example.services.GoalWithComputedProgress
+import com.example.services.HijriDateInfo
 import com.example.services.JannahGardenService
 import com.example.services.JannahPlantDisplayState
 import com.example.services.JourneyHeartStatus
@@ -63,6 +65,9 @@ import com.example.services.PrayerTimesService
 import com.example.services.QuranDailyProgressSummary
 import com.example.services.QuranProgressService
 import com.example.services.QuranWeeklyDayProgress
+import com.example.services.RamadanOverallStats
+import com.example.services.RamadanScheduleSummary
+import com.example.services.RamadanService
 import com.example.services.ReminderService
 import com.example.services.ShareCardInput
 import com.example.services.ShareCardRenderer
@@ -130,8 +135,18 @@ data class DinlipiUiState(
     val focusSummary: FocusDashboardSummary = FocusAnalyticsService.computeDashboardSummary(emptyList()),
     val chart7Days: List<DayChartMetric> = emptyList(),
     val topPendingItem: PendingNudgeItem? = null,
-    val gamificationSummary: GamificationSummary = GamificationSummary()
+    val gamificationSummary: GamificationSummary = GamificationSummary(),
+    val ramadanCalendar: HijriDateInfo? = null,
+    val ramadanSchedule: RamadanScheduleSummary? = null
 )
+
+enum class RamadanChecklistField {
+    FASTING,
+    SEHRI,
+    IFTAR_DUA,
+    TAHAJJUD,
+    CHARITY
+}
 
 class DinlipiViewModel(
     private val repository: DinlipiRepository
@@ -170,6 +185,21 @@ class DinlipiViewModel(
     val favoriteDuaIds: StateFlow<Set<String>> = repository.favoriteDuasFlow
         .map { list -> list.map { it.duaId }.toSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    val ramadanLogs: StateFlow<List<RamadanDayLogEntity>> = repository.ramadanDayLogsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val ramadanStats: StateFlow<RamadanOverallStats> = combine(
+        repository.ramadanDayLogsFlow,
+        repository.quranGoalFlow,
+        repository.quranDailyAyahProgressFlow
+    ) { logs, goal, ayahs ->
+        RamadanService.computeOverallStats(logs, goal, ayahs)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        RamadanOverallStats()
+    )
 
     val quranGoal: StateFlow<QuranGoalEntity> = repository.quranGoalFlow
         .combine(MutableStateFlow(Unit)) { goal, _ ->
@@ -570,6 +600,15 @@ class DinlipiViewModel(
             )
         }
 
+        val ramadanCalendar = RamadanService.computeRamadanCalendarInfo(
+            nowMillis = nowMillis,
+            hijriDayOffset = effectiveMetrics.p1.settings.ramadanHijriDayOffset
+        )
+        val ramadanSchedule = RamadanService.computeScheduleSummary(
+            nowMillis = nowMillis,
+            settings = effectiveMetrics.p1.settings
+        )
+
         DinlipiUiState(
             isInitialized = effectiveMetrics.p1.isInitialized,
             todayDate = today,
@@ -604,7 +643,9 @@ class DinlipiViewModel(
             focusSummary = effectiveFocusSummary,
             chart7Days = effectiveMetrics.chart7Days,
             topPendingItem = effectiveMetrics.topPendingItem,
-            gamificationSummary = effectiveMetrics.gamificationSummary
+            gamificationSummary = effectiveMetrics.gamificationSummary,
+            ramadanCalendar = ramadanCalendar,
+            ramadanSchedule = ramadanSchedule
         )
     }.stateIn(
         scope = viewModelScope,
@@ -759,6 +800,56 @@ class DinlipiViewModel(
     fun navigateToGamification() {
         _selectedTab.value = 3
         _selectedProgressSubTab.value = 3
+    }
+
+    // --- Ramadan Special Mode Actions (Sprint 3.5) ---
+    fun toggleRamadanMode(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(ramadanModeEnabled = enabled) }
+            showToast(if (enabled) "রমজান বিশেষ মোড সক্রিয় হয়েছে" else "রমজান বিশেষ মোড বন্ধ হয়েছে")
+        }
+    }
+
+    fun adjustRamadanHijriOffset(delta: Int) {
+        viewModelScope.launch {
+            repository.updateSettings {
+                it.copy(ramadanHijriDayOffset = (it.ramadanHijriDayOffset + delta).coerceIn(-2, 2))
+            }
+        }
+    }
+
+    fun toggleRamadanChecklistField(
+        dateKey: String,
+        field: RamadanChecklistField,
+        ramadanDayNumber: Int?
+    ) {
+        viewModelScope.launch {
+            repository.updateRamadanDay(dateKey, ramadanDayNumber) { log ->
+                when (field) {
+                    RamadanChecklistField.FASTING -> log.copy(fastingCompleted = !log.fastingCompleted)
+                    RamadanChecklistField.SEHRI -> log.copy(sehriHad = !log.sehriHad)
+                    RamadanChecklistField.IFTAR_DUA -> log.copy(iftarSupplicated = !log.iftarSupplicated)
+                    RamadanChecklistField.TAHAJJUD -> log.copy(tahajjudDone = !log.tahajjudDone)
+                    RamadanChecklistField.CHARITY -> log.copy(charityDone = !log.charityDone)
+                }
+            }
+        }
+    }
+
+    fun setRamadanTaraweehRakat(dateKey: String, rakat: Int, ramadanDayNumber: Int?) {
+        viewModelScope.launch {
+            repository.updateRamadanDay(dateKey, ramadanDayNumber) { log ->
+                log.copy(taraweehRakat = rakat.coerceIn(0, 40))
+            }
+        }
+    }
+
+    fun setRamadanJuzCompleted(dateKey: String, juz: Int, ramadanDayNumber: Int?) {
+        viewModelScope.launch {
+            repository.updateRamadanDay(dateKey, ramadanDayNumber) { log ->
+                log.copy(quranJuzCompleted = juz.coerceIn(0, 30))
+            }
+        }
     }
 
     fun navigateToShare30DayCard() {

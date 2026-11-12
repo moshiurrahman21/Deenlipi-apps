@@ -205,7 +205,7 @@ class Sprint33MasnunDuaTest {
             v11Helper.writableDatabase.close()
 
             val db = Room.databaseBuilder(context, DinlipiDatabase::class.java, dbName)
-                .addMigrations(DinlipiDatabase.MIGRATION_11_12)
+                .addMigrations(*DinlipiDatabase.ALL_MIGRATIONS)
                 .allowMainThreadQueries()
                 .build()
 

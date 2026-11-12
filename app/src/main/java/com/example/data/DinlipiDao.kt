@@ -276,6 +276,25 @@ interface DinlipiDao {
     @Query("DELETE FROM favorite_duas")
     suspend fun clearFavoriteDuas()
 
+    // --- Ramadan Daily Logs (Sprint 3.5) ---
+    @Query("SELECT * FROM ramadan_day_logs ORDER BY dateKey DESC")
+    fun observeAllRamadanDayLogs(): Flow<List<RamadanDayLogEntity>>
+
+    @Query("SELECT * FROM ramadan_day_logs ORDER BY dateKey DESC")
+    suspend fun getAllRamadanDayLogsOnce(): List<RamadanDayLogEntity>
+
+    @Query("SELECT * FROM ramadan_day_logs WHERE dateKey = :dateKey LIMIT 1")
+    suspend fun getRamadanDayLog(dateKey: String): RamadanDayLogEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRamadanDayLog(log: RamadanDayLogEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRamadanDayLogs(logs: List<RamadanDayLogEntity>)
+
+    @Query("DELETE FROM ramadan_day_logs")
+    suspend fun clearRamadanDayLogs()
+
     // --- Prayer Records ---
     @Query("SELECT * FROM prayer_records WHERE date = :date")
     fun observePrayerRecordsForDate(date: String): Flow<List<PrayerRecordEntity>>
@@ -710,6 +729,7 @@ interface DinlipiDao {
         clearActiveFocusSession()
         clearFocusSessions()
         clearFavoriteDuas()
+        clearRamadanDayLogs()
         upsertSettings(resetSettings)
         upsertHabit(defaultHabit)
     }
@@ -741,7 +761,8 @@ interface DinlipiDao {
         gardenActivities: List<GardenActivityEntity> = emptyList(),
         focusSessions: List<FocusSessionEntity> = emptyList(),
         quranDailyAyahProgress: List<QuranDailyAyahProgressEntity> = emptyList(),
-        favoriteDuas: List<FavoriteDuaEntity> = emptyList()
+        favoriteDuas: List<FavoriteDuaEntity> = emptyList(),
+        ramadanDayLogs: List<RamadanDayLogEntity> = emptyList()
     ) {
         clearDeeds()
         clearHabitLogs()
@@ -769,6 +790,7 @@ interface DinlipiDao {
         clearActiveFocusSession()
         clearFocusSessions()
         clearFavoriteDuas()
+        clearRamadanDayLogs()
 
         upsertSettings(settings)
         insertDeeds(deeds)
@@ -802,5 +824,6 @@ interface DinlipiDao {
         insertGardenActivitiesIgnore(gardenActivities.distinctBy { it.dedupKey })
         insertFocusSessionsIgnore(focusSessions.distinctBy { it.dedupKey })
         insertFavoriteDuas(favoriteDuas.distinctBy { it.duaId })
+        insertRamadanDayLogs(ramadanDayLogs.distinctBy { it.dateKey })
     }
 }

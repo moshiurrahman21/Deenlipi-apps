@@ -21,6 +21,7 @@ import com.example.data.QuranDailyAyahProgressEntity
 import com.example.data.QuranGoalEntity
 import com.example.data.QuranHistoryEntity
 import com.example.data.QuranLastReadEntity
+import com.example.data.RamadanDayLogEntity
 import com.example.data.ReviewEntity
 import com.example.data.RoutineEntity
 import com.example.data.RoutineLogEntity
@@ -81,6 +82,7 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     val focusSessionsFlow: Flow<List<FocusSessionEntity>> = dao.observeAllFocusSessions()
     val activeFocusSessionFlow: Flow<ActiveFocusSessionEntity?> = dao.observeActiveFocusSession()
     val favoriteDuasFlow: Flow<List<FavoriteDuaEntity>> = dao.observeAllFavoriteDuas()
+    val ramadanDayLogsFlow: Flow<List<RamadanDayLogEntity>> = dao.observeAllRamadanDayLogs()
 
     sealed interface AddDuaToAmalResult {
         data class Added(val habit: HabitEntity) : AddDuaToAmalResult
@@ -1250,6 +1252,55 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     }
 
     suspend fun getDaoForBackup(): DinlipiDao = dao
+
+    // --- Ramadan Special Mode (Sprint 3.5) ---
+    suspend fun saveRamadanDayLog(
+        dateKey: String,
+        ramadanDayNumber: Int? = null,
+        fastingCompleted: Boolean,
+        sehriHad: Boolean,
+        iftarSupplicated: Boolean,
+        taraweehRakat: Int,
+        tahajjudDone: Boolean,
+        charityDone: Boolean,
+        quranJuzCompleted: Int,
+        note: String = ""
+    ) {
+        val cleanDate = dateKey.trim()
+        require(cleanDate.isNotEmpty()) { "তারিখ সঠিক নয়" }
+        val log = RamadanDayLogEntity(
+            dateKey = cleanDate,
+            ramadanDayNumber = ramadanDayNumber?.coerceIn(1, 30),
+            fastingCompleted = fastingCompleted,
+            sehriHad = sehriHad,
+            iftarSupplicated = iftarSupplicated,
+            taraweehRakat = taraweehRakat.coerceIn(0, 40),
+            tahajjudDone = tahajjudDone,
+            charityDone = charityDone,
+            quranJuzCompleted = quranJuzCompleted.coerceIn(0, 30),
+            note = note.trim(),
+            updatedAt = System.currentTimeMillis()
+        )
+        dao.upsertRamadanDayLog(log)
+    }
+
+    suspend fun updateRamadanDay(
+        dateKey: String,
+        defaultRamadanDay: Int? = null,
+        transform: (RamadanDayLogEntity) -> RamadanDayLogEntity
+    ) {
+        val current = dao.getRamadanDayLog(dateKey) ?: RamadanDayLogEntity(
+            dateKey = dateKey,
+            ramadanDayNumber = defaultRamadanDay
+        )
+        val updated = transform(current).copy(
+            dateKey = dateKey,
+            taraweehRakat = transform(current).taraweehRakat.coerceIn(0, 40),
+            quranJuzCompleted = transform(current).quranJuzCompleted.coerceIn(0, 30),
+            updatedAt = System.currentTimeMillis()
+        )
+        dao.upsertRamadanDayLog(updated)
+    }
 
     companion object {
         /**

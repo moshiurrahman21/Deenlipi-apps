@@ -217,7 +217,7 @@ class Sprint29RobolectricTest {
             v10Helper.writableDatabase.close()
 
             val db = Room.databaseBuilder(context, DinlipiDatabase::class.java, dbName)
-                .addMigrations(DinlipiDatabase.MIGRATION_10_11, DinlipiDatabase.MIGRATION_11_12)
+                .addMigrations(*DinlipiDatabase.ALL_MIGRATIONS)
                 .allowMainThreadQueries()
                 .build()
 

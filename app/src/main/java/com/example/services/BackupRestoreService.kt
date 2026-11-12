@@ -21,6 +21,7 @@ import com.example.data.QuranDailyAyahProgressEntity
 import com.example.data.QuranGoalEntity
 import com.example.data.QuranHistoryEntity
 import com.example.data.QuranLastReadEntity
+import com.example.data.RamadanDayLogEntity
 import com.example.data.ReviewEntity
 import com.example.data.RoutineEntity
 import com.example.data.RoutineLogEntity
@@ -66,7 +67,8 @@ data class DinlipiBackupPayload(
     val gardenActivities: List<GardenActivityEntity> = emptyList(),
     val focusSessions: List<FocusSessionEntity> = emptyList(),
     val quranDailyAyahProgress: List<QuranDailyAyahProgressEntity> = emptyList(),
-    val favoriteDuas: List<FavoriteDuaEntity> = emptyList()
+    val favoriteDuas: List<FavoriteDuaEntity> = emptyList(),
+    val ramadanDayLogs: List<RamadanDayLogEntity> = emptyList()
 )
 
 data class BackupPreviewSummary(
@@ -122,7 +124,8 @@ object BackupRestoreService {
             gardenActivities = dao.getAllGardenActivitiesOnce(),
             focusSessions = dao.getAllFocusSessionsOnce(),
             quranDailyAyahProgress = dao.getAllQuranDailyAyahProgressOnce(),
-            favoriteDuas = dao.getAllFavoriteDuasOnce()
+            favoriteDuas = dao.getAllFavoriteDuasOnce(),
+            ramadanDayLogs = dao.getAllRamadanDayLogsOnce()
         )
         return adapter.toJson(payload)
     }
@@ -142,7 +145,7 @@ object BackupRestoreService {
             val payload = adapter.fromJson(trimmed)
                 ?: return Result.failure(IllegalArgumentException("অকার্যকর ব্যাকআপ ফরম্যাট।"))
 
-            if (payload.schemaVersion !in 1..12) {
+            if (payload.schemaVersion !in 1..13) {
                 return Result.failure(
                     IllegalArgumentException("ব্যাকআপ স্কিমা ভার্সন (${payload.schemaVersion}) সমর্থিত নয়।")
                 )
@@ -162,7 +165,8 @@ object BackupRestoreService {
                 payload.settings.prayerPrepMinutesBefore !in 5..30 ||
                 payload.settings.dailyReminderCap !in 1..20 ||
                 payload.settings.lastAudioSurahNumber !in 1..114 ||
-                payload.settings.lastAudioPositionMs < 0L
+                payload.settings.lastAudioPositionMs < 0L ||
+                payload.settings.ramadanHijriDayOffset !in -2..2
             ) {
                 return Result.failure(IllegalArgumentException("ব্যাকআপে ফোকাস বা ডিজিটাল সুস্থতার সময়সীমা সঠিক নয়।"))
             }
@@ -182,6 +186,9 @@ object BackupRestoreService {
             }
             if (payload.focusSessions.any { it.plannedDurationMinutes <= 0 || it.actualDurationSeconds < 0 }) {
                 return Result.failure(IllegalArgumentException("ব্যাকআপে ফোকাস সেশনের সময় সঠিক নয়।"))
+            }
+            if (payload.ramadanDayLogs.any { it.taraweehRakat !in 0..40 || it.quranJuzCompleted !in 0..30 }) {
+                return Result.failure(IllegalArgumentException("ব্যাকআপে রমজানের রাকাত বা জুজ সংখ্যা সঠিক নয়।"))
             }
             val timeRegex = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
             if (payload.routines.any {
@@ -270,7 +277,8 @@ object BackupRestoreService {
             quranDailyAyahProgress = payload.quranDailyAyahProgress.distinctBy {
                 "${it.dateKey}_${it.surahNumber}_${it.ayahNumber}_${it.progressType}"
             },
-            favoriteDuas = payload.favoriteDuas.distinctBy { it.duaId }
+            favoriteDuas = payload.favoriteDuas.distinctBy { it.duaId },
+            ramadanDayLogs = payload.ramadanDayLogs.distinctBy { it.dateKey }
         )
         DinlipiRepository.ensureDefaultDhikrsSeeded(dao)
     }

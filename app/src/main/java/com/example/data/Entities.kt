@@ -74,6 +74,8 @@ data class AppSettingsEntity(
     val useGpsCoordinates: Boolean = false,
     val gpsLatitude: Double? = null,
     val gpsLongitude: Double? = null,
+    val ramadanModeEnabled: Boolean = false,
+    val ramadanHijriDayOffset: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -508,4 +510,20 @@ data class QuranDailyAyahProgressEntity(
 data class FavoriteDuaEntity(
     @PrimaryKey val duaId: String,
     val createdAt: Long = System.currentTimeMillis()
+)
+
+@JsonClass(generateAdapter = true)
+@Entity(tableName = "ramadan_day_logs")
+data class RamadanDayLogEntity(
+    @PrimaryKey val dateKey: String, // YYYY-MM-DD in Asia/Dhaka
+    val ramadanDayNumber: Int? = null, // 1..30 optional
+    val fastingCompleted: Boolean = false,
+    val sehriHad: Boolean = false,
+    val iftarSupplicated: Boolean = false,
+    val taraweehRakat: Int = 0, // 0..40 (typically 8 or 20)
+    val tahajjudDone: Boolean = false,
+    val charityDone: Boolean = false,
+    val quranJuzCompleted: Int = 0, // 0..30 daily/attributed juz count
+    val note: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
 )

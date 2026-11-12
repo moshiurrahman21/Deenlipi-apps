@@ -19,5 +19,10 @@
   - Added pure non-punitive `GamificationService.kt` (5 `NoorLevel` tiers, 5 daily missions, 4 weekly missions, 8 achievement milestones, ethical disclaimer).
   - Wired reactive computation into `DinlipiViewModel.kt`, compact `HomeGamificationShortcutCard` on `HomeScreen.kt`, and `"মিশন ও অর্জন"` subtab (`index = 3`) in `ProgressScreen.kt` with strictly separated `"জান্নাতের বাগান"` and `"জীবনের বাগান"` navigation buttons.
   - Added `Sprint34GamificationTest.kt` (`146/146` tests across `18` XML suites, `lintDebug` `0 errors, 166 warnings`, `app-debug.apk` `26,367,374` bytes).
-- **Sprint 3.5 (Up Next):** Complete Ramadan Special Mode (Sehri/Iftar schedule & countdown, fasting/Taraweeh/Ramadan Amal tracking, Khatam planner, Backup/Restore compatibility).
+- **Sprint 3.5 (`v3.5-stable`, DB `v13`, Backup Schema `13`):**
+  - Built `RamadanService.kt` (Hijri arithmetic with `±2` offset, Last-10-Nights & Laylatul Qadr markers, astronomical 3-phase Sehri/Iftar countdown, verified primary-source Ramadan guidance excluding `Da'if`).
+  - Added `MIGRATION_12_13` (`app/schemas/com.example.data.DinlipiDatabase/13.json`), `RamadanDayLogEntity` (`ramadan_day_logs`), `ALL_MIGRATIONS` export in `DinlipiDatabase.kt`, and backward-compatible `BackupRestoreService` (`1..13`).
+  - Delivered `RamadanScreen.kt`, `ramadan_mode` route in `MainActivity.kt`, and entry cards/switches in `HomeScreen`, `AmalScreen`, and `ProfileScreen`.
+  - Verification (`153/153` tests across `19` XML suites, `lintDebug` `0 errors, 166 warnings`, `app-debug.apk` `26,381,453` bytes).
+- **Sprint 3.6 (Up Next):** Reflection, Wellbeing & Life Improvement (guided Daily Muhasabah, mood/energy & gratitude prompts, wellbeing synergy, and actionable next-day improvements).
 
