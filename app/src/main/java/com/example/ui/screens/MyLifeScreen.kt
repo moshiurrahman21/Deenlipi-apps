@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,6 +54,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Slider
@@ -77,7 +80,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.config.BengaliFormat
@@ -1056,8 +1062,9 @@ private fun GoalsSubScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(0.dp)
+            .padding(16.dp)
+            .testTag("goals_lazy_column"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Row(
@@ -1091,13 +1098,22 @@ private fun GoalsSubScreen(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
-                        .height(48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics { contentDescription = "নতুন লক্ষ্য যোগ করুন" }
                         .testTag("add_goal_button")
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .testTag("add_goal_plus_icon")
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text("লক্ষ্য", maxLines = 1, softWrap = false)
                 }
             }
@@ -1108,6 +1124,7 @@ private fun GoalsSubScreen(
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -1126,13 +1143,41 @@ private fun GoalsSubScreen(
                         Text(
                             text = "এখনও কোনো লক্ষ্য নির্ধারণ করা হয়নি",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "দ্বীন, শিক্ষা, ক্যারিয়ার বা পরিবারের জন্য একটি লক্ষ্য তৈরি করুন।",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
                         )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        OutlinedButton(
+                            onClick = {
+                                editingGoal = null
+                                showForm = true
+                            },
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.primary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("empty_add_goal_button")
+                        ) {
+                            Icon(
+                                Icons.Default.Add,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("নতুন লক্ষ্য তৈরি করুন", maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             }
@@ -1179,21 +1224,34 @@ private fun GoalsSubScreen(
                                     )
                                 }
                             }
-                            IconButton(onClick = { onToggleGoalDone(goal) }) {
+                            IconButton(
+                                onClick = { onToggleGoalDone(goal) },
+                                modifier = Modifier.testTag("goal_toggle_done_${goal.id}")
+                            ) {
                                 Icon(
                                     Icons.Default.CheckCircle,
                                     contentDescription = "সম্পন্ন চিহ্নিত করুন",
                                     tint = if (goal.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                                 )
                             }
-                            IconButton(onClick = {
-                                editingGoal = item
-                                showForm = true
-                            }) {
+                            IconButton(
+                                onClick = {
+                                    editingGoal = item
+                                    showForm = true
+                                },
+                                modifier = Modifier.testTag("goal_edit_${goal.id}")
+                            ) {
                                 Icon(Icons.Default.Edit, contentDescription = "সম্পাদনা", tint = MaterialTheme.colorScheme.primary)
                             }
-                            IconButton(onClick = { onDeleteGoal(goal.id) }) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "মুছে ফেলুন", tint = SupportAmber)
+                            IconButton(
+                                onClick = { onDeleteGoal(goal.id) },
+                                modifier = Modifier.testTag("goal_delete_${goal.id}")
+                            ) {
+                                Icon(
+                                    Icons.Default.DeleteOutline,
+                                    contentDescription = "মুছে ফেলুন",
+                                    tint = MaterialTheme.colorScheme.tertiary
+                                )
                             }
                         }
 
@@ -1250,6 +1308,7 @@ private fun GoalsSubScreen(
 
         AlertDialog(
             onDismissRequest = { showForm = false },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(if (currentGoal == null) "নতুন লক্ষ্য তৈরি করুন" else "লক্ষ্য সম্পাদনা") },
             text = {
                 Column(
@@ -1261,6 +1320,17 @@ private fun GoalsSubScreen(
                         onValueChange = { title = it; errorMsg = null },
                         label = { Text("লক্ষ্যের শিরোনাম *") },
                         singleLine = true,
+                        isError = errorMsg != null,
+                        supportingText = errorMsg?.let { msg ->
+                            {
+                                Text(
+                                    text = msg,
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.testTag("goal_error_text")
+                                )
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("goal_title_input")
@@ -1271,7 +1341,11 @@ private fun GoalsSubScreen(
                             FilterChip(
                                 selected = category == cat,
                                 onClick = { category = cat },
-                                label = { Text(cat, style = MaterialTheme.typography.labelSmall) }
+                                label = { Text(cat, style = MaterialTheme.typography.labelSmall) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
                             )
                         }
                     }
@@ -1292,17 +1366,18 @@ private fun GoalsSubScreen(
                             value = manualProgress,
                             onValueChange = { manualProgress = it },
                             valueRange = 0f..100f,
-                            colors = SliderDefaults.colors(thumbColor = PrimaryGreen, activeTrackColor = PrimaryGreen)
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary,
+                                inactiveTrackColor = MaterialTheme.colorScheme.primaryContainer
+                            )
                         )
                     } else {
                         Text(
                             text = "এই লক্ষ্যের সাথে কাজ যুক্ত আছে, তাই কাজের অগ্রগতি থেকে স্বয়ংক্রিয়ভাবে হিসাব হচ্ছে।",
                             style = MaterialTheme.typography.bodySmall,
-                            color = PrimaryGreen
+                            color = MaterialTheme.colorScheme.primary
                         )
-                    }
-                    if (errorMsg != null) {
-                        Text(errorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             },
@@ -1323,13 +1398,24 @@ private fun GoalsSubScreen(
                             showForm = false
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("goal_save_button")
                 ) {
                     Text("সংরক্ষণ করুন")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showForm = false }) { Text("বাতিল") }
+                TextButton(
+                    onClick = { showForm = false },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("goal_cancel_button")
+                ) { Text("বাতিল") }
             }
         )
     }
