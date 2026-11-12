@@ -15,5 +15,9 @@
   - Delivered 28 primary-source-verified Masnun Duas across 9 categories in `MasnunDuaService.kt` (audited in `docs/ISLAMIC_CONTENT_AUDIT.md`), search/category/favorites persistence (`FavoriteDuaEntity`), and duplicate-safe Add-to-Amal target configuration (`HabitEntity.sourceDuaId`).
   - Added non-destructive `MIGRATION_11_12` (`app/schemas/com.example.data.DinlipiDatabase/12.json`) and backward-compatible Backup/Restore `1..12`.
   - Verification (`141/141` tests across `17` XML suites, `lintDebug` `0 errors, 166 warnings`, `app-debug.apk` `26,069,813` bytes).
-- **Sprint 3.4 (Up Next):** Auditing and implementing balanced Gamification System while strictly preserving Jannah vs Life Growth Garden separation.
+- **Sprint 3.4 (`v3.4-stable`, DB `v12`, Backup Schema `12`):**
+  - Added pure non-punitive `GamificationService.kt` (5 `NoorLevel` tiers, 5 daily missions, 4 weekly missions, 8 achievement milestones, ethical disclaimer).
+  - Wired reactive computation into `DinlipiViewModel.kt`, compact `HomeGamificationShortcutCard` on `HomeScreen.kt`, and `"মিশন ও অর্জন"` subtab (`index = 3`) in `ProgressScreen.kt` with strictly separated `"জান্নাতের বাগান"` and `"জীবনের বাগান"` navigation buttons.
+  - Added `Sprint34GamificationTest.kt` (`146/146` tests across `18` XML suites, `lintDebug` `0 errors, 166 warnings`, `app-debug.apk` `26,367,374` bytes).
+- **Sprint 3.5 (Up Next):** Complete Ramadan Special Mode (Sehri/Iftar schedule & countdown, fasting/Taraweeh/Ramadan Amal tracking, Khatam planner, Backup/Restore compatibility).
 

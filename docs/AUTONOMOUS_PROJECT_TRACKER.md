@@ -1,8 +1,8 @@
 # Dinlipi (দিনলিপি) — Autonomous Project Tracker
 
 Last Updated: 2026-11-12  
-Active Baseline Tag: `v3.3-stable`  
-Active Branch: Moving to Sprint 3.4  
+Active Baseline Tag: `v3.4-stable`  
+Active Branch: Moving to Sprint 3.5  
 Database Schema Version: `12` (`app/schemas/com.example.data.DinlipiDatabase/12.json`)  
 
 ---
@@ -14,9 +14,9 @@ Database Schema Version: `12` (`app/schemas/com.example.data.DinlipiDatabase/12.
 | 3.0 | Bengali & Arabic Typography, Quran Integrity, Theme & Contrast | Completed (Baseline) | `5b47d1e3a5dcdc30aee37111e77e4aca188c17f6` | Covered in 3.1/3.2 | Verified baseline prior to autonomous loop |
 | 3.1 | Audio Player Lifecycle Correction (Close vs Stop, Reconnect) | Completed (Baseline) | `v3.1-stable` | Verified in `dinlipi-backups/` | 130+ tests reported |
 | 3.2 | Goal Setting Plus (+) UI Visibility, Dark/Light Contrast & CRUD Tests | Completed | `sprint/3.2-goal-setting-ui-fix` / `v3.2-stable` (`8a49430`) | `dinlipi-sprint-3.2-stable.zip` (SHA-256 verified) | Backfilled in `docs/sprints/SPRINT_3_2_REPORT.md` |
-| 3.3 | Masnun Dua Library & Amal Integration (DB v11→v12) | **Completed** | `sprint/3.3-masnun-dua-library` / `v3.3-stable` | `dinlipi-sprint-3.3-stable.zip` | 28 verified Duas, 9 categories, 141/141 tests, 0 lint errors |
-| 3.4 | Dinlipi Gamification System (Qalb/Noor/Missions + Strict Jannah vs Life Growth Separation) | **Next** | Starting from `v3.3-stable` | Planned `v3.4-stable` | Must strictly keep Jannah Garden & Life Growth Garden separate |
-| 3.5 | Complete Ramadan Special Mode | Planned | Pending 3.4 completion | Planned `v3.5-stable` | Sehri/Iftar countdown, Taraweeh, Ramadan Amal & Khatam tracker |
+| 3.3 | Masnun Dua Library & Amal Integration (DB v11→v12) | Completed | `sprint/3.3-masnun-dua-library` / `v3.3-stable` | `dinlipi-sprint-3.3-stable.zip` | 28 verified Duas, 9 categories, 141/141 tests, 0 lint errors |
+| 3.4 | Dinlipi Gamification System (Noor Tiers, Missions, Milestones + Strict Jannah vs Life Growth Separation) | **Completed** | `sprint/3.4-gamification-system` / `v3.4-stable` | `dinlipi-sprint-3.4-stable.zip` | 5 Noor tiers, 5 daily + 4 weekly missions, 8 milestones, 146/146 tests, 0 lint errors |
+| 3.5 | Complete Ramadan Special Mode | **Next** | Starting from `v3.4-stable` | Planned `v3.5-stable` | Sehri/Iftar countdown, Taraweeh, Ramadan Amal & Khatam tracker |
 | 3.6 | Reflection, Wellbeing & Life Improvement | Planned | Pending 3.5 completion | Planned `v3.6-stable` | Daily Muhasabah & guided personal reflection upgrades |
 | 3.7 | Complete App Integration & Full Regression QA | Planned | Pending 3.6 completion | Planned `v3.7-stable` | End-to-end integration, migration chain, theme/font/RTL audit |
 | 3.8 | Android Release Readiness & Final Sign-off | Planned | Pending 3.7 completion | Planned `v3.8-stable` | ProGuard/R8, manifest, permissions, release checklist (no Play Store upload without user) |

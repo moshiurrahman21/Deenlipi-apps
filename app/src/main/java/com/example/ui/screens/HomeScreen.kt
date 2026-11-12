@@ -139,7 +139,8 @@ fun HomeScreen(
     onGoToDuaLibrary: () -> Unit = {},
     onGoToGarden: (String) -> Unit = {},
     onGoToFocus: () -> Unit = {},
-    onQuickStartFocus: () -> Unit = {}
+    onQuickStartFocus: () -> Unit = {},
+    onGoToGamification: () -> Unit = {}
 ) {
     var showDistrictPicker by remember { mutableStateOf(false) }
     var showInspirationShareDialog by remember { mutableStateOf(false) }
@@ -256,6 +257,14 @@ fun HomeScreen(
             DailyProgressSummaryCard(
                 state = state,
                 onGoToTasks = onGoToTasks
+            )
+        }
+
+        // --- 3B. Noor Gamification & Daily Missions Shortcut ---
+        item {
+            HomeGamificationShortcutCard(
+                state = state,
+                onClick = onGoToGamification
             )
         }
 
@@ -1753,6 +1762,80 @@ fun PrayerTimesHomeCard(
             ) {
                 Text("নামাজ ট্র্যাকার খুলুন →", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeGamificationShortcutCard(
+    state: DinlipiUiState,
+    onClick: () -> Unit
+) {
+    val summary = state.gamificationSummary
+    val doneDaily = summary.completedDailyCount
+    val totalDaily = summary.dailyMissions.size.coerceAtLeast(1)
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .testTag("home_gamification_card"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.5f))
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = CircleShape,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "ধাপ ${BengaliFormat.toBengaliDigits(summary.level.tier.toString())}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "নূর যাত্রা · ${summary.level.titleBn}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "দৈনিক মিশন: ${BengaliFormat.toBengaliDigits(doneDaily.toString())}/${BengaliFormat.toBengaliDigits(totalDaily.toString())} · মোট ${BengaliFormat.toBengaliDigits(summary.totalNoorPoints.toString())} নূর",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Text(
+                    text = "দেখুন →",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { summary.levelProgressFraction },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+            )
         }
     }
 }

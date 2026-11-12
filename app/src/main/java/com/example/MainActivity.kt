@@ -616,6 +616,9 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                                         onStarted = { activeFullScreen = "focus_session" }
                                     )
                                 }
+                            },
+                            onGoToGamification = {
+                                viewModel.navigateToGamification()
                             }
                         )
 
@@ -799,6 +802,17 @@ fun DinlipiAppRoot(viewModel: DinlipiViewModel) {
                         onShowToast = { viewModel.showToast(it) },
                         onOpenLifeGarden = {
                             activeFullScreen = "garden_LIFE"
+                        },
+                        onOpenJannahGarden = {
+                            activeFullScreen = "garden_JANNAH"
+                        },
+                        onNavigateToModule = { tabIndex, subTabIndex ->
+                            viewModel.selectTab(tabIndex)
+                            when (tabIndex) {
+                                1 -> viewModel.selectLifeSubTab(subTabIndex)
+                                2 -> viewModel.selectAmalSubTab(subTabIndex)
+                                3 -> viewModel.selectProgressSubTab(subTabIndex)
+                            }
                         }
                     )
 

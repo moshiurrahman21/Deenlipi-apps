@@ -21,11 +21,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material3.AlertDialog
@@ -107,13 +113,15 @@ fun ProgressScreen(
     ) -> Unit,
     onDeleteReview: (String) -> Unit,
     onShowToast: (String) -> Unit,
-    onOpenLifeGarden: () -> Unit = {}
+    onOpenLifeGarden: () -> Unit = {},
+    onOpenJannahGarden: () -> Unit = {},
+    onNavigateToModule: (Int, Int) -> Unit = { _, _ -> }
 ) {
-    val subTabs = listOf("চার্ট", "শেয়ার", "দৈনিক রিভিউ")
+    val subTabs = listOf("চার্ট", "শেয়ার", "দৈনিক রিভিউ", "মিশন ও অর্জন")
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScrollableTabRow(
-            selectedTabIndex = selectedSubTab,
+            selectedTabIndex = selectedSubTab.coerceIn(0, subTabs.lastIndex),
             edgePadding = 12.dp,
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.primary
@@ -146,10 +154,16 @@ fun ProgressScreen(
                 onUpdateChallenge = onUpdateChallenge,
                 onShowToast = onShowToast
             )
-            else -> DailyReviewSubScreen(
+            2 -> DailyReviewSubScreen(
                 state = state,
                 onSaveReview = onSaveReview,
                 onDeleteReview = onDeleteReview
+            )
+            else -> GamificationSubScreen(
+                state = state,
+                onNavigateToModule = onNavigateToModule,
+                onOpenJannahGarden = onOpenJannahGarden,
+                onOpenLifeGarden = onOpenLifeGarden
             )
         }
     }
@@ -885,6 +899,489 @@ private fun DailyReviewSubScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GamificationSubScreen(
+    state: DinlipiUiState,
+    onNavigateToModule: (Int, Int) -> Unit,
+    onOpenJannahGarden: () -> Unit,
+    onOpenLifeGarden: () -> Unit
+) {
+    val summary = state.gamificationSummary
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+            .testTag("gamification_list"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // 1. Noor Level Hero Card
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("gamification_hero_card")
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = CircleShape,
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "স্তর ${BengaliFormat.toBengaliDigits(summary.level.tier.toString())} · ${summary.level.titleBn}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = summary.level.subtitleBn,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = BengaliFormat.toBengaliDigits(summary.totalNoorPoints.toString()),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "নূর পয়েন্ট",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    LinearProgressIndicator(
+                        progress = { summary.levelProgressFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(6.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    val nextLabel = if (summary.level.nextLevelPoints != null) {
+                        "পরবর্তী স্তরে যেতে আরও ${BengaliFormat.toBengaliDigits(summary.pointsToNextLevel.toString())} নূর · আজ অর্জিত +${BengaliFormat.toBengaliDigits(summary.todayEarnedPoints.toString())}"
+                    } else {
+                        "সর্বোচ্চ স্তরে পৌঁছেছেন আলহামদুলিল্লাহ · আজ অর্জিত +${BengaliFormat.toBengaliDigits(summary.todayEarnedPoints.toString())}"
+                    }
+                    Text(
+                        text = nextLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // 2. Deen vs Life Discipline Points Breakdown
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Card(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "দ্বীন ও ইবাদত",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "${BengaliFormat.toBengaliDigits(summary.deenPoints.toString())} নূর",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "সালাত, কুরআন ও জিকির",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Card(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "জীবন ও শৃঙ্খলা",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SupportAmber,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "${BengaliFormat.toBengaliDigits(summary.lifeDisciplinePoints.toString())} নূর",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "অভ্যাস, কাজ, ফোকাস ও রিভিউ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Separate Garden Shortcuts (Strict Separation: Jannah vs Life Growth)
+        item {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "বাগানসমূহ (পৃথকভাবে সংরক্ষিত)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onOpenJannahGarden,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("gamification_jannah_garden_btn")
+                        ) {
+                            Icon(Icons.Default.Spa, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("জান্নাতের বাগান", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenLifeGarden,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("gamification_life_garden_btn")
+                        ) {
+                            Icon(Icons.Default.Park, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("জীবনের বাগান", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Daily Missions
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "আজকের মিশন (${BengaliFormat.toBengaliDigits(summary.completedDailyCount.toString())}/${BengaliFormat.toBengaliDigits(summary.dailyMissions.size.toString())})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "সঞ্চয়মুখী · বাদ পড়লে কমে না",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
+        items(summary.dailyMissions, key = { "daily_${it.id}" }) { mission ->
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = if (mission.isCompleted) {
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                } else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("mission_card_${mission.id}")
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${mission.domainLabelBn} · ${mission.titleBn}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = mission.subtitleBn,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        if (mission.isCompleted) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = "সম্পন্ন",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            Text(
+                                text = "+${BengaliFormat.toBengaliDigits(mission.rewardNoorPoints.toString())}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = SupportAmber
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { mission.progressFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = if (mission.isCompleted) MaterialTheme.colorScheme.primary else SupportAmber,
+                        trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "অগ্রগতি: ${BengaliFormat.toBengaliDigits(mission.current.toString())}/${BengaliFormat.toBengaliDigits(mission.target.toString())}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (!mission.isCompleted) {
+                            TextButton(
+                                onClick = { onNavigateToModule(mission.targetTabIndex, mission.targetSubTabIndex) },
+                                modifier = Modifier.testTag("mission_go_${mission.id}")
+                            ) {
+                                Text("এগিয়ে যান →", style = MaterialTheme.typography.labelMedium)
+                            }
+                        } else {
+                            Text(
+                                text = "সম্পন্ন ✓",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Weekly Missions
+        item {
+            Text(
+                text = "সাপ্তাহিক লক্ষ্য (${BengaliFormat.toBengaliDigits(summary.completedWeeklyCount.toString())}/${BengaliFormat.toBengaliDigits(summary.weeklyMissions.size.toString())})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        items(summary.weeklyMissions, key = { "weekly_${it.id}" }) { mission ->
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("weekly_mission_card_${mission.id}")
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${mission.domainLabelBn} · ${mission.titleBn}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = mission.subtitleBn,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (mission.isCompleted) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = "সম্পন্ন",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { mission.progressFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "${BengaliFormat.toBengaliDigits(mission.current.toString())}/${BengaliFormat.toBengaliDigits(mission.target.toString())} (+${BengaliFormat.toBengaliDigits(mission.rewardNoorPoints.toString())} নূর)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // 6. Achievement Milestones
+        item {
+            Text(
+                text = "অর্জন ও মাইলফলক (${BengaliFormat.toBengaliDigits(summary.unlockedMilestonesCount.toString())}/${BengaliFormat.toBengaliDigits(summary.milestones.size.toString())})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        items(summary.milestones, key = { "milestone_${it.id}" }) { milestone ->
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = if (milestone.unlocked) BorderStroke(1.dp, SoftGold.copy(alpha = 0.7f)) else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("milestone_card_${milestone.id}")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = if (milestone.unlocked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = CircleShape,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (milestone.unlocked) Icons.Default.EmojiEvents else Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = if (milestone.unlocked) SupportAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${milestone.titleBn} · ${milestone.domainLabelBn}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = milestone.descriptionBn,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = { milestone.progressFraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = if (milestone.unlocked) SupportAmber else MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "${BengaliFormat.toBengaliDigits(milestone.currentProgress.toString())}/${BengaliFormat.toBengaliDigits(milestone.requiredProgress.toString())}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        // 7. Ethical Disclaimer
+        item {
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("gamification_disclaimer_card")
+            ) {
+                Text(
+                    text = summary.disclaimerBn,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(12.dp)
+                )
             }
         }
     }

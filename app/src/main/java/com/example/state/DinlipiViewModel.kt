@@ -49,6 +49,8 @@ import com.example.services.FocusSessionPhase
 import com.example.services.FocusSessionStatus
 import com.example.services.FocusTimerEngine
 import com.example.services.FocusTimerSnapshot
+import com.example.services.GamificationService
+import com.example.services.GamificationSummary
 import com.example.services.GoalWithComputedProgress
 import com.example.services.JannahGardenService
 import com.example.services.JannahPlantDisplayState
@@ -127,7 +129,8 @@ data class DinlipiUiState(
     val focusTimerSnapshot: FocusTimerSnapshot? = null,
     val focusSummary: FocusDashboardSummary = FocusAnalyticsService.computeDashboardSummary(emptyList()),
     val chart7Days: List<DayChartMetric> = emptyList(),
-    val topPendingItem: PendingNudgeItem? = null
+    val topPendingItem: PendingNudgeItem? = null,
+    val gamificationSummary: GamificationSummary = GamificationSummary()
 )
 
 class DinlipiViewModel(
@@ -366,16 +369,17 @@ class DinlipiViewModel(
 
     private val focusDataFlow = combine(
         repository.focusSessionsFlow,
-        repository.activeFocusSessionFlow
-    ) { focusSessions, activeSession ->
-        focusSessions to activeSession
+        repository.activeFocusSessionFlow,
+        repository.quranDailyAyahProgressFlow
+    ) { focusSessions, activeSession, quranDailyProgress ->
+        Triple(focusSessions, activeSession, quranDailyProgress)
     }
 
     private val databaseMetricsFlow = combine(
         coreDataFlow,
         secondaryDataFlow,
         focusDataFlow
-    ) { p1, p2, (focusSessions, activeFocusSession) ->
+    ) { p1, p2, (focusSessions, activeFocusSession, quranDailyProgress) ->
         val nowMillis = System.currentTimeMillis()
         val today = BengaliFormat.todayDateKey(nowMillis)
         val balanceScale = StreakAndProgressService.calculateBalanceScale(
@@ -433,11 +437,33 @@ class DinlipiViewModel(
             allSessions = focusSessions,
             todayDateKey = localFocusDateKey
         )
+        val gamificationSummary = GamificationService.computeSummary(
+            todayDate = today,
+            prayerRecords = p2.prayerRecords,
+            sunnahRecords = p2.sunnahRecords,
+            quranHistory = p2.quranHistory,
+            quranDailyAyahProgress = quranDailyProgress,
+            afterPrayerAmalLogs = p2.afterPrayerAmalLogs,
+            morningEveningAdhkarLogs = p2.morningEveningAdhkarLogs,
+            tasbihSessions = p2.tasbihSessions,
+            habits = p1.habits,
+            habitLogs = p1.habitLogs,
+            deeds = p1.deeds,
+            routineLogs = p2.routineLogs,
+            tasks = p2.tasks,
+            goals = p1.goals,
+            focusSessions = focusSessions,
+            savingsDeposits = p2.savingsDeposits,
+            reviews = p2.reviews,
+            journeyHeart = journeyHeart,
+            nowMillis = nowMillis
+        )
         DatabaseDerivedMetrics(
             p1 = p1,
             p2 = p2,
             focusSessions = focusSessions,
             activeFocusSession = activeFocusSession,
+            quranDailyProgress = quranDailyProgress,
             focusSummary = focusSummary,
             focusCalculationDate = localFocusDateKey,
             calculationDate = today,
@@ -448,7 +474,8 @@ class DinlipiViewModel(
             jannahPlants = jannahPlants,
             lifeGrowthPlants = lifeGrowthPlants,
             chart7Days = chart7Days,
-            topPendingItem = topPending
+            topPendingItem = topPending,
+            gamificationSummary = gamificationSummary
         )
     }
 
@@ -489,13 +516,35 @@ class DinlipiViewModel(
                 habits = p1.habits,
                 habitLogs = p1.habitLogs
             )
+            val gamificationSummary = GamificationService.computeSummary(
+                todayDate = today,
+                prayerRecords = p2.prayerRecords,
+                sunnahRecords = p2.sunnahRecords,
+                quranHistory = p2.quranHistory,
+                quranDailyAyahProgress = dbMetrics.quranDailyProgress,
+                afterPrayerAmalLogs = p2.afterPrayerAmalLogs,
+                morningEveningAdhkarLogs = p2.morningEveningAdhkarLogs,
+                tasbihSessions = p2.tasbihSessions,
+                habits = p1.habits,
+                habitLogs = p1.habitLogs,
+                deeds = p1.deeds,
+                routineLogs = p2.routineLogs,
+                tasks = p2.tasks,
+                goals = p1.goals,
+                focusSessions = dbMetrics.focusSessions,
+                savingsDeposits = p2.savingsDeposits,
+                reviews = p2.reviews,
+                journeyHeart = journeyHeart,
+                nowMillis = nowMillis
+            )
             dbMetrics.copy(
                 calculationDate = today,
                 todayReadableBn = BengaliFormat.formatReadableDateBn(today),
                 balanceScale = balanceScale,
                 journeyHeart = journeyHeart,
                 chart7Days = chart7Days,
-                topPendingItem = topPending
+                topPendingItem = topPending,
+                gamificationSummary = gamificationSummary
             )
         } else {
             dbMetrics
@@ -554,7 +603,8 @@ class DinlipiViewModel(
             focusTimerSnapshot = focusSnapshot,
             focusSummary = effectiveFocusSummary,
             chart7Days = effectiveMetrics.chart7Days,
-            topPendingItem = effectiveMetrics.topPendingItem
+            topPendingItem = effectiveMetrics.topPendingItem,
+            gamificationSummary = effectiveMetrics.gamificationSummary
         )
     }.stateIn(
         scope = viewModelScope,
@@ -703,7 +753,12 @@ class DinlipiViewModel(
     }
 
     fun selectProgressSubTab(index: Int) {
-        _selectedProgressSubTab.value = index.coerceIn(0, 2)
+        _selectedProgressSubTab.value = index.coerceIn(0, 3)
+    }
+
+    fun navigateToGamification() {
+        _selectedTab.value = 3
+        _selectedProgressSubTab.value = 3
     }
 
     fun navigateToShare30DayCard() {
@@ -1720,6 +1775,7 @@ private data class DatabaseDerivedMetrics(
     val p2: CoreDataPart2,
     val focusSessions: List<FocusSessionEntity>,
     val activeFocusSession: ActiveFocusSessionEntity?,
+    val quranDailyProgress: List<QuranDailyAyahProgressEntity>,
     val focusSummary: FocusDashboardSummary,
     val focusCalculationDate: String,
     val calculationDate: String,
@@ -1730,5 +1786,6 @@ private data class DatabaseDerivedMetrics(
     val jannahPlants: List<JannahPlantDisplayState>,
     val lifeGrowthPlants: List<LifeGrowthPlantState>,
     val chart7Days: List<DayChartMetric>,
-    val topPendingItem: PendingNudgeItem?
+    val topPendingItem: PendingNudgeItem?,
+    val gamificationSummary: GamificationSummary
 )
