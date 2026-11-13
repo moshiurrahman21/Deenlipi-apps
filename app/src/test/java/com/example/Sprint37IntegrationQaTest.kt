@@ -337,16 +337,18 @@ class Sprint37IntegrationQaTest {
             dao.upsertRamadanDayLog(RamadanDayLogEntity(dateKey = "2026-03-01", ramadanDayNumber = 1, fastingCompleted = true, taraweehRakat = 20, quranJuzCompleted = 2))
 
             val exportedJson = BackupRestoreService.exportBackupJson(dao)
-            assertTrue(exportedJson.contains("\"schemaVersion\": ${AppConfig.BACKUP_SCHEMA_VERSION}"))
+            assertTrue(
+                exportedJson.contains("\"schemaVersion\": ${AppConfig.BACKUP_SCHEMA_VERSION}") ||
+                exportedJson.contains("\"schemaVersion\":${AppConfig.BACKUP_SCHEMA_VERSION}")
+            )
 
             // Tampered / malformed payloads must be rejected safely
             assertTrue(BackupRestoreService.validateAndPreviewBackup("").isFailure)
             assertTrue(BackupRestoreService.validateAndPreviewBackup("{not_json").isFailure)
-            assertTrue(
-                BackupRestoreService.validateAndPreviewBackup(
-                    exportedJson.replace("\"schemaVersion\": 14", "\"schemaVersion\": 999")
-                ).isFailure
-            )
+            val tamperedVersionJson = exportedJson
+                .replace("\"schemaVersion\": ${AppConfig.BACKUP_SCHEMA_VERSION}", "\"schemaVersion\": 999")
+                .replace("\"schemaVersion\":${AppConfig.BACKUP_SCHEMA_VERSION}", "\"schemaVersion\":999")
+            assertTrue(BackupRestoreService.validateAndPreviewBackup(tamperedVersionJson).isFailure)
             assertTrue(
                 BackupRestoreService.validateAndPreviewBackup(
                     exportedJson.replace("\"moodLevel\": 5", "\"moodLevel\": 9")

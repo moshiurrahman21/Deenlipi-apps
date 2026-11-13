@@ -35,7 +35,7 @@ class Sprint38ReleaseReadinessTest {
     @Test
     fun releaseManifestAndConfig_conformsToPlayStoreAndAndroidStandards() {
         // App config invariants
-        assertEquals(14, AppConfig.BACKUP_SCHEMA_VERSION)
+        assertEquals(15, AppConfig.BACKUP_SCHEMA_VERSION)
         assertEquals("1.0.0", AppConfig.APP_VERSION)
         assertEquals("Dinlipi", AppConfig.APP_NAME)
 
@@ -53,7 +53,7 @@ class Sprint38ReleaseReadinessTest {
         val targetDir = if (schemasDir.exists()) schemasDir else altSchemasDir
         assertTrue("Schemas directory must exist", targetDir.exists())
 
-        for (version in 1..14) {
+        for (version in 1..AppConfig.BACKUP_SCHEMA_VERSION) {
             val schemaFile = File(targetDir, "$version.json")
             assertTrue("Room schema file $version.json must exist", schemaFile.exists())
             assertTrue("Schema $version.json must not be empty", schemaFile.length() > 0)

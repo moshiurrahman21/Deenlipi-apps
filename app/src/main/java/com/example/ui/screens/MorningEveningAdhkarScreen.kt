@@ -78,6 +78,7 @@ fun MorningEveningAdhkarScreen(
     todayDate: String = BengaliFormat.todayDateKey(),
     adhkarLogs: List<MorningEveningAdhkarLogEntity>,
     arabicFontStyleId: String = "INDOPAK",
+    nowMillis: Long = System.currentTimeMillis(),
     onToggleAdhkar: (date: String, period: String, adhkarId: String, completed: Boolean) -> Unit,
     onBack: () -> Unit
 ) {
@@ -94,9 +95,9 @@ fun MorningEveningAdhkarScreen(
     }
 
     val availability = if (isMorning) {
-        AmalAvailabilityService.isMorningAdhkarAvailable()
+        AmalAvailabilityService.isMorningAdhkarAvailable(nowMillis)
     } else {
-        AmalAvailabilityService.isEveningAdhkarAvailable()
+        AmalAvailabilityService.isEveningAdhkarAvailable(nowMillis)
     }
 
     var currentIndex by remember(selectedTab) { mutableIntStateOf(0) }

@@ -131,12 +131,17 @@ class Sprint39UiPolishTest {
         var completedId = ""
         var toggledState = false
 
+        val morningMillis = java.util.Calendar.getInstance(BengaliFormat.dhakaTimeZone).apply {
+            set(2026, java.util.Calendar.NOVEMBER, 13, 8, 0, 0)
+        }.timeInMillis
+
         composeRule.setContent {
             DinlipiTheme(darkTheme = false) {
                 MorningEveningAdhkarScreen(
                     initialPeriod = "MORNING",
                     todayDate = "2026-11-13",
                     adhkarLogs = emptyList(),
+                    nowMillis = morningMillis,
                     onToggleAdhkar = { date, period, id, done ->
                         completedDate = date
                         completedPeriod = period
