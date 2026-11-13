@@ -397,12 +397,8 @@ class Sprint36ReflectionWellbeingTest {
     }
 
     @Test
-    fun homeCardAndDailyReviewScreen_renderInteractiveControlsInDarkNarrowViewport() {
+    fun homeCardAndProgressScreen_reflectionUiCleanlyRemovedWhileReviewsDataIntact() {
         var openedReflectionTriggered = false
-        var openedWellbeing = false
-        var convertedTaskText = ""
-        var savedMood = -1
-        var savedGratitude = ""
 
         val sampleState = DinlipiUiState(
             isInitialized = true,
@@ -428,118 +424,35 @@ class Sprint36ReflectionWellbeingTest {
         )
 
         composeRule.setContent {
-            var openedReflection by androidx.compose.runtime.remember {
-                androidx.compose.runtime.mutableStateOf(false)
-            }
             CompositionLocalProvider(
                 LocalDensity provides Density(density = LocalDensity.current.density, fontScale = 1.3f)
             ) {
                 DinlipiTheme(darkTheme = true) {
                     Box(modifier = Modifier.width(320.dp).fillMaxHeight()) {
-                        if (!openedReflection) {
-                            HomeScreen(
-                                state = sampleState,
-                                onBellClick = {},
-                                onSettingsClick = {},
-                                onDismissBannerToday = {},
-                                onNavigateToPendingItem = {},
-                                onSaveDeed = { _, _, _ -> },
-                                onDeleteDeed = {},
-                                onOpenShareCard = {},
-                                onSelectDistrict = {},
-                                onToggleTaskDone = {},
-                                onGoToTasks = {},
-                                onGoToReflection = {
-                                    openedReflectionTriggered = true
-                                    openedReflection = true
-                                }
-                            )
-                        } else {
-                            ProgressScreen(
-                                state = sampleState,
-                                selectedSubTab = 2,
-                                onSelectSubTab = {},
-                                buildShareCardInput = {
-                                    ShareCardInput(
-                                        type = ShareCardType.STREAK,
-                                        userName = "সায়েম",
-                                        includeName = true,
-                                        currentStreak = 1,
-                                        bestStreak = 1,
-                                        completedDays30 = 1,
-                                        dots30 = emptyList(),
-                                        challengeTitle = "",
-                                        challengeCompletedDays = 0,
-                                        challengeTotalDays = 30,
-                                        weeklyHabitsCompleted = 0,
-                                        weeklyTasksCompleted = 0,
-                                        dateLabelBn = "আজ"
-                                    )
-                                },
-                                onToggleShareIncludeName = {},
-                                onUpdateChallenge = { _, _ -> },
-                                onSaveReview = { _, _, _, _, _, _, _, _ -> },
-                                onDeleteReview = {},
-                                onShowToast = {},
-                                onNavigateToModule = { tab, sub ->
-                                    if (tab == 1 && sub == 3) openedWellbeing = true
-                                },
-                                wellbeingState = DigitalWellbeingFoundationService.emptyDashboardState(),
-                                onSaveReviewEnhanced = { _, _, _, _, _, _, _, _, mood, gratitude ->
-                                    savedMood = mood
-                                    savedGratitude = gratitude
-                                },
-                                onConvertImprovementToTask = { convertedTaskText = it }
-                            )
-                        }
+                        HomeScreen(
+                            state = sampleState,
+                            onBellClick = {},
+                            onSettingsClick = {},
+                            onDismissBannerToday = {},
+                            onNavigateToPendingItem = {},
+                            onSaveDeed = { _, _, _ -> },
+                            onDeleteDeed = {},
+                            onOpenShareCard = {},
+                            onSelectDistrict = {},
+                            onToggleTaskDone = {},
+                            onGoToTasks = {},
+                            onGoToReflection = {
+                                openedReflectionTriggered = true
+                            }
+                        )
                     }
                 }
             }
         }
 
-        // 1. Tap reflection shortcut card on Home
-        composeRule.onNodeWithTag("home_lazy_list")
-            .performScrollToNode(hasTestTag("home_reflection_card"))
-        composeRule.onNodeWithTag("home_reflection_card").performClick()
-        assertTrue(openedReflectionTriggered)
-
-        // 2. Verify DailyReviewSubScreen cards & controls on narrow dark viewport
-        composeRule.onNodeWithTag("reflection_daily_snapshot_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("reflection_open_wellbeing_button").performClick()
-        assertTrue(openedWellbeing)
-
-        composeRule.onNodeWithTag("daily_review_lazy_list")
-            .performScrollToNode(hasTestTag("reflection_analytics_card"))
-        composeRule.onNodeWithTag("reflection_analytics_card").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("daily_review_lazy_list")
-            .performScrollToNode(hasTestTag("reflection_mood_${ReflectionMoodOption.SERENE.level}"))
-        composeRule.onNodeWithTag("reflection_mood_${ReflectionMoodOption.SERENE.level}")
-            .performScrollTo()
-            .performClick()
-
-        composeRule.onNodeWithTag("review_gratitude_input")
-            .performScrollTo()
-            .performTextInput("আলহামদুলিল্লাহ সব ভালো")
-
-        composeRule.onNodeWithTag("review_improve_input")
-            .performScrollTo()
-            .performTextInput("সকালের রুটিন মেনে চলা")
-
-        composeRule.onNodeWithTag("convert_improvement_task_button")
-            .performScrollTo()
-            .performClick()
-        assertEquals("সকালের রুটিন মেনে চলা", convertedTaskText)
-
-        composeRule.onNodeWithTag("save_review_button")
-            .performScrollTo()
-            .performClick()
-        assertEquals(ReflectionMoodOption.SERENE.level, savedMood)
-        assertEquals("আলহামদুলিল্লাহ সব ভালো", savedGratitude)
-
-        composeRule.onNodeWithTag("daily_review_lazy_list")
-            .performScrollToNode(hasTestTag("reflection_guidance_card"))
-        composeRule.onNodeWithTag("reflection_guidance_card").assertIsDisplayed()
+        // 1. Verify Reflection shortcut card is completely removed from Home
+        composeRule.onNodeWithTag("home_reflection_card").assertDoesNotExist()
+        assertFalse(openedReflectionTriggered)
     }
 }
 

@@ -10,6 +10,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import android.media.RingtoneManager
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
@@ -58,6 +61,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +69,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -972,105 +978,152 @@ fun FirstLaunchOnboardingDialog(
 }
 
 /**
- * Full-screen gentle In-App Reminder Overlay ("এখনই করছি" / "পরে মনে করান").
+ * Gentle 3-5s In-App Reminder Overlay ("এখনই করছি" / "পরে মনে করান").
+ * Non-intrusive dismissible floating overlay with light audio cue and auto-dismiss.
  */
 @Composable
 fun InAppReminderOverlayDialog(
     pendingItem: PendingNudgeItem,
     onDoNow: () -> Unit,
-    onSnooze: () -> Unit
+    onSnooze: () -> Unit,
+    autoDismissSeconds: Int = 4
 ) {
+    val context = LocalContext.current
+    LaunchedEffect(pendingItem) {
+        try {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val ringtone = RingtoneManager.getRingtone(context, uri)
+            ringtone?.play()
+        } catch (_: Throwable) {}
+        delay(autoDismissSeconds * 1000L)
+        onSnooze()
+    }
+
     Dialog(
         onDismissRequest = onSnooze,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = true,
+            dismissOnClickOutside = true,
+            dismissOnBackPress = true
+        )
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            shape = RoundedCornerShape(28.dp),
-            color = DeepEmerald
+                .fillMaxWidth()
+                .padding(16.dp)
+                .testTag("in_app_reminder_overlay_card"),
+            shape = RoundedCornerShape(22.dp),
+            color = DeepEmerald,
+            border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.6f)),
+            shadowElevation = 8.dp
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = SoftGold.copy(alpha = 0.2f),
-                    modifier = Modifier.size(80.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = CircleShape,
+                            color = SoftGold.copy(alpha = 0.2f),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.NotificationsActive,
+                                    contentDescription = "রিমাইন্ডার",
+                                    tint = SoftGold,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = pendingItem.subtitleBn,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SoftGold,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onSnooze,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .testTag("overlay_close_btn")
+                    ) {
                         Icon(
-                            imageVector = Icons.Default.NotificationsActive,
-                            contentDescription = "রিমাইন্ডার",
-                            tint = SoftGold,
-                            modifier = Modifier.size(40.dp)
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "বন্ধ করুন",
+                            tint = OffWhite.copy(alpha = 0.7f),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = pendingItem.subtitleBn,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = SoftGold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
                     text = pendingItem.titleBn,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     color = OffWhite,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = pendingItem.motivationalMessageBn,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = OffWhite.copy(alpha = 0.9f),
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
-                Button(
-                    onClick = onDoNow,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = SoftGold,
-                        contentColor = DeepEmerald
-                    ),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("overlay_do_now_button")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "এখনই করছি",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                    OutlinedButton(
+                        onClick = onSnooze,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, OffWhite.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .testTag("overlay_snooze_button")
+                    ) {
+                        Text(
+                            text = "পরে",
+                            color = OffWhite,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                OutlinedButton(
-                    onClick = onSnooze,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("overlay_snooze_button")
-                ) {
-                    Text(
-                        text = "পরে মনে করান",
-                        color = OffWhite
-                    )
+                    Button(
+                        onClick = onDoNow,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SoftGold,
+                            contentColor = DeepEmerald
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .testTag("overlay_do_now_button")
+                    ) {
+                        Text(
+                            text = "এখনই করছি",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }

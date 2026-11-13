@@ -813,13 +813,13 @@ class DinlipiViewModel(
             when (safeTab) {
                 1 -> _selectedLifeSubTab.value = subTabIndex.coerceIn(0, 3)
                 2 -> _selectedAmalSubTab.value = subTabIndex.coerceIn(0, 4)
-                3 -> _selectedProgressSubTab.value = subTabIndex.coerceIn(0, 3)
+                3 -> _selectedProgressSubTab.value = subTabIndex.coerceIn(0, 2)
             }
         }
     }
 
     fun navigateToGamification() {
-        navigateToModuleDestination(tabIndex = 3, subTabIndex = 3)
+        navigateToModuleDestination(tabIndex = 3, subTabIndex = 2)
     }
 
     // --- Ramadan Special Mode Actions (Sprint 3.5) ---

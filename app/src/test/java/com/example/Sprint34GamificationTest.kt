@@ -327,7 +327,7 @@ class Sprint34GamificationTest {
                     Box(modifier = Modifier.width(320.dp).fillMaxHeight()) {
                         ProgressScreen(
                             state = state,
-                            selectedSubTab = 3,
+                            selectedSubTab = 2,
                             onSelectSubTab = {},
                             buildShareCardInput = {
                                 ShareCardInput(
@@ -363,7 +363,7 @@ class Sprint34GamificationTest {
         composeRule.onNodeWithTag("progress_subtab_0").assertExists()
         composeRule.onNodeWithTag("progress_subtab_1").assertExists()
         composeRule.onNodeWithTag("progress_subtab_2").assertExists()
-        composeRule.onNodeWithTag("progress_subtab_3").assertExists()
+        composeRule.onNodeWithTag("progress_subtab_3").assertDoesNotExist()
 
         composeRule.onNodeWithTag("gamification_hero_card").assertIsDisplayed()
 

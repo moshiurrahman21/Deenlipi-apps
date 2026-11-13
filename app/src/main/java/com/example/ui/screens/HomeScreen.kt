@@ -7,6 +7,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -287,14 +291,6 @@ fun HomeScreen(
             )
         }
 
-        // --- 3C. Daily Reflection (Muhasabah) & Wellbeing Shortcut ---
-        item {
-            HomeReflectionWellbeingCard(
-                state = state,
-                onClick = onGoToReflection
-            )
-        }
-
         // --- 4. Quran Continue Reading Card ---
         item {
             QuranContinueReadingCard(
@@ -495,7 +491,16 @@ private fun NextPrayerHomeCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("home_next_prayer_card"),
+            .testTag("home_next_prayer_card")
+            .pointerInput(Unit) {
+                detectTapGestures { onGoToPrayerTracker() }
+            }
+            .semantics {
+                onClick(label = "নামাজ ট্র্যাকার ও বিস্তারিত সময়সূচী দেখুন") {
+                    onGoToPrayerTracker()
+                    true
+                }
+            },
         colors = CardDefaults.cardColors(containerColor = DeepEmerald),
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.5f)),
@@ -609,16 +614,23 @@ private fun NextPrayerHomeCard(
                         .size(66.dp)
                         .testTag("home_prayer_countdown_ring")
                 ) {
+                    val secondsRemainder = (schedule.countdownSeconds % 60).coerceAtLeast(0)
                     CircularProgressIndicator(
-                        progress = { schedule.intervalProgressFraction },
+                        progress = {
+                            if (schedule.countdownSeconds > 0) {
+                                (secondsRemainder / 60f).coerceIn(0f, 1f)
+                            } else {
+                                schedule.intervalProgressFraction
+                            }
+                        },
                         color = SoftGold,
                         trackColor = Color.White.copy(alpha = 0.2f),
                         strokeWidth = 5.dp,
                         modifier = Modifier.fillMaxSize()
                     )
                     Text(
-                        text = "$progressPct%",
-                        style = MaterialTheme.typography.labelLarge,
+                        text = "${BengaliFormat.number(secondsRemainder.toInt())} সে",
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )

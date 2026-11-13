@@ -115,9 +115,9 @@ fun ProgressScreen(
         importantTasksFinished: String,
         improveTomorrow: String,
         privateNote: String
-    ) -> Unit,
-    onDeleteReview: (String) -> Unit,
-    onShowToast: (String) -> Unit,
+    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onDeleteReview: (String) -> Unit = {},
+    onShowToast: (String) -> Unit = {},
     onOpenLifeGarden: () -> Unit = {},
     onOpenJannahGarden: () -> Unit = {},
     onNavigateToModule: (Int, Int) -> Unit = { _, _ -> },
@@ -137,7 +137,7 @@ fun ProgressScreen(
     onConvertImprovementToTask: (String) -> Unit = {},
     onConvertImprovementToHabit: (String) -> Unit = {}
 ) {
-    val subTabs = listOf("চার্ট", "শেয়ার", "দৈনিক রিভিউ", "মিশন ও অর্জন")
+    val subTabs = listOf("চার্ট", "শেয়ার", "মিশন ও অর্জন")
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScrollableTabRow(
@@ -173,21 +173,6 @@ fun ProgressScreen(
                 onToggleShareIncludeName = onToggleShareIncludeName,
                 onUpdateChallenge = onUpdateChallenge,
                 onShowToast = onShowToast
-            )
-            2 -> DailyReviewSubScreen(
-                state = state,
-                wellbeingState = wellbeingState,
-                onSaveReview = { id, date, g, c, time, tasks, imp, note, mood, gratitude ->
-                    if (onSaveReviewEnhanced != null) {
-                        onSaveReviewEnhanced(id, date, g, c, time, tasks, imp, note, mood, gratitude)
-                    } else {
-                        onSaveReview(id, date, g, c, time, tasks, imp, note)
-                    }
-                },
-                onDeleteReview = onDeleteReview,
-                onConvertImprovementToTask = onConvertImprovementToTask,
-                onConvertImprovementToHabit = onConvertImprovementToHabit,
-                onOpenWellbeingSettings = { onNavigateToModule(1, 3) }
             )
             else -> GamificationSubScreen(
                 state = state,

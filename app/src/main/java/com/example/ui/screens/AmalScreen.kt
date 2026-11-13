@@ -1386,7 +1386,7 @@ private fun SadaqahSavingsSubScreen(
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("＋ জমা যোগ করুন")
+                                    Text("জমা")
                                 }
                                 OutlinedButton(
                                     onClick = { confirmDonatedGoal = goal },

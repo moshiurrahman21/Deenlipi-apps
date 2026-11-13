@@ -27,11 +27,13 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NavigateBefore
 import androidx.compose.material.icons.filled.NavigateNext
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -98,6 +101,7 @@ fun MorningEveningAdhkarScreen(
 
     var currentIndex by remember(selectedTab) { mutableIntStateOf(0) }
     val currentItem = items.getOrNull(currentIndex) ?: items.first()
+    val inlineTapCounts = remember { mutableStateMapOf<String, Int>() }
 
     val completedCount = items.count { item ->
         adhkarLogs.any { it.date == todayDate && it.period == currentPeriod && it.adhkarId == item.id && it.completed }
@@ -350,7 +354,7 @@ fun MorningEveningAdhkarScreen(
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
-                                text = "${BengaliFormat.number(currentItem.count)} বার",
+                                text = "টার্গেট: ${BengaliFormat.number(currentItem.count)} বার",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isCurrentCompleted) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
@@ -435,6 +439,94 @@ fun MorningEveningAdhkarScreen(
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
+
+                    val targetCount = currentItem.count
+                    val currentTap = if (isCurrentCompleted) targetCount else (inlineTapCounts[currentItem.id] ?: 0)
+
+                    if (targetCount > 1) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("adhkar_inline_counter_card")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "জিকির কাউন্টার",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SoftGold,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "${BengaliFormat.number(currentTap)} / ${BengaliFormat.number(targetCount)} বার",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.testTag("adhkar_inline_count_text")
+                                    )
+                                }
+
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (currentTap > 0 && !isCurrentCompleted) {
+                                        IconButton(
+                                            onClick = {
+                                                inlineTapCounts[currentItem.id] = 0
+                                            },
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .testTag("adhkar_inline_reset_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Refresh,
+                                                contentDescription = "রিসেট",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                    }
+
+                                    FilledTonalButton(
+                                        onClick = {
+                                            if (availability.isAvailable) {
+                                                val next = currentTap + 1
+                                                if (next >= targetCount) {
+                                                    inlineTapCounts[currentItem.id] = targetCount
+                                                    if (!isCurrentCompleted) {
+                                                        onToggleAdhkar(todayDate, currentPeriod, currentItem.id, true)
+                                                    }
+                                                } else {
+                                                    inlineTapCounts[currentItem.id] = next
+                                                }
+                                            }
+                                        },
+                                        enabled = availability.isAvailable && !isCurrentCompleted,
+                                        colors = ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = SoftGold,
+                                            contentColor = DeepEmerald
+                                        ),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.testTag("adhkar_inline_tap_btn")
+                                    ) {
+                                        Text(
+                                            text = if (currentTap >= targetCount || isCurrentCompleted) "✓ সম্পন্ন" else "+১ গণনা",
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
 
                     // Completion Action Button
                     Button(
@@ -529,7 +621,8 @@ fun MorningEveningAdhkarScreen(
                 OutlinedButton(
                     onClick = { if (currentIndex > 0) currentIndex -= 1 },
                     enabled = currentIndex > 0,
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.testTag("adhkar_nav_prev_btn")
                 ) {
                     Icon(imageVector = Icons.Default.NavigateBefore, contentDescription = null)
                     Spacer(modifier = Modifier.width(4.dp))
@@ -544,7 +637,8 @@ fun MorningEveningAdhkarScreen(
                     },
                     enabled = currentIndex + 1 < items.size,
                     colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.testTag("adhkar_nav_next_btn")
                 ) {
                     Text("পরবর্তী")
                     Spacer(modifier = Modifier.width(4.dp))

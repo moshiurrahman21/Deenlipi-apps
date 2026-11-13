@@ -690,9 +690,7 @@ fun DinlipiAppRoot(
                             onGoToRamadanMode = {
                                 activeFullScreen = "ramadan_mode"
                             },
-                            onGoToReflection = {
-                                viewModel.navigateToModuleDestination(tabIndex = 3, subTabIndex = 2)
-                            },
+                            onGoToReflection = {},
                             onNavigateToPendingDestination = { tabIdx, subTabIdx ->
                                 viewModel.navigateToModuleDestination(tabIdx, subTabIdx)
                             }
