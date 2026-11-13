@@ -44,5 +44,14 @@
   - Added `Sprint39UiPolishTest.kt` with 7 dedicated Robolectric UI/functional tests.
   - Executed full test suite (`175/175` tests passed across `23` suites, `lintDebug` 0 errors, `lintVitalRelease` 0 fatal issues, debug APK `26,485,987` bytes).
   - External backup verified at `dinlipi-sprint-3.9-stable.zip`. Locked Islamic Knowledge Academy for Sprint 3.10.
+- **Sprint 3.10 (`v3.10-stable`, DB `v15`, Backup Schema `15`):**
+  - Designed and delivered the **Islamic Knowledge Academy (ইসলামিক একাডেমি)**: a Duolingo-inspired gamified Islamic micro-learning system with a zig-zag winding visual roadmap across 3 Units (Aqeedah, Salah & Taharah, Quran & Tajweed).
+  - Authored 8 rich interactive lessons with RTL Arabic calligraphy focus cards, verified primary-source Quran and Sahih Hadith citations, interactive quizzes with immediate feedback, and celebration dialogues with XP rewards.
+  - Implemented offline spaced repetition engine (`IslamicAcademyService.kt`) with SuperMemo SM-2 interval expansion, XP level progression, streak tracking, and revision alerts.
+  - Added Room schema migration `MIGRATION_14_15`, `AcademyProgressEntity` (`academy_progress` table, `15.json`), and full backup/restore serialization.
+  - Connected shortcuts via `HomeIslamicAcademyCard` on `HomeScreen.kt` and `amal_academy_entry` on `AmalScreen.kt`.
+  - Added `Sprint310IslamicAcademyTest.kt` (8 comprehensive automated tests).
+  - Passed all Quality Gates: 183/183 unit tests passing, `lintDebug` 0 errors, `assembleDebug` (27,969,678 bytes, SHA-256: `968C20CCB4B79C834AB03C74899EE4AADAF964C8895D606DF27B1A2891BF5006`), and `lintVitalRelease` 0 fatal issues. Tagged `v3.10-stable`.
+
 
 

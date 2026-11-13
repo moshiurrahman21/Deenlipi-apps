@@ -1,9 +1,9 @@
 # Dinlipi (দিনলিপি) — Autonomous Project Tracker
 
 Last Updated: 2026-11-13  
-Active Baseline Tag: `v3.9-stable`  
-Active Branch: Moving to Sprint 3.10  
-Database Schema Version: `14` (`app/schemas/com.example.data.DinlipiDatabase/14.json`)  
+Active Baseline Tag: `v3.10-stable`  
+Active Branch: Moving to Sprint 3.11  
+Database Schema Version: `15` (`app/schemas/com.example.data.DinlipiDatabase/15.json`)  
 
 ---
 
@@ -13,8 +13,8 @@ Database Schema Version: `14` (`app/schemas/com.example.data.DinlipiDatabase/14.
 |---|---|---|---|
 | 3.8 | Android Release Readiness & Final Sign-off | **Completed** | R8 minification verified, 0 lint vital fatal issues, 168/168 tests, `v3.8-stable` |
 | 3.9 | UI Polish & Home Core Fixes | **Completed** | Home Time Card clickability, Seconds counter ring, Adhkar inline tap counter & target, Gentle 3-5s dismissible Home Reminder overlay with sound, Sadaqah 'জমা' label, Clean Reflection removal from UI (DB preserved), 175/175 tests, `v3.9-stable` |
-| 3.10 | **Islamic Knowledge Academy (Top Priority)** | **LOCKED & IN PROGRESS** | Full Duolingo-inspired interactive learning system: Beginner->Advanced learning path, bite-sized lessons, interactive quizzes, XP, levels, daily learning missions, achievement badges, winding progress map, spaced repetition revision & offline curriculum. Room DB v15 non-destructive migration. |
-| 3.11 | Quran, Dua & Eid Visual Share Cards | **Planned** | 1080x1080 social card generator for individual Ayahs, Masnun Duas, and Eid greetings with direct Facebook/gallery sharing |
+| 3.10 | **Islamic Knowledge Academy (Top Priority)** | **Completed** | Full Duolingo-inspired interactive learning system: 3 Units, 8 lessons, interactive quizzes, XP, levels, winding progress map, SuperMemo SM-2 spaced repetition revision & offline curriculum. Room DB v15 non-destructive migration, 183/183 tests, `v3.10-stable`. |
+| 3.11 | Quran, Dua & Eid Visual Share Cards | **Next / Planned** | 1080x1080 social card generator for individual Ayahs, Masnun Duas, and Eid greetings with direct Facebook/gallery sharing |
 | 3.12 | Quran Audio Offline Download & Storage Manager | **Planned** | Background download manager, local scoped storage cache, offline playback, storage management settings in Audio Library |
 | 3.13 | Ramadan 30-Day Timetable & Food Guidance | **Planned** | 30-day Sehri/Iftar calendar for 64 districts, nutrition & hydration guidance, shareable daily countdown card |
 | 3.14 | Quran PDF Mushaf Reader & Navigation | **Planned** | Offline Mushaf PDF reader via `PdfRenderer`, Surah/Para page jump navigation, zoom/pan controls |
