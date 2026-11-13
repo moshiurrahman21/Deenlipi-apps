@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.config.BengaliFormat
+import com.example.data.AcademyProgressEntity
 import com.example.data.ActiveFocusSessionEntity
 import com.example.data.AfterPrayerAmalLogEntity
 import com.example.data.AppSettingsEntity
@@ -34,6 +35,7 @@ import com.example.data.TasbihSessionEntity
 import com.example.data.TaskEntity
 import com.example.data.repositories.DinlipiRepository
 import com.example.services.ActiveFocusStatus
+import com.example.services.AcademyUserStats
 import com.example.services.BackupPreviewSummary
 import com.example.services.BackupRestoreService
 import com.example.services.BalanceScaleStatus
@@ -54,6 +56,7 @@ import com.example.services.GamificationService
 import com.example.services.GamificationSummary
 import com.example.services.GoalWithComputedProgress
 import com.example.services.HijriDateInfo
+import com.example.services.IslamicAcademyService
 import com.example.services.JannahGardenService
 import com.example.services.JannahPlantDisplayState
 import com.example.services.JourneyHeartStatus
@@ -217,6 +220,13 @@ class DinlipiViewModel(
 
     val afterPrayerAmalLogs: StateFlow<List<AfterPrayerAmalLogEntity>> = repository.afterPrayerAmalLogsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val academyProgress: StateFlow<List<AcademyProgressEntity>> = repository.academyProgressFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val academyStats: StateFlow<AcademyUserStats> = repository.academyProgressFlow
+        .map { IslamicAcademyService.computeUserStats(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AcademyUserStats(0, 0, 0, 0))
 
     private val _activeDhikrId = MutableStateFlow<String?>(null)
     val activeDhikrId: StateFlow<String?> = _activeDhikrId.asStateFlow()
@@ -1898,6 +1908,27 @@ class DinlipiViewModel(
                 hasPermission = DigitalWellbeingFoundationService.hasUsageStatsAccess(appContext)
             )
             showToast("ডিজিটাল সুস্থতার পছন্দসমূহ রিসেট করা হয়েছে")
+        }
+    }
+
+    // --- Islamic Knowledge Academy (Sprint 3.10) ---
+    fun completeAcademyLesson(
+        lessonId: String,
+        unitId: String,
+        scorePercent: Int,
+        xpEarned: Int,
+        onSuccess: (() -> Unit)? = null
+    ) {
+        viewModelScope.launch {
+            repository.recordAcademyLessonCompletion(
+                lessonId = lessonId,
+                unitId = unitId,
+                scorePercent = scorePercent,
+                xpEarned = xpEarned
+            )
+            val bnXp = BengaliFormat.number(xpEarned)
+            showToast("মাশাআল্লাহ! আপনি $bnXp নূর পয়েন্ট অর্জন করেছেন")
+            onSuccess?.invoke()
         }
     }
 

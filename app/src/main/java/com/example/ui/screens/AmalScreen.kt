@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -143,6 +144,7 @@ fun AmalScreen(
     onGoToTasbih: () -> Unit = {},
     onOpenDuaLibrary: () -> Unit = {},
     onOpenJannahGarden: () -> Unit = {},
+    onOpenIslamicAcademy: () -> Unit = {},
     onOpenRamadanMode: () -> Unit = {},
     onOpenAudioLibrary: (Int) -> Unit = {},
     onPlaySurahAudio: (SurahMeta) -> Unit = {},
@@ -270,6 +272,7 @@ fun AmalScreen(
                 onGoToTasbih = onGoToTasbih,
                 onOpenDuaLibrary = onOpenDuaLibrary,
                 onOpenJannahGarden = onOpenJannahGarden,
+                onOpenIslamicAcademy = onOpenIslamicAcademy,
                 onOpenRamadanMode = onOpenRamadanMode,
                 onOpenAudioLibrary = onOpenAudioLibrary,
                 onIncrementActiveDhikr = onIncrementActiveDhikr,
@@ -600,6 +603,7 @@ private fun IslamicCornerSubScreen(
     onGoToTasbih: () -> Unit = {},
     onOpenDuaLibrary: () -> Unit = {},
     onOpenJannahGarden: () -> Unit = {},
+    onOpenIslamicAcademy: () -> Unit = {},
     onOpenRamadanMode: () -> Unit = {},
     onOpenAudioLibrary: (Int) -> Unit = {},
     onIncrementActiveDhikr: (DhikrEntity) -> Unit = {},
@@ -793,6 +797,55 @@ private fun IslamicCornerSubScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = "জান্নাতের বাগান খুলুন",
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenIslamicAcademy() }
+                            .testTag("amal_academy_entry")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Icon(
+                                    imageVector = Icons.Default.Star,
+                                    contentDescription = null,
+                                    tint = SoftGold,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "ইসলামিক একাডেমি (কুইজ ও পাঠ)",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        text = "ঈমান, নামাজ ও কুরআন শিক্ষার ইন্টারেক্টিভ কোর্স",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = "ইসলামিক একাডেমি খুলুন",
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(18.dp)
                             )

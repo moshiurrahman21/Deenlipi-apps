@@ -295,6 +295,28 @@ interface DinlipiDao {
     @Query("DELETE FROM ramadan_day_logs")
     suspend fun clearRamadanDayLogs()
 
+    // --- Islamic Knowledge Academy Progress (Sprint 3.10) ---
+    @Query("SELECT * FROM academy_progress ORDER BY updatedAt DESC")
+    fun observeAllAcademyProgress(): Flow<List<AcademyProgressEntity>>
+
+    @Query("SELECT * FROM academy_progress ORDER BY updatedAt DESC")
+    suspend fun getAllAcademyProgressOnce(): List<AcademyProgressEntity>
+
+    @Query("SELECT * FROM academy_progress WHERE lessonId = :lessonId LIMIT 1")
+    suspend fun getAcademyProgress(lessonId: String): AcademyProgressEntity?
+
+    @Query("SELECT * FROM academy_progress WHERE unitId = :unitId")
+    suspend fun getAcademyProgressForUnitOnce(unitId: String): List<AcademyProgressEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAcademyProgress(progress: AcademyProgressEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAcademyProgressList(list: List<AcademyProgressEntity>)
+
+    @Query("DELETE FROM academy_progress")
+    suspend fun clearAcademyProgress()
+
     // --- Prayer Records ---
     @Query("SELECT * FROM prayer_records WHERE date = :date")
     fun observePrayerRecordsForDate(date: String): Flow<List<PrayerRecordEntity>>
@@ -730,6 +752,7 @@ interface DinlipiDao {
         clearFocusSessions()
         clearFavoriteDuas()
         clearRamadanDayLogs()
+        clearAcademyProgress()
         upsertSettings(resetSettings)
         upsertHabit(defaultHabit)
     }
@@ -762,7 +785,8 @@ interface DinlipiDao {
         focusSessions: List<FocusSessionEntity> = emptyList(),
         quranDailyAyahProgress: List<QuranDailyAyahProgressEntity> = emptyList(),
         favoriteDuas: List<FavoriteDuaEntity> = emptyList(),
-        ramadanDayLogs: List<RamadanDayLogEntity> = emptyList()
+        ramadanDayLogs: List<RamadanDayLogEntity> = emptyList(),
+        academyProgress: List<AcademyProgressEntity> = emptyList()
     ) {
         clearDeeds()
         clearHabitLogs()
@@ -791,6 +815,7 @@ interface DinlipiDao {
         clearFocusSessions()
         clearFavoriteDuas()
         clearRamadanDayLogs()
+        clearAcademyProgress()
 
         upsertSettings(settings)
         insertDeeds(deeds)
@@ -825,5 +850,6 @@ interface DinlipiDao {
         insertFocusSessionsIgnore(focusSessions.distinctBy { it.dedupKey })
         insertFavoriteDuas(favoriteDuas.distinctBy { it.duaId })
         insertRamadanDayLogs(ramadanDayLogs.distinctBy { it.dateKey })
+        insertAcademyProgressList(academyProgress.distinctBy { it.lessonId })
     }
 }

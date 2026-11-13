@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -147,6 +148,7 @@ fun HomeScreen(
     onGoToGamification: () -> Unit = {},
     onGoToRamadanMode: () -> Unit = {},
     onGoToReflection: () -> Unit = {},
+    onGoToIslamicAcademy: () -> Unit = {},
     onNavigateToPendingDestination: ((Int, Int) -> Unit)? = null
 ) {
     var showDistrictPicker by remember { mutableStateOf(false) }
@@ -323,6 +325,13 @@ fun HomeScreen(
                 state = state,
                 onOpenFocus = onGoToFocus,
                 onQuickStart = onQuickStartFocus
+            )
+        }
+
+        // --- 5D. Islamic Knowledge Academy Card (Sprint 3.10) ---
+        item {
+            HomeIslamicAcademyCard(
+                onOpenAcademy = onGoToIslamicAcademy
             )
         }
 
@@ -1292,6 +1301,80 @@ private fun FocusHomeShortcutCard(
                 Spacer(modifier = Modifier.width(2.dp))
                 Text(
                     text = if (activeSnap != null) "খুলুন" else "শুরু",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 5D. Islamic Knowledge Academy Card (Sprint 3.10)
+// ----------------------------------------------------------------------------
+@Composable
+private fun HomeIslamicAcademyCard(
+    onOpenAcademy: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) { detectTapGestures { onOpenAcademy() } }
+            .semantics { onClick { onOpenAcademy(); true } }
+            .testTag("home_islamic_academy_card"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.5f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = DeepEmerald,
+                shape = CircleShape,
+                modifier = Modifier.size(46.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Star,
+                        contentDescription = "ইসলামিক একাডেমি",
+                        tint = SoftGold,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "ইসলামিক একাডেমি",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "ঈমান, নামাজ ও কুরআনের সহজ পাঠ ও কুইজ",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Button(
+                onClick = onOpenAcademy,
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.testTag("home_academy_start_btn")
+            ) {
+                Text(
+                    text = "শুরু করুন",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold
                 )

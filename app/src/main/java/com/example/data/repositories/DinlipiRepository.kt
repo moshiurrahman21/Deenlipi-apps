@@ -1,6 +1,7 @@
 package com.example.data.repositories
 
 import com.example.config.BengaliFormat
+import com.example.data.AcademyProgressEntity
 import com.example.data.ActiveFocusSessionEntity
 import com.example.data.AfterPrayerAmalLogEntity
 import com.example.data.AppSettingsEntity
@@ -37,6 +38,7 @@ import com.example.services.FocusSessionPhase
 import com.example.services.FocusSessionStatus
 import com.example.services.FocusTimerEngine
 import com.example.services.GardenType
+import com.example.services.IslamicAcademyService
 import com.example.services.JannahGardenService
 import com.example.services.LifeGrowthService
 import com.example.services.MasnunDuaItem
@@ -84,6 +86,7 @@ class DinlipiRepository(private val dao: DinlipiDao) {
     val activeFocusSessionFlow: Flow<ActiveFocusSessionEntity?> = dao.observeActiveFocusSession()
     val favoriteDuasFlow: Flow<List<FavoriteDuaEntity>> = dao.observeAllFavoriteDuas()
     val ramadanDayLogsFlow: Flow<List<RamadanDayLogEntity>> = dao.observeAllRamadanDayLogs()
+    val academyProgressFlow: Flow<List<AcademyProgressEntity>> = dao.observeAllAcademyProgress()
 
     sealed interface AddDuaToAmalResult {
         data class Added(val habit: HabitEntity) : AddDuaToAmalResult
@@ -1349,6 +1352,37 @@ class DinlipiRepository(private val dao: DinlipiDao) {
             updatedAt = System.currentTimeMillis()
         )
         dao.upsertRamadanDayLog(updated)
+    }
+
+    // --- Islamic Knowledge Academy Progress (Sprint 3.10) ---
+    suspend fun getAcademyProgress(lessonId: String): AcademyProgressEntity? {
+        return dao.getAcademyProgress(lessonId)
+    }
+
+    suspend fun recordAcademyLessonCompletion(
+        lessonId: String,
+        unitId: String,
+        scorePercent: Int,
+        xpEarned: Int
+    ): AcademyProgressEntity {
+        val existing = dao.getAcademyProgress(lessonId)
+        val repCount = (existing?.repetitionsCount ?: 0) + 1
+        val now = System.currentTimeMillis()
+        val nextReview = IslamicAcademyService.getNextReviewTimeMillis(repCount, now)
+        val updated = AcademyProgressEntity(
+            lessonId = lessonId,
+            unitId = unitId,
+            isUnlocked = true,
+            isCompleted = true,
+            scorePercent = maxOf(scorePercent, existing?.scorePercent ?: 0),
+            xpEarned = maxOf(xpEarned, existing?.xpEarned ?: 0),
+            completedAtMillis = now,
+            nextReviewAtMillis = nextReview,
+            repetitionsCount = repCount,
+            updatedAt = now
+        )
+        dao.upsertAcademyProgress(updated)
+        return updated
     }
 
     companion object {

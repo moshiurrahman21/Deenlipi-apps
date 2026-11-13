@@ -2,6 +2,7 @@ package com.example.services
 
 import com.example.config.AppConfig
 import com.example.config.BengaliFormat
+import com.example.data.AcademyProgressEntity
 import com.example.data.AfterPrayerAmalLogEntity
 import com.example.data.AppSettingsEntity
 import com.example.data.DeedEntity
@@ -68,7 +69,8 @@ data class DinlipiBackupPayload(
     val focusSessions: List<FocusSessionEntity> = emptyList(),
     val quranDailyAyahProgress: List<QuranDailyAyahProgressEntity> = emptyList(),
     val favoriteDuas: List<FavoriteDuaEntity> = emptyList(),
-    val ramadanDayLogs: List<RamadanDayLogEntity> = emptyList()
+    val ramadanDayLogs: List<RamadanDayLogEntity> = emptyList(),
+    val academyProgress: List<AcademyProgressEntity> = emptyList()
 )
 
 data class BackupPreviewSummary(
@@ -125,7 +127,8 @@ object BackupRestoreService {
             focusSessions = dao.getAllFocusSessionsOnce(),
             quranDailyAyahProgress = dao.getAllQuranDailyAyahProgressOnce(),
             favoriteDuas = dao.getAllFavoriteDuasOnce(),
-            ramadanDayLogs = dao.getAllRamadanDayLogsOnce()
+            ramadanDayLogs = dao.getAllRamadanDayLogsOnce(),
+            academyProgress = dao.getAllAcademyProgressOnce()
         )
         return adapter.toJson(payload)
     }
@@ -281,7 +284,8 @@ object BackupRestoreService {
                 "${it.dateKey}_${it.surahNumber}_${it.ayahNumber}_${it.progressType}"
             },
             favoriteDuas = payload.favoriteDuas.distinctBy { it.duaId },
-            ramadanDayLogs = payload.ramadanDayLogs.distinctBy { it.dateKey }
+            ramadanDayLogs = payload.ramadanDayLogs.distinctBy { it.dateKey },
+            academyProgress = payload.academyProgress.distinctBy { it.lessonId }
         )
         DinlipiRepository.ensureDefaultDhikrsSeeded(dao)
     }

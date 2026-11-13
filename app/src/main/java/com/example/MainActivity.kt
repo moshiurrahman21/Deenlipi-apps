@@ -65,6 +65,7 @@ import com.example.services.DinlipiAudioController
 import com.example.services.FocusCategory
 import com.example.services.FocusTimerEngine
 import com.example.services.GardenType
+import com.example.services.IslamicAcademyService
 import com.example.services.NotificationDeepLink
 import com.example.services.QuranService
 import com.example.services.ReminderService
@@ -79,6 +80,8 @@ import com.example.ui.screens.DigitalTasbihScreen
 import com.example.ui.screens.FocusSessionScreen
 import com.example.ui.screens.GardenScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.InteractiveLessonScreen
+import com.example.ui.screens.IslamicAcademyScreen
 import com.example.ui.screens.MasnunDuaScreen
 import com.example.ui.screens.MiniAudioPlayerBar
 import com.example.ui.screens.MorningEveningAdhkarScreen
@@ -161,6 +164,8 @@ fun DinlipiAppRoot(
     val quranDailyProgressSummary by viewModel.quranDailyProgressSummary.collectAsStateWithLifecycle()
     val quranWeeklyProgress by viewModel.quranWeeklyProgress.collectAsStateWithLifecycle()
     val wellbeingState by viewModel.wellbeingState.collectAsStateWithLifecycle()
+    val academyProgress by viewModel.academyProgress.collectAsStateWithLifecycle()
+    val academyStats by viewModel.academyStats.collectAsStateWithLifecycle()
     val focusPhaseCueEvent by viewModel.focusPhaseCueEvent.collectAsStateWithLifecycle()
     val audioState by DinlipiAudioController.uiState.collectAsStateWithLifecycle()
     val surahsMeta = remember { QuranService.getSurahsMeta(context) }
@@ -622,6 +627,37 @@ fun DinlipiAppRoot(
                                 onBack = { activeFullScreen = null }
                             )
                         }
+                        activeFullScreen == "academy" -> {
+                            IslamicAcademyScreen(
+                                stats = academyStats,
+                                progressList = academyProgress,
+                                onOpenLesson = { lessonId ->
+                                    activeFullScreen = "academy_lesson_$lessonId"
+                                },
+                                onBack = { activeFullScreen = null }
+                            )
+                        }
+                        activeFullScreen!!.startsWith("academy_lesson_") -> {
+                            val lessonId = activeFullScreen!!.removePrefix("academy_lesson_")
+                            val lesson = IslamicAcademyService.getLessonById(lessonId)
+                            if (lesson != null) {
+                                InteractiveLessonScreen(
+                                    lesson = lesson,
+                                    arabicFontStyleId = state.settings.quranArabicFontStyle,
+                                    onLessonCompleted = { score, xp ->
+                                        viewModel.completeAcademyLesson(
+                                            lessonId = lesson.id,
+                                            unitId = lesson.unitId,
+                                            scorePercent = score,
+                                            xpEarned = xp
+                                        )
+                                    },
+                                    onClose = { activeFullScreen = "academy" }
+                                )
+                            } else {
+                                activeFullScreen = "academy"
+                            }
+                        }
                     }
                 } else {
                     when (selectedTab) {
@@ -689,6 +725,9 @@ fun DinlipiAppRoot(
                             },
                             onGoToRamadanMode = {
                                 activeFullScreen = "ramadan_mode"
+                            },
+                            onGoToIslamicAcademy = {
+                                activeFullScreen = "academy"
                             },
                             onGoToReflection = {},
                             onNavigateToPendingDestination = { tabIdx, subTabIdx ->
@@ -830,6 +869,9 @@ fun DinlipiAppRoot(
                         },
                         onOpenJannahGarden = {
                             activeFullScreen = "garden_JANNAH"
+                        },
+                        onOpenIslamicAcademy = {
+                            activeFullScreen = "academy"
                         },
                         onOpenRamadanMode = {
                             activeFullScreen = "ramadan_mode"
