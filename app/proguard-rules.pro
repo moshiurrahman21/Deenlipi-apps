@@ -13,6 +13,8 @@
     public <init>(com.squareup.moshi.Moshi);
     public <init>(com.squareup.moshi.Moshi, java.lang.reflect.Type[]);
 }
+-keep @com.squareup.moshi.JsonClass class * { *; }
+-keep class *JsonAdapter { *; }
 -keep class com.example.data.** { *; }
 -keep class com.example.services.DinlipiBackupPayload { *; }
 -keep class com.example.services.DinlipiBackupPayloadJsonAdapter { *; }

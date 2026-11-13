@@ -1,8 +1,8 @@
 # Dinlipi (দিনলিপি) — Autonomous Project Tracker
 
-Last Updated: 2026-11-12  
-Active Baseline Tag: `v3.7-stable`  
-Active Branch: Moving to Sprint 3.8  
+Last Updated: 2026-11-13  
+Active Baseline Tag: `v3.8-stable`  
+Active Branch: `sprint/3.8-release-readiness` / `dinlipi-sprint-3.8-stable`  
 Database Schema Version: `14` (`app/schemas/com.example.data.DinlipiDatabase/14.json`)  
 
 ---
@@ -18,8 +18,8 @@ Database Schema Version: `14` (`app/schemas/com.example.data.DinlipiDatabase/14.
 | 3.4 | Dinlipi Gamification System (Noor Tiers, Missions, Milestones + Strict Jannah vs Life Growth Separation) | Completed | `sprint/3.4-gamification-system` / `v3.4-stable` | `dinlipi-sprint-3.4-stable.zip` | 5 Noor tiers, 5 daily + 4 weekly missions, 8 milestones, 146/146 tests, 0 lint errors |
 | 3.5 | Complete Ramadan Special Mode | Completed | `sprint/3.5-ramadan-mode` / `v3.5-stable` | `dinlipi-sprint-3.5-stable.zip` | Astronomical Sehri/Iftar countdown, `±2` Hijri offset, Taraweeh & 30-Juz Khatam, DB v13, 153/153 tests, 0 lint errors |
 | 3.6 | Reflection, Wellbeing & Life Improvement | Completed | `sprint/3.6-reflection-wellbeing` / `v3.6-stable` | `dinlipi-sprint-3.6-stable.zip` | Guided Daily Muhasabah, mood/gratitude analytics, Digital Wellbeing synergy, task/habit conversion, DB v14, 158/158 tests, 0 lint errors |
-| 3.7 | Complete App Integration & Full Regression QA | **Completed** | `sprint/3.7-integration-qa` / `v3.7-stable` | `dinlipi-sprint-3.7-stable.zip` | Full migration chain v1..v14, notification deep-links, subtab targets, 164/164 tests, 0 lint errors |
-| 3.8 | Android Release Readiness & Final Sign-off | **Next** | Pending Sprint 3.8 inception | Planned `v3.8-stable` | ProGuard/R8, manifest, permissions, release checklist (no Play Store upload without user) |
+| 3.7 | Complete App Integration & Full Regression QA | Completed | `sprint/3.7-integration-qa` / `v3.7-stable` | `dinlipi-sprint-3.7-stable.zip` | Full migration chain v1..v14, notification deep-links, subtab targets, 164/164 tests, 0 lint errors |
+| 3.8 | Android Release Readiness & Final Sign-off | **Completed** | `sprint/3.8-release-readiness` / `v3.8-stable` | `dinlipi-sprint-3.8-stable.zip` | R8 minification verified, 0 lint vital fatal issues, 168/168 tests, release signing guide ready |
 
 ---
 

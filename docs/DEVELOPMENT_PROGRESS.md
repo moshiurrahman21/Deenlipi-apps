@@ -32,5 +32,11 @@
   - Unified all cross-module transitions: singleTop MainActivity with `onNewIntent`, `NotificationDeepLink` with direct subtab routing in `ReminderService.kt`, subtab targeting for Pending Nudge items (`HomeScreen.kt`), overlay clearing on Garden module navigation, and full ViewModel runtime state re-sync on backup restore/fresh reset.
   - Added comprehensive `Sprint37IntegrationQaTest.kt` with 6 exhaustive suites (v1..v14 real SQLite migration chain, 28-entity full backup round-trip, notification deep-linking, domain guardrails, 320dp 1.3x font scale UI under Light and Dark themes).
   - Verified sequentially (`164/164` tests across `21` suites, `lintDebug` `0 errors, 166 warnings`, `app-debug.apk` `26,485,972` bytes).
-- **Sprint 3.8 (Up Next):** Release Readiness, R8/ProGuard Verification & Release Sign-off.
+- **Sprint 3.8 (`v3.8-stable`, DB `v14`, Backup Schema `14`):**
+  - Hardened `app/proguard-rules.pro` with explicit retention for Moshi `@JsonClass` models and `*JsonAdapter` classes.
+  - Executed R8 release minification (`:app:minifyReleaseWithR8`) with `isMinifyEnabled = true` and `isShrinkResources = true` — passed cleanly with 0 bytecode/reflection issues and generated production mapping outputs.
+  - Executed `:app:lintVitalRelease` — passed with 0 fatal lint issues.
+  - Added `Sprint38ReleaseReadinessTest.kt` verifying production manifest, Room schema completeness (1..14), privacy protection in share cards, and authentic Islamic content datasets.
+  - Executed full test suite (`168/168` tests passed across `22` suites, `lintDebug` 0 errors, debug APK `26,485,972` bytes).
+  - Documented release signing guide and physical device manual QA protocol. Release pipeline is fully primed for user sign-off.
 
