@@ -31,6 +31,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +58,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.services.InspirationQuote
 import com.example.services.IslamicInspirationShareService
+import com.example.services.QuoteCategory
 import com.example.services.ShareCardRenderer
 import com.example.services.ShareCardTemplate
 import com.example.ui.theme.CardWhite
@@ -72,11 +75,30 @@ fun ShareCardDialog(
 ) {
     val context = LocalContext.current
     var selectedTemplate by remember { mutableStateOf(ShareCardTemplate.EMERALD_GOLD) }
-    var selectedQuote by remember {
-        mutableStateOf(initialQuote ?: IslamicInspirationShareService.curatedQuotes.first())
+
+    val allQuotes = remember(initialQuote) {
+        if (initialQuote != null && IslamicInspirationShareService.curatedQuotes.none { it.id == initialQuote.id }) {
+            listOf(initialQuote) + IslamicInspirationShareService.curatedQuotes
+        } else {
+            IslamicInspirationShareService.curatedQuotes
+        }
     }
+
+    var selectedQuote by remember {
+        mutableStateOf(initialQuote ?: allQuotes.first())
+    }
+
+    var selectedCategoryFilter by remember {
+        mutableStateOf<QuoteCategory?>(initialQuote?.category)
+    }
+
     var customNote by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
+
+    val displayedQuotes = remember(allQuotes, selectedCategoryFilter) {
+        if (selectedCategoryFilter == null) allQuotes
+        else allQuotes.filter { it.category == selectedCategoryFilter }
+    }
 
     // Live preview bitmap
     val previewBitmap = remember(selectedTemplate, selectedQuote, customNote) {
@@ -95,7 +117,8 @@ fun ShareCardDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
-                .padding(vertical = 20.dp),
+                .padding(vertical = 20.dp)
+                .testTag("share_card_dialog_surface"),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = 8.dp
@@ -121,13 +144,13 @@ fun ShareCardDialog(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "ইসলামিক কার্ড শেয়ার",
+                            text = if (selectedQuote.category == QuoteCategory.EID) "ঈদ মোবারক কার্ড তৈরি করুন" else "ইসলামিক কার্ড শেয়ার",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.testTag("share_card_close_btn")) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "বন্ধ করুন",
@@ -142,7 +165,8 @@ fun ShareCardDialog(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(1f),
+                        .aspectRatio(1f)
+                        .testTag("share_card_preview_card"),
                     shape = RoundedCornerShape(12.dp),
                     elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                 ) {
@@ -165,9 +189,11 @@ fun ShareCardDialog(
                 Spacer(modifier = Modifier.height(6.dp))
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("share_card_templates_row")
                 ) {
-                    items(ShareCardTemplate.values()) { tmpl ->
+                    items(ShareCardTemplate.entries.toTypedArray()) { tmpl ->
                         val isSelected = tmpl == selectedTemplate
                         Surface(
                             color = if (isSelected) DeepEmerald else MaterialTheme.colorScheme.surfaceVariant,
@@ -176,7 +202,9 @@ fun ShareCardDialog(
                                 1.dp,
                                 if (isSelected) SoftGold else MaterialTheme.colorScheme.outlineVariant
                             ),
-                            modifier = Modifier.clickable { selectedTemplate = tmpl }
+                            modifier = Modifier
+                                .clickable { selectedTemplate = tmpl }
+                                .testTag("template_${tmpl.id}")
                         ) {
                             Text(
                                 text = tmpl.titleBn,
@@ -191,9 +219,9 @@ fun ShareCardDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Quote Selector (Curated list)
+                // Category Filter Row
                 Text(
-                    text = "বাণী নির্বাচন করুন:",
+                    text = "বিষয় বা বিভাগ:",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -201,9 +229,45 @@ fun ShareCardDialog(
                 Spacer(modifier = Modifier.height(6.dp))
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("share_card_categories_row")
                 ) {
-                    items(IslamicInspirationShareService.curatedQuotes) { q ->
+                    item {
+                        FilterChip(
+                            selected = selectedCategoryFilter == null,
+                            onClick = { selectedCategoryFilter = null },
+                            label = { Text("সব") },
+                            modifier = Modifier.testTag("category_filter_all")
+                        )
+                    }
+                    items(QuoteCategory.entries.toTypedArray()) { cat ->
+                        FilterChip(
+                            selected = selectedCategoryFilter == cat,
+                            onClick = { selectedCategoryFilter = cat },
+                            label = { Text(cat.labelBn) },
+                            modifier = Modifier.testTag("category_filter_${cat.name}")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Quote Selector (Curated list)
+                Text(
+                    text = "বাণী বা বার্তা নির্বাচন করুন:",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("share_card_quotes_row")
+                ) {
+                    items(displayedQuotes) { q ->
                         val isSelected = q.id == selectedQuote.id
                         Surface(
                             color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
@@ -212,7 +276,9 @@ fun ShareCardDialog(
                                 1.dp,
                                 if (isSelected) SoftGold else MaterialTheme.colorScheme.outlineVariant
                             ),
-                            modifier = Modifier.clickable { selectedQuote = q }
+                            modifier = Modifier
+                                .clickable { selectedQuote = q }
+                                .testTag("quote_${q.id}")
                         ) {
                             Text(
                                 text = "${q.category.labelBn} (${q.sourceBn})",
@@ -227,14 +293,21 @@ fun ShareCardDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Optional Custom Reflection Note
+                // Contextual Note / Sender name
+                val isEid = selectedQuote.category == QuoteCategory.EID
                 OutlinedTextField(
                     value = customNote,
                     onValueChange = { customNote = it },
-                    label = { Text("ব্যক্তিগত নোট বা অনুভূতি (ঐচ্ছিক)") },
-                    placeholder = { Text("যেমন: আলহামদুলিল্লাহ, আজকের দিনটি প্রশান্তিতে কাটুক।") },
+                    label = {
+                        Text(if (isEid) "শুভেচ্ছা প্রেরকের নাম (ঐচ্ছিক)" else "ব্যক্তিগত অনুভূতি বা নোট (ঐচ্ছিক)")
+                    },
+                    placeholder = {
+                        Text(if (isEid) "যেমন: মুসাফির ও পরিবার" else "যেমন: আলহামদুলিল্লাহ, আজকের দিনটি প্রশান্তিতে কাটুক।")
+                    },
                     maxLines = 2,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("share_card_custom_note_input")
                 )
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -255,7 +328,9 @@ fun ShareCardDialog(
                                 onFailure = { Toast.makeText(context, "সংরক্ষণ করা যায়নি", Toast.LENGTH_SHORT).show() }
                             )
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("share_card_save_gallery_button"),
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                     ) {

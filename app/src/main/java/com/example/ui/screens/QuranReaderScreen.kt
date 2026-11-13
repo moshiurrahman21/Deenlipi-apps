@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.VolumeUp
@@ -84,9 +85,12 @@ import com.example.config.BengaliFormat
 import com.example.data.QuranBookmarkEntity
 import com.example.data.QuranGoalEntity
 import com.example.services.Ayah
+import com.example.services.InspirationQuote
+import com.example.services.QuoteCategory
 import com.example.services.QuranService
 import com.example.services.SurahDetail
 import com.example.services.SurahMeta
+import com.example.ui.dialogs.ShareCardDialog
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DeepEmerald
 import com.example.ui.theme.LightGreen
@@ -221,6 +225,7 @@ fun QuranReaderScreen(
 
     val listState = rememberLazyListState()
     val latestTodayReadAyahs by rememberUpdatedState(todayReadAyahNumbers)
+    var shareCardQuote by remember { mutableStateOf<InspirationQuote?>(null) }
 
     // Scroll to initial Ayah once loaded
     LaunchedEffect(surahDetail, initialAyahNumber) {
@@ -513,6 +518,15 @@ fun QuranReaderScreen(
                                 bookmarkNoteText = ""
                             }
                         },
+                        onShareClick = {
+                            shareCardQuote = InspirationQuote(
+                                id = "ayah_${detail.number}_${ayah.numberInSurah}",
+                                arabicText = QuranService.formatAyahArabicForDisplay(detail.number, ayah.numberInSurah, ayah.textAr),
+                                bengaliText = ayah.textBn,
+                                sourceBn = "সূরা ${detail.nameBn}: আয়াত ${BengaliFormat.number(ayah.numberInSurah)}",
+                                category = QuoteCategory.QURAN
+                            )
+                        },
                         onReadAction = {
                             onRecordRead(detail.number, ayah.numberInSurah, detail.nameBn, detail.nameAr)
                         }
@@ -761,6 +775,13 @@ fun QuranReaderScreen(
             }
         )
     }
+
+    if (shareCardQuote != null) {
+        ShareCardDialog(
+            initialQuote = shareCardQuote,
+            onDismiss = { shareCardQuote = null }
+        )
+    }
 }
 
 @Composable
@@ -864,6 +885,7 @@ private fun AyahCard(
     isReadToday: Boolean = false,
     onPlayClick: () -> Unit,
     onBookmarkClick: () -> Unit,
+    onShareClick: () -> Unit,
     onReadAction: () -> Unit
 ) {
     Card(
@@ -976,6 +998,21 @@ private fun AyahCard(
                             imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                             contentDescription = "বুকমার্ক",
                             tint = if (isBookmarked) SoftGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    // Share single Ayah visual card button
+                    IconButton(
+                        onClick = onShareClick,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("ayah_share_btn_${ayah.numberInSurah}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "আয়াত শেয়ার কার্ড তৈরি করুন",
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
                     }

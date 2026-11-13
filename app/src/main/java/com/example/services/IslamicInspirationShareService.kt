@@ -17,6 +17,8 @@ import com.example.config.AppConfig
 enum class QuoteCategory(val labelBn: String) {
     QURAN("কুরআনের বাণী"),
     HADITH("হাদিসের বাণী"),
+    DUA("মাসনূন দুআ"),
+    EID("ঈদ ও উৎসব"),
     REFLECTION("আত্মচিন্তা ও অনুপ্রেরণা")
 }
 
@@ -25,7 +27,8 @@ data class InspirationQuote(
     val arabicText: String? = null,
     val bengaliText: String,
     val sourceBn: String,
-    val category: QuoteCategory
+    val category: QuoteCategory,
+    val transliteration: String? = null
 )
 
 enum class ShareCardTemplate(val id: String, val titleBn: String) {
@@ -122,6 +125,43 @@ object IslamicInspirationShareService {
             bengaliText = "নিয়মিত ছোট পদক্ষেপে অটল থাকা বড় কিন্তু অনিয়মিত প্রচেষ্টার চেয়ে বহুগুণ শ্রেষ্ঠ।",
             sourceBn = "দিনলিপি আত্মউন্নয়ন চিন্তা",
             category = QuoteCategory.REFLECTION
+        ),
+        InspirationQuote(
+            id = "eid_1",
+            arabicText = "تَقَبَّلَ اللَّهُ مِنَّا وَمِنْكُمْ",
+            bengaliText = "আল্লাহ আমাদের ও আপনাদের নেক আমলসমূহ কবুল করুন। পবিত্র ঈদের বরকতময় শুভেচ্ছা!",
+            sourceBn = "সহীহ আত-তারগীব: ৯৫৪ (সাহাবিদের আমল)",
+            category = QuoteCategory.EID
+        ),
+        InspirationQuote(
+            id = "eid_2",
+            arabicText = "اللَّهُ أَكْبَرُ اللَّهُ أَكْبَرُ لَا إِلَهَ إِلَّا اللَّهُ وَاللَّهُ أَكْبَرُ اللَّهُ أَكْبَرُ وَلِلَّهِ الْحَمْدُ",
+            bengaliText = "আল্লাহ মহান, আল্লাহ মহান; আল্লাহ ছাড়া কোনো উপাস্য নেই; আল্লাহ মহান, আল্লাহ মহান; এবং সমস্ত প্রশংসা আল্লাহর।",
+            sourceBn = "মুসান্নাফ ইবনে আবি শাইবাহ্: ৫৬৯৮ (সহীহ সনদে তাকবীর)",
+            category = QuoteCategory.EID
+        ),
+        InspirationQuote(
+            id = "eid_3",
+            arabicText = null,
+            bengaliText = "ঈদ মুবারক! আল্লাহ তাআলা আপনার ও আপনার পরিবারের জীবনে অফুরন্ত রহমত, মাগফিরাত ও চিরন্তন শান্তি বর্ষণ করুন।",
+            sourceBn = "দিনলিপি ঈদ শুভেচ্ছা বার্তা",
+            category = QuoteCategory.EID
+        ),
+        InspirationQuote(
+            id = "dua_curated_1",
+            arabicText = "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ",
+            bengaliText = "হে আমাদের রব! আমাদের দুনিয়াতে কল্যাণ দিন এবং আখিরাতেও কল্যাণ দিন এবং আমাদেরকে জাহান্নামের আযাব থেকে রক্ষা করুন।",
+            sourceBn = "সূরা আল-বাকারা: ২০১ / সহীহ বুখারী: ৪৫২২",
+            category = QuoteCategory.DUA,
+            transliteration = "রাব্বানা আতিনা ফিদ-দুনয়া হাসানাতাওঁ ওয়া ফিল আখিরাতি হাসানাতাওঁ ওয়া কিনা আযাবান নার"
+        ),
+        InspirationQuote(
+            id = "dua_curated_2",
+            arabicText = "اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا وَرِزْقًا طَيِّبًا وَعَمَلًا مُتَقَبَّلًا",
+            bengaliText = "হে আল্লাহ! আমি আপনার কাছে উপকারী জ্ঞান, পবিত্র রিযিক এবং কবুলযোগ্য আমল প্রার্থনা করছি।",
+            sourceBn = "সুনান ইবনে মাজাহ: ৯২৫",
+            category = QuoteCategory.DUA,
+            transliteration = "আল্লাহুম্মা ইন্নি আসআলুকা ইলমান নাফি'আ, ওয়া রিজকান ত্বাইয়্যিবা, ওয়া আমালাম মুতাক্বাব্বালা"
         )
     )
 
@@ -370,11 +410,20 @@ object IslamicInspirationShareService {
             if (!quote.arabicText.isNullOrBlank()) {
                 append("${quote.arabicText}\n\n")
             }
-            append("“${quote.bengaliText}”\n")
+            if (!quote.transliteration.isNullOrBlank()) {
+                append("উচ্চারণ: ${quote.transliteration}\n\n")
+            }
+            val formattedBengali = if (quote.category == QuoteCategory.EID && quote.arabicText == null) {
+                quote.bengaliText
+            } else {
+                "“${quote.bengaliText}”"
+            }
+            append("$formattedBengali\n")
             append("— ${quote.sourceBn}\n")
             val cleanNote = customNote?.trim()
             if (!cleanNote.isNullOrBlank()) {
-                append("\nব্যক্তিগত অনুভূতি: $cleanNote\n")
+                val label = if (quote.category == QuoteCategory.EID) "শুভেচ্ছান্তে" else "ব্যক্তিগত অনুভূতি"
+                append("\n$label: $cleanNote\n")
             }
             append("\n${AppConfig.APP_NAME_BN} · ${AppConfig.APP_NAME}\n")
             append("${AppConfig.SHARE_CARD_BRAND_TAGLINE_BN}\n")
@@ -452,26 +501,45 @@ object IslamicInspirationShareService {
         if (!quote.arabicText.isNullOrBlank()) {
             val arPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = arabicColor
-                textSize = 44f
+                textSize = 42f
                 textAlign = Paint.Align.CENTER
                 typeface = arTf
             }
-            drawWrappedText(canvas, quote.arabicText, 540f, currentY, 820f, arPaint, 84f)
+            drawWrappedText(canvas, quote.arabicText, 540f, currentY, 820f, arPaint, 80f)
             val lineCount = estimateLineCount(quote.arabicText, 820f, arPaint)
-            currentY += lineCount * 84f + 26f
+            currentY += lineCount * 80f + 24f
+        }
+
+        // Transliteration if available (e.g. for Masnun Duas)
+        if (!quote.transliteration.isNullOrBlank()) {
+            val trPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textColor
+                alpha = 210
+                textSize = 28f
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create(bnTf, Typeface.ITALIC)
+            }
+            val trText = "উচ্চারণ: ${quote.transliteration}"
+            drawWrappedText(canvas, trText, 540f, currentY, 820f, trPaint, 42f)
+            val trLines = estimateLineCount(trText, 820f, trPaint)
+            currentY += trLines * 42f + 20f
         }
 
         // Bengali translation / text
         val bnPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = textColor
-            textSize = 38f
+            textSize = 36f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(bnTf, Typeface.BOLD)
         }
-        val quoteTextWithQuotes = "“${quote.bengaliText}”"
-        drawWrappedText(canvas, quoteTextWithQuotes, 540f, currentY, 800f, bnPaint, 56f)
+        val quoteTextWithQuotes = if (quote.category == QuoteCategory.EID && quote.arabicText == null) {
+            quote.bengaliText
+        } else {
+            "“${quote.bengaliText}”"
+        }
+        drawWrappedText(canvas, quoteTextWithQuotes, 540f, currentY, 800f, bnPaint, 52f)
         val bnLines = estimateLineCount(quoteTextWithQuotes, 800f, bnPaint)
-        currentY += bnLines * 56f + 40f
+        currentY += bnLines * 52f + 36f
 
         // Source / Reference
         val srcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -481,9 +549,9 @@ object IslamicInspirationShareService {
             typeface = bnTf
         }
         canvas.drawText("— ${quote.sourceBn}", 540f, currentY, srcPaint)
-        currentY += 50f
+        currentY += 48f
 
-        // Optional custom reflection note
+        // Optional custom reflection note or Eid greeting sender
         if (!customNote.isNullOrBlank()) {
             val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = textColor
@@ -492,7 +560,8 @@ object IslamicInspirationShareService {
                 textAlign = Paint.Align.CENTER
                 typeface = bnTf
             }
-            drawWrappedText(canvas, "দিনলিপি নোট: $customNote", 540f, currentY, 780f, notePaint, 40f)
+            val notePrefix = if (quote.category == QuoteCategory.EID) "শুভেচ্ছান্তে:" else "দিনলিপি নোট:"
+            drawWrappedText(canvas, "$notePrefix $customNote", 540f, currentY, 780f, notePaint, 40f)
         }
     }
 

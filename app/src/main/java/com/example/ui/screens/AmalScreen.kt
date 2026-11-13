@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -97,6 +98,7 @@ import com.example.services.TasbihCompletionCueHelper
 import com.example.ui.theme.arabicTextStyle
 import com.example.state.DinlipiUiState
 import com.example.ui.components.DinlipiDatePickerField
+import com.example.ui.dialogs.ShareCardDialog
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DarkText
 import com.example.ui.theme.DeepEmerald
@@ -145,6 +147,7 @@ fun AmalScreen(
     onOpenDuaLibrary: () -> Unit = {},
     onOpenJannahGarden: () -> Unit = {},
     onOpenIslamicAcademy: () -> Unit = {},
+    onOpenShareCards: () -> Unit = {},
     onOpenRamadanMode: () -> Unit = {},
     onOpenAudioLibrary: (Int) -> Unit = {},
     onPlaySurahAudio: (SurahMeta) -> Unit = {},
@@ -162,6 +165,7 @@ fun AmalScreen(
 
     var activeReaderSurahNumber by remember { mutableStateOf<Int?>(null) }
     var activeReaderAyahNumber by remember { mutableStateOf(1) }
+    var showShareCardDialog by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScrollableTabRow(
@@ -273,6 +277,7 @@ fun AmalScreen(
                 onOpenDuaLibrary = onOpenDuaLibrary,
                 onOpenJannahGarden = onOpenJannahGarden,
                 onOpenIslamicAcademy = onOpenIslamicAcademy,
+                onOpenShareCards = { showShareCardDialog = true },
                 onOpenRamadanMode = onOpenRamadanMode,
                 onOpenAudioLibrary = onOpenAudioLibrary,
                 onIncrementActiveDhikr = onIncrementActiveDhikr,
@@ -293,6 +298,12 @@ fun AmalScreen(
                 onDeleteSavingsGoal = onDeleteSavingsGoal
             )
         }
+    }
+
+    if (showShareCardDialog) {
+        ShareCardDialog(
+            onDismiss = { showShareCardDialog = false }
+        )
     }
 }
 
@@ -604,6 +615,7 @@ private fun IslamicCornerSubScreen(
     onOpenDuaLibrary: () -> Unit = {},
     onOpenJannahGarden: () -> Unit = {},
     onOpenIslamicAcademy: () -> Unit = {},
+    onOpenShareCards: () -> Unit = {},
     onOpenRamadanMode: () -> Unit = {},
     onOpenAudioLibrary: (Int) -> Unit = {},
     onIncrementActiveDhikr: (DhikrEntity) -> Unit = {},
@@ -847,6 +859,55 @@ private fun IslamicCornerSubScreen(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = "ইসলামিক একাডেমি খুলুন",
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenShareCards() }
+                            .testTag("amal_share_card_entry")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "ইসলামিক ও ঈদ কার্ড তৈরি করুন",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "কুরআন, হাদিস, দুআ ও ঈদের শুভেচ্ছা কার্ড সামাজিক মাধ্যমে শেয়ার",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = "শেয়ার কার্ড তৈরি করুন",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
                         }

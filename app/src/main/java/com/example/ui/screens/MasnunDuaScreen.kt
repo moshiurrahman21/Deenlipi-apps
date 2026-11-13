@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -68,8 +69,11 @@ import androidx.compose.ui.unit.sp
 import com.example.config.BengaliFormat
 import com.example.data.HabitEntity
 import com.example.services.DuaCategory
+import com.example.services.InspirationQuote
 import com.example.services.MasnunDuaItem
 import com.example.services.MasnunDuaService
+import com.example.services.QuoteCategory
+import com.example.ui.dialogs.ShareCardDialog
 import com.example.ui.theme.arabicTextStyle
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -88,6 +92,7 @@ fun MasnunDuaScreen(
 
     var detailDua by remember { mutableStateOf<MasnunDuaItem?>(null) }
     var targetDialogDua by remember { mutableStateOf<MasnunDuaItem?>(null) }
+    var shareDuaQuote by remember { mutableStateOf<InspirationQuote?>(null) }
 
     val linkedHabitsByDuaId = remember(habits) {
         habits.filter { !it.archived && !it.sourceDuaId.isNullOrBlank() }
@@ -310,7 +315,17 @@ fun MasnunDuaScreen(
                             arabicFontStyleId = arabicFontStyleId,
                             onToggleFavorite = { onToggleFavorite(dua.id) },
                             onViewDetails = { detailDua = dua },
-                            onOpenAddToAmal = { targetDialogDua = dua }
+                            onOpenAddToAmal = { targetDialogDua = dua },
+                            onOpenShareCard = {
+                                shareDuaQuote = InspirationQuote(
+                                    id = "dua_${dua.id}",
+                                    arabicText = dua.arabicText,
+                                    bengaliText = dua.meaningBn,
+                                    sourceBn = "${dua.titleBn} (${dua.referenceBn})",
+                                    category = QuoteCategory.DUA,
+                                    transliteration = dua.pronunciationBn
+                                )
+                            }
                         )
                     }
                 }
@@ -333,6 +348,16 @@ fun MasnunDuaScreen(
                 detailDua = null
                 targetDialogDua = selectedDua
             },
+            onOpenShareCard = {
+                shareDuaQuote = InspirationQuote(
+                    id = "dua_${selectedDua.id}",
+                    arabicText = selectedDua.arabicText,
+                    bengaliText = selectedDua.meaningBn,
+                    sourceBn = "${selectedDua.titleBn} (${selectedDua.referenceBn})",
+                    category = QuoteCategory.DUA,
+                    transliteration = selectedDua.pronunciationBn
+                )
+            },
             onDismiss = { detailDua = null }
         )
     }
@@ -349,6 +374,13 @@ fun MasnunDuaScreen(
             onDismiss = { targetDialogDua = null }
         )
     }
+
+    if (shareDuaQuote != null) {
+        ShareCardDialog(
+            initialQuote = shareDuaQuote,
+            onDismiss = { shareDuaQuote = null }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -360,7 +392,8 @@ private fun DuaLibraryCard(
     arabicFontStyleId: String,
     onToggleFavorite: () -> Unit,
     onViewDetails: () -> Unit,
-    onOpenAddToAmal: () -> Unit
+    onOpenAddToAmal: () -> Unit,
+    onOpenShareCard: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -522,6 +555,18 @@ private fun DuaLibraryCard(
                 ) {
                     Text("বিস্তারিত")
                 }
+                OutlinedButton(
+                    onClick = onOpenShareCard,
+                    modifier = Modifier.testTag("dua_share_${dua.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("কার্ড শেয়ার")
+                }
                 Button(
                     onClick = onOpenAddToAmal,
                     colors = ButtonDefaults.buttonColors(
@@ -551,6 +596,7 @@ private fun DuaDetailsDialog(
     arabicFontStyleId: String,
     onToggleFavorite: () -> Unit,
     onAddOrUpdateAmal: () -> Unit,
+    onOpenShareCard: () -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -644,14 +690,28 @@ private fun DuaDetailsDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = onAddOrUpdateAmal,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            ) {
-                Text(if (linkedHabit != null) "আমল লক্ষ্য আপডেট" else "আমলে যোগ করুন")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onOpenShareCard,
+                    modifier = Modifier.testTag("dua_detail_share_${dua.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("কার্ড শেয়ার")
+                }
+                Button(
+                    onClick = onAddOrUpdateAmal,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Text(if (linkedHabit != null) "আমল লক্ষ্য আপডেট" else "আমলে যোগ করুন")
+                }
             }
         },
         dismissButton = {
