@@ -143,8 +143,13 @@ fun ShareCardDialog(
                             modifier = Modifier.size(26.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
+                        val dialogTitle = when (selectedQuote.category) {
+                            QuoteCategory.EID -> "ঈদ মোবারক কার্ড তৈরি করুন"
+                            QuoteCategory.RAMADAN -> "রমজান মোবারক কার্ড তৈরি করুন"
+                            else -> "ইসলামিক কার্ড শেয়ার"
+                        }
                         Text(
-                            text = if (selectedQuote.category == QuoteCategory.EID) "ঈদ মোবারক কার্ড তৈরি করুন" else "ইসলামিক কার্ড শেয়ার",
+                            text = dialogTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -294,15 +299,15 @@ fun ShareCardDialog(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Contextual Note / Sender name
-                val isEid = selectedQuote.category == QuoteCategory.EID
+                val isGreeting = selectedQuote.category == QuoteCategory.EID || selectedQuote.category == QuoteCategory.RAMADAN
                 OutlinedTextField(
                     value = customNote,
                     onValueChange = { customNote = it },
                     label = {
-                        Text(if (isEid) "শুভেচ্ছা প্রেরকের নাম (ঐচ্ছিক)" else "ব্যক্তিগত অনুভূতি বা নোট (ঐচ্ছিক)")
+                        Text(if (isGreeting) "শুভেচ্ছা প্রেরকের নাম (ঐচ্ছিক)" else "ব্যক্তিগত অনুভূতি বা নোট (ঐচ্ছিক)")
                     },
                     placeholder = {
-                        Text(if (isEid) "যেমন: মুসাফির ও পরিবার" else "যেমন: আলহামদুলিল্লাহ, আজকের দিনটি প্রশান্তিতে কাটুক।")
+                        Text(if (isGreeting) "যেমন: মুসাফির ও পরিবার" else "যেমন: আলহামদুলিল্লাহ, আজকের দিনটি প্রশান্তিতে কাটুক।")
                     },
                     maxLines = 2,
                     modifier = Modifier

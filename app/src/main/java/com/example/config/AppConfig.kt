@@ -126,6 +126,31 @@ object BengaliFormat {
         return number(day)
     }
 
+    fun dayOfWeekBn(cal: Calendar): String {
+        return when (cal.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.SATURDAY -> "শনিবার"
+            Calendar.SUNDAY -> "রবিবার"
+            Calendar.MONDAY -> "সোমবার"
+            Calendar.TUESDAY -> "মঙ্গলবার"
+            Calendar.WEDNESDAY -> "বুধবার"
+            Calendar.THURSDAY -> "বৃহস্পতিবার"
+            Calendar.FRIDAY -> "শুক্রবার"
+            else -> ""
+        }
+    }
+
+    fun dayOfWeekBn(dateKey: String): String {
+        val parts = dateKey.split("-")
+        if (parts.size != 3) return ""
+        val y = parts[0].toIntOrNull() ?: return ""
+        val m = parts[1].toIntOrNull() ?: return ""
+        val d = parts[2].toIntOrNull() ?: return ""
+        val cal = Calendar.getInstance(dhakaTimeZone).apply {
+            set(y, m - 1, d, 12, 0, 0)
+        }
+        return dayOfWeekBn(cal)
+    }
+
     fun formatTime24ToBn12(time24: String): String {
         val parts = time24.split(":")
         if (parts.size < 2) return toBengaliDigits(time24)

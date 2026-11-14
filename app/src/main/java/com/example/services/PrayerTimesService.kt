@@ -362,7 +362,7 @@ object PrayerTimesService {
         return computeDayPrayerEpochs(cal, resolved, method, asrJuristic, settings)
     }
 
-    private fun computeDayPrayerEpochs(
+    internal fun computeDayPrayerEpochs(
         dayCal: Calendar,
         location: ResolvedPrayerLocation,
         method: CalculationMethodOption,

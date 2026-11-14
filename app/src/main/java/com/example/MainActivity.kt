@@ -624,6 +624,9 @@ fun DinlipiAppRoot(
                                     viewModel.selectTab(2)
                                     viewModel.selectAmalSubTab(1)
                                 },
+                                onSelectDistrict = { distId ->
+                                    viewModel.updateSettings(context) { it.copy(districtId = distId, useGpsCoordinates = false) }
+                                },
                                 onBack = { activeFullScreen = null }
                             )
                         }

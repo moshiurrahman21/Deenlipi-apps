@@ -42,6 +42,22 @@ data class RamadanScheduleSummary(
     val fastingProgressFraction: Float
 )
 
+data class RamadanDaySchedule(
+    val ramadanDay: Int, // 1..30
+    val dateKey: String, // "YYYY-MM-DD" in Asia/Dhaka
+    val englishDateFormattedBn: String, // e.g. "১৮ ফেব্রুয়ারি, ২০২৬"
+    val dayOfWeekBn: String, // e.g. "বুধবার"
+    val sehriEndsTimeBn12: String, // e.g. "ভোর ৫:০৪"
+    val sehriCautionTimeBn12: String, // e.g. "ভোর ৪:৫৯" (সতর্কতামূলক ৫ মিনিট পূর্বে)
+    val iftarTimeBn12: String, // e.g. "সন্ধ্যা ৫:৫৮"
+    val fajrEpoch: Long,
+    val maghribEpoch: Long,
+    val isToday: Boolean,
+    val isPassed: Boolean,
+    val isLastTenNights: Boolean,
+    val isOddNightCandidate: Boolean
+)
+
 data class RamadanDuaOrGuidance(
     val id: String,
     val titleBn: String,
@@ -256,6 +272,155 @@ object RamadanService {
             totalJuzCompleted = totalJuz,
             khatamProgressFraction = maxOf(juzFraction, ayahFraction),
             recommendedDailyAyahsForKhatam = recommendedAyahsPerDay
+        )
+    }
+
+    /**
+     * Finds the start date (Day 1) of the current or nearest upcoming Ramadan.
+     */
+    fun findRamadanStartDate(
+        nowMillis: Long,
+        hijriDayOffset: Int = 0
+    ): Calendar {
+        val tz = BengaliFormat.dhakaTimeZone
+        val todayCal = Calendar.getInstance(tz).apply {
+            timeInMillis = nowMillis
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        val currentInfo = computeRamadanCalendarInfo(todayCal.timeInMillis, hijriDayOffset)
+        if (currentInfo.isRamadanMonth && currentInfo.ramadanDay != null) {
+            val startCal = todayCal.clone() as Calendar
+            startCal.add(Calendar.DAY_OF_YEAR, -(currentInfo.ramadanDay - 1))
+            return startCal
+        }
+
+        val targetHYear = if (currentInfo.hijriMonth < 9) currentInfo.hijriYear else currentInfo.hijriYear + 1
+        val searchOffsets = (0..365) + (-1 downTo -365)
+
+        for (offset in searchOffsets) {
+            val testCal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, offset) }
+            val info = computeRamadanCalendarInfo(testCal.timeInMillis, hijriDayOffset)
+            if (info.hijriYear == targetHYear && info.hijriMonth == 9 && info.hijriDay == 1) {
+                return testCal
+            }
+        }
+
+        for (offset in searchOffsets) {
+            val testCal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, offset) }
+            val info = computeRamadanCalendarInfo(testCal.timeInMillis, hijriDayOffset)
+            if (info.hijriMonth == 9 && info.hijriDay == 1) {
+                return testCal
+            }
+        }
+
+        return todayCal
+    }
+
+    /**
+     * Computes the complete 30-day Sehri & Iftar timetable for any district in Bangladesh.
+     */
+    fun compute30DayRamadanSchedule(
+        settings: AppSettingsEntity,
+        districtIdOverride: String? = null,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<RamadanDaySchedule> {
+        val effectiveSettings = if (!districtIdOverride.isNullOrBlank() && districtIdOverride != settings.districtId) {
+            settings.copy(districtId = districtIdOverride, useGpsCoordinates = false)
+        } else {
+            settings
+        }
+
+        val resolved = PrayerTimesService.resolveLocation(effectiveSettings)
+        val method = CalculationMethodOption.fromId(effectiveSettings.calculationMethod)
+        val asrJuristic = AsrJuristicOption.fromId(effectiveSettings.asrMethod)
+        val tz = resolved.timeZone
+
+        val startCal = findRamadanStartDate(nowMillis, effectiveSettings.ramadanHijriDayOffset)
+        val todayKey = BengaliFormat.todayDateKey(nowMillis)
+
+        val scheduleList = ArrayList<RamadanDaySchedule>(30)
+
+        for (dayIndex in 0 until 30) {
+            val dayCal = (startCal.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, dayIndex)
+            }
+            val y = dayCal.get(Calendar.YEAR)
+            val m = dayCal.get(Calendar.MONTH) + 1
+            val d = dayCal.get(Calendar.DAY_OF_MONTH)
+            val dateKey = String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
+
+            val epochs = PrayerTimesService.computeDayPrayerEpochs(dayCal, resolved, method, asrJuristic, effectiveSettings)
+            val fajr = epochs.fajr
+            val maghrib = epochs.maghrib
+            val cautionEpoch = fajr - (5L * 60_000L)
+
+            fun formatEpoch12Bn(epochMillis: Long): String {
+                val cal = Calendar.getInstance(tz).apply { timeInMillis = epochMillis }
+                val time24 = String.format(
+                    Locale.US,
+                    "%02d:%02d",
+                    cal.get(Calendar.HOUR_OF_DAY),
+                    cal.get(Calendar.MINUTE)
+                )
+                return BengaliFormat.formatTime24ToBn12(time24)
+            }
+
+            val ramadanDay = dayIndex + 1
+            val isLastTen = ramadanDay >= 21
+            val isOdd = ramadanDay in setOf(21, 23, 25, 27, 29)
+            val isToday = (dateKey == todayKey)
+            val isPassed = (maghrib < nowMillis)
+
+            scheduleList.add(
+                RamadanDaySchedule(
+                    ramadanDay = ramadanDay,
+                    dateKey = dateKey,
+                    englishDateFormattedBn = BengaliFormat.formatReadableDateBn(dateKey),
+                    dayOfWeekBn = BengaliFormat.dayOfWeekBn(dayCal),
+                    sehriEndsTimeBn12 = formatEpoch12Bn(fajr),
+                    sehriCautionTimeBn12 = formatEpoch12Bn(cautionEpoch),
+                    iftarTimeBn12 = formatEpoch12Bn(maghrib),
+                    fajrEpoch = fajr,
+                    maghribEpoch = maghrib,
+                    isToday = isToday,
+                    isPassed = isPassed,
+                    isLastTenNights = isLastTen,
+                    isOddNightCandidate = isOdd
+                )
+            )
+        }
+
+        return scheduleList
+    }
+
+    /**
+     * Builds a shareable 1080x1080 InspirationQuote for today's Sehri & Iftar timetable.
+     */
+    fun createTodaySehriIftarQuote(
+        districtNameBn: String,
+        ramadanDay: Int?,
+        dateFormattedBn: String,
+        sehriEndsTimeBn: String,
+        iftarTimeBn: String,
+        senderName: String? = null
+    ): InspirationQuote {
+        val dayTitle = if (ramadanDay != null) {
+            "পবিত্র রমজান · দিন ${BengaliFormat.number(ramadanDay)}"
+        } else {
+            "পবিত্র মাহে রমজান"
+        }
+        val content = "আজকের সেহরি শেষ: $sehriEndsTimeBn | ইফতার: $iftarTimeBn\n$districtNameBn জেলা · $dayTitle ($dateFormattedBn)"
+        return InspirationQuote(
+            id = "ramadan_today_sehri_iftar",
+            arabicText = "ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ، وَثَبَتَ الْأَجْرُ إِنْ শَاءَ اللَّهُ",
+            bengaliText = content,
+            sourceBn = "সুনান আবূ দাঊদ: ২৩৫৭ (ইফতারের সুন্নাহ দোয়া)",
+            category = QuoteCategory.RAMADAN,
+            transliteration = "যাহাবায যামাউ ওয়াবতাল্লাতিল উরূকু, ওয়া ছাবাতাল আজরু ইন শা-আল্লাহ"
         )
     }
 

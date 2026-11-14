@@ -19,6 +19,7 @@ enum class QuoteCategory(val labelBn: String) {
     HADITH("হাদিসের বাণী"),
     DUA("মাসনূন দুআ"),
     EID("ঈদ ও উৎসব"),
+    RAMADAN("পবিত্র রমজান"),
     REFLECTION("আত্মচিন্তা ও অনুপ্রেরণা")
 }
 
@@ -178,6 +179,30 @@ object IslamicInspirationShareService {
             sourceBn = "সুনান ইবনে মাজাহ: ৯২৫",
             category = QuoteCategory.DUA,
             transliteration = "আল্লাহুম্মা ইন্নি আসআলুকা ইলমান নাফি'আ, ওয়া রিজকান ত্বাইয়্যিবা, ওয়া আমালাম মুতাক্বাব্বালা"
+        ),
+        InspirationQuote(
+            id = "ramadan_mubarak_baqarah_185",
+            arabicText = "شَهْرُ رَمَضَانَ الَّذِي أُنزِلَ فِيهِ الْقُرْآنُ هُدًى لِّلنَّاسِ وَبَيِّنَاتٍ مِّنَ الْهُدَىٰ وَالْفُرْقَانِ",
+            bengaliText = "রমজান মাস, যাতে কুরআন অবতীর্ণ করা হয়েছে—মানুষের জন্য হেদায়েত এবং হেদায়েতের স্পষ্ট নিদর্শন ও সত্য-মিথ্যার পার্থক্যকারী হিসেবে।",
+            sourceBn = "সূরা আল-বাকারা: ১৮৫",
+            category = QuoteCategory.RAMADAN,
+            transliteration = "শাহরু রামাদানাল্লাযী উনযিলা ফীহিল কুরআন"
+        ),
+        InspirationQuote(
+            id = "ramadan_laylatul_qadr_dua",
+            arabicText = "اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي",
+            bengaliText = "হে আল্লাহ! নিশ্চয়ই আপনি ক্ষমাশীল, ক্ষমা করতে ভালোবাসেন; অতএব আমাকে ক্ষমা করে দিন।",
+            sourceBn = "জামে আত-তিরমিযী: ৩৫১৩, সুনান ইবনে মাজাহ: ৩৮৫০ (সহীহ)",
+            category = QuoteCategory.RAMADAN,
+            transliteration = "আল্লাহুম্মা ইন্নাকা আফউউন তুহিব্বুল আফওয়া ফা’ফু আন্নী"
+        ),
+        InspirationQuote(
+            id = "ramadan_fasting_shield",
+            arabicText = "الصِّيَامُ جُنَّةٌ",
+            bengaliText = "রোজা হলো (জাহান্নাম ও পাপ থেকে বাঁচার) ঢালস্বরূপ।",
+            sourceBn = "সহীহ বুখারী: ১৮৯৪, সহীহ মুসলিম: ১১৫১",
+            category = QuoteCategory.RAMADAN,
+            transliteration = "আস-সিয়ামু জুন্নাহ"
         )
     )
 
@@ -429,7 +454,7 @@ object IslamicInspirationShareService {
             if (!quote.transliteration.isNullOrBlank()) {
                 append("উচ্চারণ: ${quote.transliteration}\n\n")
             }
-            val formattedBengali = if (quote.category == QuoteCategory.EID && quote.arabicText == null) {
+            val formattedBengali = if ((quote.category == QuoteCategory.EID || quote.category == QuoteCategory.RAMADAN) && quote.arabicText == null) {
                 quote.bengaliText
             } else {
                 "“${quote.bengaliText}”"
@@ -438,7 +463,7 @@ object IslamicInspirationShareService {
             append("— ${quote.sourceBn}\n")
             val cleanNote = customNote?.trim()
             if (!cleanNote.isNullOrBlank()) {
-                val label = if (quote.category == QuoteCategory.EID) "শুভেচ্ছান্তে" else "ব্যক্তিগত অনুভূতি"
+                val label = if (quote.category == QuoteCategory.EID || quote.category == QuoteCategory.RAMADAN) "শুভেচ্ছান্তে" else "ব্যক্তিগত অনুভূতি"
                 append("\n$label: $cleanNote\n")
             }
             append("\n${AppConfig.APP_NAME_BN} · ${AppConfig.APP_NAME}\n")
@@ -548,7 +573,7 @@ object IslamicInspirationShareService {
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(bnTf, Typeface.BOLD)
         }
-        val quoteTextWithQuotes = if (quote.category == QuoteCategory.EID && quote.arabicText == null) {
+        val quoteTextWithQuotes = if ((quote.category == QuoteCategory.EID || quote.category == QuoteCategory.RAMADAN) && quote.arabicText == null) {
             quote.bengaliText
         } else {
             "“${quote.bengaliText}”"
@@ -567,7 +592,7 @@ object IslamicInspirationShareService {
         canvas.drawText("— ${quote.sourceBn}", 540f, currentY, srcPaint)
         currentY += 48f
 
-        // Optional custom reflection note or Eid greeting sender
+        // Optional custom reflection note or Eid/Ramadan greeting sender
         if (!customNote.isNullOrBlank()) {
             val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = textColor
@@ -576,7 +601,7 @@ object IslamicInspirationShareService {
                 textAlign = Paint.Align.CENTER
                 typeface = bnTf
             }
-            val notePrefix = if (quote.category == QuoteCategory.EID) "শুভেচ্ছান্তে:" else "দিনলিপি নোট:"
+            val notePrefix = if (quote.category == QuoteCategory.EID || quote.category == QuoteCategory.RAMADAN) "শুভেচ্ছান্তে:" else "দিনলিপি নোট:"
             drawWrappedText(canvas, "$notePrefix $customNote", 540f, currentY, 780f, notePaint, 40f)
         }
     }
