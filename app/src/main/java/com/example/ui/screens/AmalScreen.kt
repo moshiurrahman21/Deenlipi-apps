@@ -68,6 +68,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -166,6 +167,8 @@ fun AmalScreen(
     var activeReaderSurahNumber by remember { mutableStateOf<Int?>(null) }
     var activeReaderAyahNumber by remember { mutableStateOf(1) }
     var showShareCardDialog by remember { mutableStateOf(false) }
+    var isHafeziPdfMode by rememberSaveable { mutableStateOf(false) }
+    var hafeziPdfTargetPage by rememberSaveable { mutableStateOf<Int?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScrollableTabRow(
@@ -180,6 +183,7 @@ fun AmalScreen(
                     onClick = {
                         if (index != 1) {
                             activeReaderSurahNumber = null
+                            isHafeziPdfMode = false
                         }
                         onSelectSubTab(index)
                     },
@@ -235,7 +239,26 @@ fun AmalScreen(
                         onSelectArabicFontStyle = onSelectArabicFontStyle,
                         onPauseBackgroundAudio = onPauseBackgroundAudio,
                         onOpenFullAudioLibrary = { onOpenAudioLibrary(0) },
-                        isGlobalAudioPlaying = isGlobalAudioPlaying
+                        isGlobalAudioPlaying = isGlobalAudioPlaying,
+                        onOpenHafeziPdf = { page ->
+                            activeReaderSurahNumber = null
+                            hafeziPdfTargetPage = page
+                            isHafeziPdfMode = true
+                        }
+                    )
+                } else if (isHafeziPdfMode) {
+                    HafeziPdfReaderScreen(
+                        initialPage = hafeziPdfTargetPage,
+                        onBack = {
+                            isHafeziPdfMode = false
+                            hafeziPdfTargetPage = null
+                        },
+                        onSwitchToDigitalReader = { targetSurah ->
+                            isHafeziPdfMode = false
+                            hafeziPdfTargetPage = null
+                            activeReaderSurahNumber = targetSurah
+                            activeReaderAyahNumber = 1
+                        }
                     )
                 } else {
                     QuranHomeScreen(
@@ -254,7 +277,11 @@ fun AmalScreen(
                         weeklyProgress = quranWeeklyProgress,
                         onOpenAudioLibrary = onOpenAudioLibrary,
                         onPlaySurahAudio = onPlaySurahAudio,
-                        arabicFontStyleId = state.settings.quranArabicFontStyle
+                        arabicFontStyleId = state.settings.quranArabicFontStyle,
+                        onOpenHafeziPdf = { page ->
+                            hafeziPdfTargetPage = page
+                            isHafeziPdfMode = true
+                        }
                     )
                 }
             }

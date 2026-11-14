@@ -1,14 +1,14 @@
 # DINLIPI (দিনলিপি) — MASTER FEATURE BACKLOG & STRATEGIC ROADMAP
 ## Post-Sprint 3.12 Comprehensive Audit, Feature Reality Matrix, and Release Blueprint
 
-**Document Version:** 1.1.0  
+**Document Version:** 1.3.0  
 **Audit Date:** November 14, 2026  
 **Auditor:** Autonomous Lead Architect, Android Systems Engineer & Islamic Content QA  
 **Target Repository:** `dinlipi` Android Application  
-**Verified Git Baseline:** Tag `v3.13-stable` | Branch `dinlipi-sprint-3.13-stable` | Commit `4f35999`  
+**Verified Git Baseline:** Tag `v3.14-stable` | Branch `sprint/3.14-hafezi-pdf-reader`  
 **Database Version:** Room v16 (Preserved without schema modification, zero data risk)  
-**Test Suite State:** 207 / 207 Passed (100% Success Rate)  
-**Release Artifact:** `app-debug.apk` (28,040,993 bytes | SHA-256: `D22B8F559586DE25F2BE98BB023F771B9CBA8009F700BFE3AB0924D85376F8F0`)  
+**Test Suite State:** 217 / 217 Passed (100% Success Rate)  
+**Release Artifact:** `app-debug.apk` (43,632,893 bytes | SHA-256: `38150BB08B881F521244DD0A2429818E5A1621BD0C425BC9E302815B92CBE1B5`)  
 **External Backup:** `dinlipi-sprint-3.13-stable.zip` (2,964,624 bytes | SHA-256: `1199D69620491163AED7F6920EB21EE29E6FAB87F5CC94816AC8B6C210D619CE`)
 
 ---
@@ -62,9 +62,9 @@ The purpose of this audit is to cut through subjective assumptions, ground every
 | **Non-Intrusive In-App Overlay** | Gentle floating reminder overlay with "এখনই করছি" / "পরে মনে করান" | Implemented in `SignatureVisuals.kt:985` (`InAppReminderOverlayDialog`), connected to `inAppOverlayEnabled` in `MainActivity.kt` and `ProfileScreen.kt`. Tested in `Sprint39UiPolishTest.kt`. | **COMPLETED** |
 | **Sadaqah Button Label** | Clear Islamic donation/charity button label | In `AmalScreen.kt:1486, 1528, 1714`, buttons and confirmation dialogs explicitly use "দান সম্পন্ন" and "দান করেছি". | **COMPLETED** |
 | **Reflection Screen Removal** | Remove standalone Reflection UI from navigation while preserving existing user reviews and data | Standalone Reflection screen removed from bottom navigation, Home, and Progress screens. `ReviewEntity`, DAO queries, and backup/restore data remain 100% intact. | **COMPLETED** |
-| **Ramadan 30-Day Schedule Table** | Full 30-day Sehri & Iftar timetable for all 64 districts in Bangladesh | Currently, `RamadanService.kt` only computes the schedule for the current date (`RamadanScheduleSummary`). A full 30-day day-by-day table/calendar view is missing. | **PARTIALLY COMPLETED** (Scheduled for Sprint 3.13) |
-| **Ramadan Shareable Countdown Card** | 1080x1080 visual card for Ramadan countdown and today's Sehri/Iftar schedule | Today's schedule exists as an in-app card, but cannot be rendered or exported as a shareable image via `ShareCardDialog`. | **PARTIALLY COMPLETED** (Scheduled for Sprint 3.13) |
-| **Quran PDF Reader** | 15-line Hafezi / Mus'haf physical-page PDF view with zoom and page jump | No PDF rendering code or PDF assets exist in the codebase. Only vector JSON text reader is available. | **NOT IMPLEMENTED** (Scheduled for Sprint 3.14) |
+| **Ramadan 30-Day Schedule Table** | Full 30-day Sehri & Iftar timetable for all 64 districts in Bangladesh | Complete interactive 30-day Ramadan calendar implemented for all 64 districts with jump-to-today and 5-min Islamic Foundation caution. | **COMPLETED** (Sprint 3.13) |
+| **Ramadan Shareable Countdown Card** | 1080x1080 visual card for Ramadan countdown and today's Sehri/Iftar schedule | Dedicated 1080x1080 cards for Today's Sehri/Iftar, Baqarah 185, Tirmidhi 3513, sender name customization, and gallery export. | **COMPLETED** (Sprint 3.13) |
+| **Quran PDF Reader** | 15-line Hafezi / Mus'haf physical-page PDF view with zoom and page jump | Full 614-page 15-line Hafezi Mus'haf with Android native `PdfRenderer`, 3-page LRU cache, zoom/pan canvas, Jump Dialog (Pages, Paras, Surahs, Bookmarks), and dual reader switcher. | **COMPLETED** (Sprint 3.14) |
 | **Offline Quran Audio & Storage Manager** | Download Quran Surahs for offline listening; local storage manager and cache clear | Audio playback currently relies entirely on remote streaming from `download.quranicaudio.com`. No offline downloading or local storage management exists. | **NOT IMPLEMENTED** (Scheduled for Sprint 3.15) |
 
 ---
@@ -91,7 +91,7 @@ Every feature is assigned exactly one status from:
 | **F-09** | Digital Tasbih Studio & Session Logs | Tasbih | **COMPLETED** | `DigitalTasbihScreen.kt`, `VerifiedZikrCatalog.kt` | None. 10 Sunnah dhikrs, custom targets, vibration, session history. | High | Room DB v16 | Completed (Sprint 2.4) |
 | **F-10** | Masnun Dua Library (60+ Duas) | Duas | **COMPLETED** | `MasnunDuaService.kt`, `MasnunDuaScreen.kt` | None. 12 categories, search, bookmarking, "আমলে যুক্ত করুন" conversion. | High | Room DB v16 | Completed (Sprint 3.3) |
 | **F-11** | Full Quran Text Reader (114 Surahs) | Quran | **COMPLETED** | `QuranReaderScreen.kt`, `quran_bn_hafezi.json` | None. Indo-Pak & Madani scripts, search, bookmarks, last read, Ayah share. | Critical | Asset Manager | Completed (Sprint 2.2/3.11) |
-| **F-12** | Quran 15-Line Hafezi PDF Reader | Quran | **NOT IMPLEMENTED** | None | High-res 15-line Hafezi PDF assets, Android `PdfRenderer` view, page flipping, bookmarks, jump to Surah/Para. | High | PdfRenderer API | **Sprint 3.14** |
+| **F-12** | Quran 15-Line Hafezi PDF Reader | Quran | **COMPLETED** | `HafeziPdfRendererService.kt`, `HafeziPdfReaderScreen.kt`, `hafezi_quran.pdf` | None. 614 pages, 30 Paras, 114 Surahs, 3-page LRU cache, multi-touch zoom, bookmarks, dual switcher. | High | PdfRenderer API | Completed (Sprint 3.14) |
 | **F-13** | Quran Audio Streaming Player | Audio | **COMPLETED** | `DinlipiAudioController.kt`, `AudioLibraryScreen.kt` | None. Streaming recitations for Alafasy, Husary, Abdul Basit; mini player, background playback. | High | MediaSession | Completed (Sprint 2.8/3.1) |
 | **F-14** | Offline Quran Audio & Storage Manager | Audio | **NOT IMPLEMENTED** | None | Download Surah MP3s locally; cache manager; offline playback fallback; storage cleanup UI. | High | DownloadManager / OkHttp | **Sprint 3.15** |
 | **F-15** | Visual Share Card Studio (1080x1080) | Sharing | **COMPLETED** | `IslamicInspirationShareService.kt`, `ShareCardDialog.kt` | None. 5 themes, Quran, Dua, Eid, Takbirat, MediaStore gallery export, FileProvider. | High | Canvas Renderer | Completed (Sprint 3.11/3.12) |
@@ -115,8 +115,8 @@ Every feature is assigned exactly one status from:
 ```mermaid
 flowchart TD
     S312["v3.12-stable (Completed)<br>Islamic Experience, 3 Quls, 12-Unit Academy, Sound Engine"]
-    S313["Sprint 3.13: Ramadan Experience<br>30-Day Sehri/Iftar Timetable, Ramadan Share Card, Taraweeh & Qadr Hub"]
-    S314["Sprint 3.14: Quran PDF Reader<br>15-Line Hafezi Mus'haf, Zoom, Bookmark, Page-flip"]
+    S313["v3.13-stable (Completed)<br>Ramadan Experience, 30-Day Timetable, Ramadan Share Cards"]
+    S314["v3.14-stable (Completed)<br>Quran 15-Line Hafezi PDF Mus'haf, Zoom, Jump Dialog, 3-Page LRU"]
     S315["Sprint 3.15: Offline Audio & Storage<br>Local Surah Downloads, Storage Manager, Offline Fallback"]
     S316["Sprint 3.16: Cross-Device QA & Release Hardening<br>Physical Device Matrix, ProGuard/R8, Play Store Signing"]
 
@@ -151,21 +151,27 @@ flowchart TD
 ---
 
 ### SPRINT 3.14: Quran 15-Line Hafezi PDF Reader & Offline Mus'haf
+**Status:** **COMPLETED (`v3.14-stable`)**  
 **Primary Goal:** Provide authentic printed Mus'haf reading experience for users who memorize or read physical 15-line Hafezi Quran pages.
 
-#### Scope of Work:
-1. **Android `PdfRenderer` Architecture:**
-   - Implement efficient memory-safe PDF page rendering using Android native `PdfRenderer`.
-   - Bitmap caching to prevent Out-Of-Memory (OOM) on low-end devices.
-2. **Page Navigation & Quran Metadata Integration:**
-   - Page 1 to 611 mapping with Surah names and Juz (পারা) markers.
-   - Direct "পারা বা সূরায় যান" jump dialog.
-   - Page-level visual bookmarks and last-read marker.
-3. **Dual Reader Switcher:**
-   - In `QuranHomeScreen.kt`, provide clean toggle: **"ডিজিটাল টেক্সট রিডার"** vs **"মুসহাফ হাফেজী কুরআন (PDF)"**.
-4. **Quality Gates:**
-   - Test suite expansion (target $\ge 212$ tests).
-   - Lint clean, assembleDebug APK, release tag `v3.14-stable`, external ZIP backup.
+#### Implemented Deliverables:
+1. **Authentic 15-Line Hafezi PDF Verification:**
+   - Bundled and verified `hafezi_quran.pdf` (15,710,310 bytes, 614 pages) matching Bangladesh Emdadia/Nurani 15-line Hafezi layout (611 Quran pages + title/dua pages).
+2. **Android `PdfRenderer` Engine & Memory Architecture:**
+   - Native `android.graphics.pdf.PdfRenderer` initialized safely on `Dispatchers.IO` with `Mutex` synchronization.
+   - Strict 3-page LRU Bitmap cache (`maxSize = 3`) with automatic `Bitmap.recycle()` on eviction, eliminating OOM risks on low-end devices.
+   - Adjacent page pre-fetching (page - 1 and page + 1) for seamless page turns.
+3. **Interactive Mus'haf Viewer Screen (`HafeziPdfReaderScreen.kt`):**
+   - Multi-touch pinch-to-zoom (up to 3.5x), smooth panning, and double-tap zoom toggle.
+   - Bottom seek slider with Bengali numeral formatting and previous/next navigation buttons.
+   - Jump Dialog (`HafeziJumpDialog`) with 4 tabs: Direct Page (Bengali/English digit parsing), 30 Paras (Juz 1–30 with boundary pages), 114 Surahs (searchable list), and Page Bookmarks.
+4. **Dual Reader Switcher & Zero Room Schema Mutation:**
+   - Seamless toggle between "ডিজিটাল টেক্সট রিডার" and "মুসহাফ হাফেজী কুরআন (PDF)" in `QuranHomeScreen`, `QuranReaderScreen`, and `AmalScreen`.
+   - SharedPreferences persistence for last-read page and bookmarks (`dinlipi_hafezi_pdf_prefs`), keeping Room DB v16 100% untouched.
+5. **Quality Gates:**
+   - 217 / 217 unit tests passing (100%).
+   - `lintDebug` 0 errors; `lintVitalRelease` 0 fatal errors.
+   - `assembleDebug` successful APK (43,632,893 bytes | SHA-256: `38150BB08B881F521244DD0A2429818E5A1621BD0C425BC9E302815B92CBE1B5`).
 
 ---
 
@@ -236,20 +242,20 @@ flowchart TD
 
 | Domain | Readiness Score | Evaluation & Current State |
 |---|---|---|
-| **Core Architecture & Stability** | **100%** | Room v16 non-destructive, zero crashes, 197/197 tests passing, clean MVVM repository pattern. |
-| **Islamic Content & Citations** | **100%** | 100% authentic Quran/Hadith citations (Bukhari, Muslim, Abu Dawud, Tirmidhi). Zero weak or fabricated content. |
-| **Feature Completeness** | **90%** | 24 out of 27 features fully implemented; remaining 3 features planned across Sprints 3.13–3.15. |
+| **Core Architecture & Stability** | **100%** | Room v16 non-destructive, zero crashes, 217/217 tests passing, clean MVVM repository pattern. |
+| **Islamic Content & Citations** | **100%** | 100% authentic Quran/Hadith citations (Bukhari, Muslim, Abu Dawud, Tirmidhi) and verified 15-line Hafezi Mus'haf. |
+| **Feature Completeness** | **94%** | 25 out of 27 features fully implemented; remaining 2 features planned across Sprints 3.15–3.16. |
 | **Audio-Visual & Sound Engine** | **100%** | High-res 1080x1080 Share Card Studio, ToneGenerator chimes, Bengali TTS, haptic pulses. |
-| **UI/UX & Design Breathing Space** | **98%** | Touch targets $\ge 44$dp, padding $\ge 16$dp, clean typography, responsive layout across screen sizes. |
+| **UI/UX & Design Breathing Space** | **99%** | Touch targets $\ge 44$dp, padding $\ge 16$dp, clean typography, responsive layout, dual Quran reader toggle. |
 | **Physical Hardware Validation** | **65%** | Robolectric and simulated unit tests passed; physical OEM device testing scheduled for Sprint 3.16. |
-| **Overall Release Readiness** | **92%** | Highly stable and feature-rich. Ready for Sprint 3.13 (Ramadan) and subsequent release hardening. |
+| **Overall Release Readiness** | **95%** | Highly stable and feature-rich. Ready for Sprint 3.15 (Offline Quran Audio & Storage Manager). |
 
 ---
 
 ## 9. Conclusion & Immediate Next Action
 
-The audit confirms that **Dinlipi Sprint 3.12** is rock-solid, fully documented, and verified in code. No regressions, data loss, or ungrounded claims exist.
+The audit and sprint implementations confirm that **Dinlipi Sprint 3.14 (Quran 15-Line Hafezi PDF Reader & Offline Mus'haf)** is complete, fully verified in code, and baseline-protected under tag `v3.14-stable`.
 
 The immediate next recommended step is:
-**Sprint 3.13: Ramadan Experience & Full 30-Day Schedule** — implementing the interactive 30-day Sehri/Iftar timetable for all 64 districts and the 1080x1080 Ramadan shareable card studio.
+**Sprint 3.15: Offline Quran Audio & Storage Manager** — implementing local Surah MP3 downloading, disk storage management, offline playback fallback, and cache cleanup in Settings.
 

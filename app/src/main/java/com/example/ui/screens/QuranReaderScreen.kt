@@ -124,7 +124,8 @@ fun QuranReaderScreen(
     onSelectArabicFontStyle: (String) -> Unit = {},
     onPauseBackgroundAudio: () -> Unit = {},
     onOpenFullAudioLibrary: () -> Unit = {},
-    isGlobalAudioPlaying: Boolean = false
+    isGlobalAudioPlaying: Boolean = false,
+    onOpenHafeziPdf: ((targetPage: Int) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -448,6 +449,27 @@ fun QuranReaderScreen(
                             contentDescription = "সরাসরি সূরা ও আয়াত নির্বাচন",
                             tint = MaterialTheme.colorScheme.primary
                         )
+                    }
+
+                    // Mode switch to 15-Line Hafezi Mus'haf (PDF)
+                    onOpenHafeziPdf?.let { openPdf ->
+                        OutlinedButton(
+                            onClick = {
+                                val targetPage = com.example.services.HafeziPageMapping.getStartPageForSurah(surahNumber)
+                                openPdf(targetPage)
+                            },
+                            modifier = Modifier
+                                .padding(start = 2.dp)
+                                .testTag("quran_reader_switch_to_pdf_btn"),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text(
+                                text = "মুসহাফ PDF",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
 
                     // Font settings button

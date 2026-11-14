@@ -106,7 +106,8 @@ fun QuranHomeScreen(
     weeklyProgress: List<QuranWeeklyDayProgress> = emptyList(),
     onOpenAudioLibrary: (initialTab: Int) -> Unit = {},
     onPlaySurahAudio: (SurahMeta) -> Unit = {},
-    arabicFontStyleId: String = QuranArabicScriptStyle.INDOPAK.id
+    arabicFontStyleId: String = QuranArabicScriptStyle.INDOPAK.id,
+    onOpenHafeziPdf: (targetPage: Int?) -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -159,6 +160,13 @@ fun QuranHomeScreen(
                             onOpenSurah(1, 1)
                         }
                     }
+                )
+            }
+
+            // 1a. 15-Line Hafezi Mus'haf (PDF) Mode Card
+            item {
+                HafeziMushafBannerCard(
+                    onOpenMusHaf = { onOpenHafeziPdf(null) }
                 )
             }
 
@@ -462,6 +470,82 @@ fun QuranHomeScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun HafeziMushafBannerCard(
+    onOpenMusHaf: () -> Unit
+) {
+    val context = LocalContext.current
+    val lastPdfPage = remember { com.example.services.HafeziPdfRendererService.getLastReadPage(context) }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clickable { onOpenMusHaf() }
+            .testTag("hafezi_mushaf_banner_card"),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+        ),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+                Column {
+                    Text(
+                        text = "১৫-লাইন হাফেজী মুসহাফ (PDF)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "মাদরাসা ও হিফজ মুদ্রণ • পৃষ্ঠা ${BengaliFormat.number(lastPdfPage)} / ${BengaliFormat.number(com.example.services.HafeziPageMapping.TOTAL_PDF_PAGES)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    )
+                }
+            }
+
+            Button(
+                onClick = onOpenMusHaf,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary
+                ),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.testTag("open_hafezi_mushaf_btn")
+            ) {
+                Text(
+                    text = "খুলুন",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 }
 
