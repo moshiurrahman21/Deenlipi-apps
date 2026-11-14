@@ -47,15 +47,15 @@ class Sprint310IslamicAcademyTest {
     @Test
     fun curriculumDataIntegrity_allUnitsLessonsAndCitationsValid() {
         val units = IslamicAcademyService.units
-        assertEquals(3, units.size)
+        assertEquals(12, units.size)
 
         val allLessons = IslamicAcademyService.getAllLessons()
-        assertEquals(8, allLessons.size)
+        assertEquals(25, allLessons.size)
 
-        // Verify Unit 1 (Aqeedah), Unit 2 (Salah), Unit 3 (Quran)
+        // Verify first 3 units
         assertEquals("unit_1_aqeedah", units[0].id)
-        assertEquals("unit_2_salah", units[1].id)
-        assertEquals("unit_3_tajweed", units[2].id)
+        assertEquals("unit_2_taharah", units[1].id)
+        assertEquals("unit_3_salah", units[2].id)
 
         allLessons.forEach { lesson ->
             assertTrue("Lesson ${lesson.id} must have slides", lesson.slides.isNotEmpty())

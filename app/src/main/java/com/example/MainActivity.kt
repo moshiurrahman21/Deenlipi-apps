@@ -644,6 +644,10 @@ fun DinlipiAppRoot(
                                 InteractiveLessonScreen(
                                     lesson = lesson,
                                     arabicFontStyleId = state.settings.quranArabicFontStyle,
+                                    quizSoundEnabled = state.settings.quizFeedbackSoundEnabled,
+                                    quizVoiceEnabled = state.settings.quizSpokenAlhamdulillahEnabled,
+                                    quizHapticEnabled = state.settings.quizFeedbackHapticEnabled,
+                                    taskCompletionSoundEnabled = state.settings.taskCompletionSoundEnabled,
                                     onLessonCompleted = { score, xp ->
                                         viewModel.completeAcademyLesson(
                                             lessonId = lesson.id,

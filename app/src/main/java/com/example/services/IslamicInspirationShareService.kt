@@ -127,21 +127,37 @@ object IslamicInspirationShareService {
             category = QuoteCategory.REFLECTION
         ),
         InspirationQuote(
-            id = "eid_1",
+            id = "eid_sahabi",
             arabicText = "تَقَبَّلَ اللَّهُ مِنَّا وَمِنْكُمْ",
             bengaliText = "আল্লাহ আমাদের ও আপনাদের নেক আমলসমূহ কবুল করুন। পবিত্র ঈদের বরকতময় শুভেচ্ছা!",
-            sourceBn = "সহীহ আত-তারগীব: ৯৫৪ (সাহাবিদের আমল)",
-            category = QuoteCategory.EID
+            sourceBn = "সহীহ আত-তারগীব: ৯৫৪ (সাহাবিদের সুন্নাহ অভিবাদন)",
+            category = QuoteCategory.EID,
+            transliteration = "তাক্বাব্বালাল্লাহু মিন্না ওয়া মিনকুম"
         ),
         InspirationQuote(
-            id = "eid_2",
+            id = "eid_takbirat_tashreeq",
             arabicText = "اللَّهُ أَكْبَرُ اللَّهُ أَكْبَرُ لَا إِلَهَ إِلَّا اللَّهُ وَاللَّهُ أَكْبَرُ اللَّهُ أَكْبَرُ وَلِلَّهِ الْحَمْدُ",
-            bengaliText = "আল্লাহ মহান, আল্লাহ মহান; আল্লাহ ছাড়া কোনো উপাস্য নেই; আল্লাহ মহান, আল্লাহ মহান; এবং সমস্ত প্রশংসা আল্লাহর।",
+            bengaliText = "আল্লাহ মহান, আল্লাহ মহান; আল্লাহ ছাড়া কোনো সত্য উপাস্য নেই; আল্লাহ মহান, আল্লাহ মহান; এবং সমস্ত প্রশংসা আল্লাহর।\n(তাকবীরাত-এ-তাশরীক: ৯ই জিলহজ ফজর থেকে ১৩ই জিলহজ আসর পর্যন্ত প্রত্যেক ফরজ নামাজের পর পাঠ করা ওয়াজিব)",
             sourceBn = "মুসান্নাফ ইবনে আবি শাইবাহ্: ৫৬৯৮ (সহীহ সনদে তাকবীর)",
+            category = QuoteCategory.EID,
+            transliteration = "আল্লাহু আকবার, আল্লাহু আকবার, লা ইলাহা ইল্লাল্লাহু, ওয়াল্লাহু আকবার, আল্লাহু আকবার, ওয়া লিল্লাহিল হামদ"
+        ),
+        InspirationQuote(
+            id = "eid_fitr_greeting",
+            arabicText = null,
+            bengaliText = "পবিত্র ঈদ-উল-ফিতর মুবারক! আল্লাহ তাআলা আমাদের এক মাসের সিয়াম, কিয়াম ও সকল নেক আমল কবুল করুন এবং পরিবারে শান্তি ও বরকত দান করুন।",
+            sourceBn = "দিনলিপি ঈদ-উল-ফিতর শুভেচ্ছা বার্তা",
             category = QuoteCategory.EID
         ),
         InspirationQuote(
-            id = "eid_3",
+            id = "eid_adha_greeting",
+            arabicText = null,
+            bengaliText = "পবিত্র ঈদ-উল-আযহা মুবারক! আত্মত্যাগ ও তাকওয়ার এই মহিমান্বিত উৎসবে আল্লাহ আপনার কোরবানি ও নেক আমলসমূহ কবুল করুন।",
+            sourceBn = "দিনলিপি ঈদ-উল-আযহা শুভেচ্ছা বার্তা",
+            category = QuoteCategory.EID
+        ),
+        InspirationQuote(
+            id = "eid_general_greeting",
             arabicText = null,
             bengaliText = "ঈদ মুবারক! আল্লাহ তাআলা আপনার ও আপনার পরিবারের জীবনে অফুরন্ত রহমত, মাগফিরাত ও চিরন্তন শান্তি বর্ষণ করুন।",
             sourceBn = "দিনলিপি ঈদ শুভেচ্ছা বার্তা",

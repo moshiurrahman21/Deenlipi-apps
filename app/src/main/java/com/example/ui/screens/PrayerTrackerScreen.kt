@@ -56,6 +56,8 @@ import androidx.core.content.ContextCompat
 import com.example.data.AfterPrayerAmalLogEntity
 import com.example.services.AfterPrayerAmalItem
 import com.example.services.AfterPrayerAmalService
+import com.example.services.AppSoundFeedbackService
+import com.example.services.ThreeQulItem
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.MyLocation
@@ -1921,14 +1923,28 @@ private fun AfterPrayerAmalTab(
         // List of Authentic Hadith Amals
         items(verifiedAmals) { amal ->
             val isDone = amal.id in completedAmalIds
-            AfterPrayerAmalCard(
-                amal = amal,
-                isDone = isDone,
-                arabicFontStyleId = state.settings.quranArabicFontStyle,
-                onToggle = { done ->
-                    onToggleAfterPrayerAmal(selectedDateKey, selectedPrayerKey, amal.id, done)
-                }
-            )
+            if (amal.id == "muawwidhat" && (selectedPrayerKey == "fajr" || selectedPrayerKey == "maghrib")) {
+                ThreeQulAfterPrayerCard(
+                    isDone = isDone,
+                    arabicFontStyleId = state.settings.quranArabicFontStyle,
+                    prayerNameBn = prayerNameBn,
+                    taskCompletionSoundEnabled = state.settings.taskCompletionSoundEnabled,
+                    hapticEnabled = state.settings.quizFeedbackHapticEnabled,
+                    onToggle = { done ->
+                        onToggleAfterPrayerAmal(selectedDateKey, selectedPrayerKey, amal.id, done)
+                    },
+                    onShowToast = onShowToast
+                )
+            } else {
+                AfterPrayerAmalCard(
+                    amal = amal,
+                    isDone = isDone,
+                    arabicFontStyleId = state.settings.quranArabicFontStyle,
+                    onToggle = { done ->
+                        onToggleAfterPrayerAmal(selectedDateKey, selectedPrayerKey, amal.id, done)
+                    }
+                )
+            }
         }
 
         item {
@@ -2059,6 +2075,233 @@ private fun AfterPrayerAmalCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+    }
+}
+
+@Composable
+private fun ThreeQulAfterPrayerCard(
+    isDone: Boolean,
+    arabicFontStyleId: String = "INDOPAK",
+    prayerNameBn: String,
+    taskCompletionSoundEnabled: Boolean,
+    hapticEnabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onShowToast: (String) -> Unit
+) {
+    val context = LocalContext.current
+    var countIkhlas by remember(isDone) { mutableIntStateOf(if (isDone) 3 else 0) }
+    var countFalaq by remember(isDone) { mutableIntStateOf(if (isDone) 3 else 0) }
+    var countNas by remember(isDone) { mutableIntStateOf(if (isDone) 3 else 0) }
+
+    fun checkAndComplete(newIkhlas: Int, newFalaq: Int, newNas: Int) {
+        if (newIkhlas >= 3 && newFalaq >= 3 && newNas >= 3) {
+            if (!isDone) {
+                onToggle(true)
+                AppSoundFeedbackService.playTaskCompletionSound(context, taskCompletionSoundEnabled)
+                onShowToast("আলহামদুলিল্লাহ! $prayerNameBn নামাজের ৩ কুল সম্পন্ন হয়েছে")
+            }
+        }
+    }
+
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isDone) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(
+            width = if (isDone) 1.5.dp else 1.dp,
+            color = if (isDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("three_qul_fajr_maghrib_card")
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "$prayerNameBn নামাজের পর ৩ কুল (৩ বার পাঠের সুন্নাহ)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = "৩ বার করে",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Text(
+                                text = "আবু দাউদ: ১৫২৩, ৫০৮২; তিরমিযী: ৩৫৭৫",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+
+                Checkbox(
+                    checked = isDone,
+                    onCheckedChange = { checked ->
+                        if (checked) {
+                            countIkhlas = 3
+                            countFalaq = 3
+                            countNas = 3
+                            onToggle(true)
+                            AppSoundFeedbackService.playTaskCompletionSound(context, taskCompletionSoundEnabled)
+                            onShowToast("আলহামদুলিল্লাহ! ৩ কুল সম্পন্ন চিহ্নিত হয়েছে")
+                        } else {
+                            countIkhlas = 0
+                            countFalaq = 0
+                            countNas = 0
+                            onToggle(false)
+                        }
+                    },
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = MaterialTheme.colorScheme.primary,
+                        checkmarkColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier.testTag("three_qul_checkbox")
+                )
+            }
+
+            Text(
+                text = "হাদীস: রাসূলুল্লাহ (ﷺ) উকবা ইবনে আমির (রা.)-কে ফজর ও মাগরিবের পর সূরা ইখলাস, ফালাক ও নাস তিনবার পাঠ করার বিশেষ তাগিদ দিয়েছেন, যা সকল বিপদাপদ থেকে যথেষ্ট হয়।",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // Render each of the 3 Surahs
+            AfterPrayerAmalService.threeQulList.forEach { surah ->
+                val currentCount = when (surah.surahNumber) {
+                    112 -> countIkhlas
+                    113 -> countFalaq
+                    114 -> countNas
+                    else -> 0
+                }
+                val isSurahDone = currentCount >= 3
+
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isSurahDone) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("three_qul_surah_${surah.surahNumber}")
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = surah.titleBn,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSurahDone) PrimaryGreen else MaterialTheme.colorScheme.surface
+                            ) {
+                                Text(
+                                    text = if (isSurahDone) "✓ সম্পন্ন (${BengaliFormat.number(currentCount)}/৩)" else "${BengaliFormat.number(currentCount)}/৩ বার",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSurahDone) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        // Full Arabic text
+                        Text(
+                            text = surah.fullArabicText,
+                            style = arabicTextStyle(
+                                fontSize = 21.sp,
+                                styleId = arabicFontStyleId,
+                                lineHeightMultiplier = 1.95f
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Text(
+                            text = "উচ্চারণ: ${surah.pronunciationBn}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Text(
+                            text = "অর্থ: ${surah.meaningBn}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Button(
+                                onClick = {
+                                    when (surah.surahNumber) {
+                                        112 -> {
+                                            if (countIkhlas < 3) countIkhlas++
+                                            AppSoundFeedbackService.performHapticTap(context, hapticEnabled)
+                                            checkAndComplete(countIkhlas, countFalaq, countNas)
+                                        }
+                                        113 -> {
+                                            if (countFalaq < 3) countFalaq++
+                                            AppSoundFeedbackService.performHapticTap(context, hapticEnabled)
+                                            checkAndComplete(countIkhlas, countFalaq, countNas)
+                                        }
+                                        114 -> {
+                                            if (countNas < 3) countNas++
+                                            AppSoundFeedbackService.performHapticTap(context, hapticEnabled)
+                                            checkAndComplete(countIkhlas, countFalaq, countNas)
+                                        }
+                                    }
+                                },
+                                enabled = currentCount < 3,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isSurahDone) PrimaryGreen else MaterialTheme.colorScheme.primary
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.testTag("three_qul_tap_${surah.surahNumber}")
+                            ) {
+                                Text(if (isSurahDone) "৩ বার পাঠ সম্পন্ন" else "পাঠ করেছি (${BengaliFormat.number(currentCount)}/৩)")
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

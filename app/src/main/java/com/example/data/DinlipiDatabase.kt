@@ -39,7 +39,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RamadanDayLogEntity::class,
         AcademyProgressEntity::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = true
 )
 abstract class DinlipiDatabase : RoomDatabase() {
@@ -612,6 +612,15 @@ abstract class DinlipiDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `taskCompletionSoundEnabled` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `quizFeedbackSoundEnabled` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `quizSpokenAlhamdulillahEnabled` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `quizFeedbackHapticEnabled` INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
@@ -626,7 +635,8 @@ abstract class DinlipiDatabase : RoomDatabase() {
             MIGRATION_11_12,
             MIGRATION_12_13,
             MIGRATION_13_14,
-            MIGRATION_14_15
+            MIGRATION_14_15,
+            MIGRATION_15_16
         )
 
         fun getInstance(context: Context): DinlipiDatabase {

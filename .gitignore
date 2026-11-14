@@ -20,4 +20,7 @@ local.properties
 *.apk
 /build
 app/build
+.idea/
+gradle/gradle-daemon-jvm.properties
+
 

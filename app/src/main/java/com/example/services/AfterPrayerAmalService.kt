@@ -29,6 +29,16 @@ data class MorningEveningAdhkarItem(
     val benefitBn: String
 )
 
+data class ThreeQulItem(
+    val surahNumber: Int,
+    val titleBn: String,
+    val arabicName: String,
+    val fullArabicText: String,
+    val pronunciationBn: String,
+    val meaningBn: String,
+    val targetCount: Int = 3
+)
+
 object AfterPrayerAmalService {
 
     val verifiedAmalList: List<AfterPrayerAmalItem> = listOf(
@@ -193,5 +203,43 @@ object AfterPrayerAmalService {
             benefitBn = "কিয়ামতের দিন বিশেষ মর্যাদা লাভের সুসংবাদ।"
         )
     )
+
+    val threeQulList: List<ThreeQulItem> = listOf(
+        ThreeQulItem(
+            surahNumber = 112,
+            titleBn = "১. সূরা আল-ইখলাস",
+            arabicName = "سُورَةُ الإِخْلَاصِ",
+            fullArabicText = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\nقُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ ۝",
+            pronunciationBn = "কুল হুওয়াল্লাহু আহাদ। আল্লাহুস সামাদ। লাম ইয়ালিদ ওয়া লাম ইউলাদ। ওয়া লাম ইয়াকুল্লাহু কুফুওয়ান আহাদ।",
+            meaningBn = "বলুন, তিনিই আল্লাহ, একক। আল্লাহ অমুখাপেক্ষী। তিনি কাউকে জন্ম দেননি এবং তাঁকেও জন্ম দেওয়া হয়নি। আর তাঁর সমকক্ষ কেউই নেই।",
+            targetCount = 3
+        ),
+        ThreeQulItem(
+            surahNumber = 113,
+            titleBn = "২. সূরা আল-ফালাক",
+            arabicName = "سُورَةُ الفَلَقِ",
+            fullArabicText = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\nقُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ۝ مِنْ شَرِّ مَا خَلَقَ ۝ وَمِنْ شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِنْ شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ ۝ وَمِنْ شَرِّ حَاسِدٍ إِذَا حَسَدَ ۝",
+            pronunciationBn = "কুল আউযু বিরাব্বিল ফালাক্ব। মিন শাররি মা খালাক্ব। ওয়া মিন শাররি গাসিক্বিন ইযা ওয়াক্বাব। ওয়া মিন শাররিন নাফ্ফাছাতি ফিল উক্বাদ। ওয়া মিন শাররি হাসিদিন ইযা হাসাদ।",
+            meaningBn = "বলুন, আমি আশ্রয় প্রার্থনা করছি উষার রবের কাছে, তিনি যা সৃষ্টি করেছেন তার অনিষ্ট থেকে, অন্ধকার রাতের অনিষ্ট থেকে যখন তা সমাগত হয়, গ্রন্থিতে ফুঁৎকারকারিণীদের অনিষ্ট থেকে এবং হিংসুকের অনিষ্ট থেকে যখন সে হিংসা করে।",
+            targetCount = 3
+        ),
+        ThreeQulItem(
+            surahNumber = 114,
+            titleBn = "৩. সূরা আন-নাস",
+            arabicName = "سُورَةُ النَّاسِ",
+            fullArabicText = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\nقُلْ أَعُوذُ بِرَبِّ النَّاسِ ۝ مَلِكِ النَّاسِ ۝ إِلَٰهِ النَّاسِ ۝ مِنْ شَرِّ الْوَسْوَاسِ الْخَنَّاسِ ۝ الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ ۝ مِنَ الْجِنَّةِ وَالنَّاسِ ۝",
+            pronunciationBn = "কুল আউযু বিরাব্বিন নাস। মালিকিন নাস। ইলাহিন নাস। মিন শাররিল ওয়াসওয়াসিল খান্নাস। আল্লাযী ইউওয়াসউইসু ফী সুদূরিন নাস। মিনাল জিন্নাতি ওয়ান নাস।",
+            meaningBn = "বলুন, আমি আশ্রয় প্রার্থনা করছি মানুষের রবের কাছে, মানুষের মালিকের কাছে, মানুষের প্রকৃত উপাস্যের কাছে, আত্মগোপনকারী কুমন্ত্রণাদাতার অনিষ্ট থেকে, যে কুমন্ত্রণা দেয় মানুষের অন্তরে, জিনের মধ্য থেকে এবং মানুষের মধ্য থেকে।",
+            targetCount = 3
+        )
+    )
+
+    fun getTargetCountForPrayer(amalId: String, prayerKey: String): Int {
+        return if (amalId == "muawwidhat" && (prayerKey == "fajr" || prayerKey == "maghrib")) {
+            3
+        } else {
+            1
+        }
+    }
 }
 

@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.config.BengaliFormat
 import com.example.services.AcademyLesson
+import com.example.services.AppSoundFeedbackService
 import com.example.services.IslamicAcademyService
 import com.example.services.QuizOption
 import com.example.services.QuizQuestion
@@ -79,9 +81,14 @@ private enum class LessonPhase {
 fun InteractiveLessonScreen(
     lesson: AcademyLesson,
     arabicFontStyleId: String = "INDOPAK",
+    quizSoundEnabled: Boolean = true,
+    quizVoiceEnabled: Boolean = true,
+    quizHapticEnabled: Boolean = true,
+    taskCompletionSoundEnabled: Boolean = true,
     onLessonCompleted: (scorePercent: Int, xpEarned: Int) -> Unit,
     onClose: () -> Unit
 ) {
+    val context = LocalContext.current
     var phase by remember { mutableStateOf(LessonPhase.SLIDES) }
     var currentSlideIndex by remember { mutableIntStateOf(0) }
     var currentQuizIndex by remember { mutableIntStateOf(0) }
@@ -491,6 +498,7 @@ fun InteractiveLessonScreen(
                                         finalXpEarned = lesson.xpReward
                                         onLessonCompleted(finalScorePercent, finalXpEarned)
                                         showCompletionDialog = true
+                                        AppSoundFeedbackService.playTaskCompletionSound(context, taskCompletionSoundEnabled)
                                     }
                                 }
                             },
@@ -512,6 +520,18 @@ fun InteractiveLessonScreen(
                                     val opt = currentQuestion.options.find { it.id == selectedOptionId }
                                     if (opt?.isCorrect == true) {
                                         correctAnswersCount++
+                                        AppSoundFeedbackService.playQuizCorrect(
+                                            context = context,
+                                            soundEnabled = quizSoundEnabled,
+                                            hapticEnabled = quizHapticEnabled,
+                                            spokenAlhamdulillahEnabled = quizVoiceEnabled
+                                        )
+                                    } else {
+                                        AppSoundFeedbackService.playQuizIncorrect(
+                                            context = context,
+                                            soundEnabled = quizSoundEnabled,
+                                            hapticEnabled = quizHapticEnabled
+                                        )
                                     }
                                     isAnswerChecked = true
                                 },
@@ -547,6 +567,7 @@ fun InteractiveLessonScreen(
                                         phase = LessonPhase.COMPLETED
                                         onLessonCompleted(score, xp)
                                         showCompletionDialog = true
+                                        AppSoundFeedbackService.playTaskCompletionSound(context, taskCompletionSoundEnabled)
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),

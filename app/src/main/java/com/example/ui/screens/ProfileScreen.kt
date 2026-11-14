@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.example.config.AppConfig
 import com.example.config.BengaliFormat
 import com.example.data.AppSettingsEntity
+import com.example.services.AppSoundFeedbackService
 import com.example.services.AsrJuristicOption
 import com.example.services.BackupPreviewSummary
 import com.example.services.CalculationMethodOption
@@ -388,7 +389,153 @@ fun ProfileScreen(
             }
         }
 
-        // 3. Reminders & Nudges Settings
+        // 3. Sound & Feedback Settings (শব্দ ও প্রতিক্রিয়া)
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sound_and_feedback_card")
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "শব্দ ও প্রতিক্রিয়া (Sound & Feedback)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "আমল, পাঠ ও কুইজ সম্পন্ন হলে মৃদু শব্দ ও মার্জিত প্রতিক্রিয়া। সাইলেন্ট মুডে স্বয়ংক্রিয়ভাবে নীরব থাকবে।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    // 1. Task Completion Sound
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "টাস্ক সম্পন্ন করার শব্দ (Task Sound)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "আমল, লক্ষ্য বা পাঠ শেষ হলে শান্ত ইতিবাচক সুর",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = s.taskCompletionSoundEnabled,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(taskCompletionSoundEnabled = enabled) }
+                            },
+                            modifier = Modifier.testTag("task_completion_sound_switch")
+                        )
+                    }
+
+                    // 2. Quiz Feedback Sound
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "কুইজ উত্তরের শব্দ (Quiz Sound)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "সঠিক বা ভুল উত্তর নির্বাচনে মার্জিত অডিও সংকেত",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = s.quizFeedbackSoundEnabled,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(quizFeedbackSoundEnabled = enabled) }
+                            },
+                            modifier = Modifier.testTag("quiz_sound_switch")
+                        )
+                    }
+
+                    // 3. Spoken Voice Feedback ("আলহামদুলিল্লাহ")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "'আলহামদুলিল্লাহ' ভয়েস উচ্চারণ (Voice)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "কুইজে সঠিক উত্তর দিলে মুখে 'আলহামদুলিল্লাহ' বলা",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = s.quizSpokenAlhamdulillahEnabled,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(quizSpokenAlhamdulillahEnabled = enabled) }
+                            },
+                            modifier = Modifier.testTag("quiz_voice_switch")
+                        )
+                    }
+
+                    // 4. Haptic Feedback
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "স্পর্শ কম্পন (Haptic Feedback)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "বাটন ক্লিক, কাউন্টার ট্যাপ ও কুইজ ফিডব্যাকে মৃদু কম্পন",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = s.quizFeedbackHapticEnabled,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(quizFeedbackHapticEnabled = enabled) }
+                            },
+                            modifier = Modifier.testTag("quiz_haptic_switch")
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            AppSoundFeedbackService.playTaskCompletionSound(context, enabled = true)
+                            AppSoundFeedbackService.performHapticTap(context, enabled = true)
+                            onShowToast("শব্দ ও কম্পন পরীক্ষা সফল হয়েছে")
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("test_sound_button")
+                    ) {
+                        Text("শব্দ ও প্রতিক্রিয়া পরীক্ষা করুন")
+                    }
+                }
+            }
+        }
+
+        // 4. Reminders & Nudges Settings
         item {
             val hasPerm = ReminderService.hasNotificationPermission(context)
             val canExact = ReminderService.canScheduleExactAlarms(context)
