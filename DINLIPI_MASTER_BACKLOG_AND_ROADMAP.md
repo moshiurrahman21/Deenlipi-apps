@@ -1,15 +1,15 @@
 # DINLIPI (দিনলিপি) — MASTER FEATURE BACKLOG & STRATEGIC ROADMAP
 ## Post-Sprint 3.12 Comprehensive Audit, Feature Reality Matrix, and Release Blueprint
 
-**Document Version:** 1.3.0  
+**Document Version:** 1.4.0  
 **Audit Date:** November 14, 2026  
 **Auditor:** Autonomous Lead Architect, Android Systems Engineer & Islamic Content QA  
 **Target Repository:** `dinlipi` Android Application  
-**Verified Git Baseline:** Tag `v3.14-stable` | Branch `sprint/3.14-hafezi-pdf-reader`  
+**Verified Git Baseline:** Tag `v3.15-stable` | Branch `sprint/3.15-offline-audio`  
 **Database Version:** Room v16 (Preserved without schema modification, zero data risk)  
-**Test Suite State:** 217 / 217 Passed (100% Success Rate)  
-**Release Artifact:** `app-debug.apk` (43,632,893 bytes | SHA-256: `38150BB08B881F521244DD0A2429818E5A1621BD0C425BC9E302815B92CBE1B5`)  
-**External Backup:** `dinlipi-sprint-3.13-stable.zip` (2,964,624 bytes | SHA-256: `1199D69620491163AED7F6920EB21EE29E6FAB87F5CC94816AC8B6C210D619CE`)
+**Test Suite State:** 227 / 227 Passed (100% Success Rate)  
+**Release Artifact:** `app-debug.apk` (45,731,788 bytes | SHA-256: `FD72E8BA3E1F1907C4C8424DB21B04E719656DF67410DF894C85F439BC67F807`)  
+**External Backup:** `dinlipi-sprint-3.14-stable.zip` (18,467,654 bytes | SHA-256: `3CC766B9A6D4733EDE3FF542D42EB9AF3C07D649BBBF3178C33F2C3762FAFFC1`)
 
 ---
 
@@ -65,7 +65,7 @@ The purpose of this audit is to cut through subjective assumptions, ground every
 | **Ramadan 30-Day Schedule Table** | Full 30-day Sehri & Iftar timetable for all 64 districts in Bangladesh | Complete interactive 30-day Ramadan calendar implemented for all 64 districts with jump-to-today and 5-min Islamic Foundation caution. | **COMPLETED** (Sprint 3.13) |
 | **Ramadan Shareable Countdown Card** | 1080x1080 visual card for Ramadan countdown and today's Sehri/Iftar schedule | Dedicated 1080x1080 cards for Today's Sehri/Iftar, Baqarah 185, Tirmidhi 3513, sender name customization, and gallery export. | **COMPLETED** (Sprint 3.13) |
 | **Quran PDF Reader** | 15-line Hafezi / Mus'haf physical-page PDF view with zoom and page jump | Full 614-page 15-line Hafezi Mus'haf with Android native `PdfRenderer`, 3-page LRU cache, zoom/pan canvas, Jump Dialog (Pages, Paras, Surahs, Bookmarks), and dual reader switcher. | **COMPLETED** (Sprint 3.14) |
-| **Offline Quran Audio & Storage Manager** | Download Quran Surahs for offline listening; local storage manager and cache clear | Audio playback currently relies entirely on remote streaming from `download.quranicaudio.com`. No offline downloading or local storage management exists. | **NOT IMPLEMENTED** (Scheduled for Sprint 3.15) |
+| **Offline Quran Audio & Storage Manager** | Download Quran Surahs for offline listening; local storage manager and cache clear | Full background Surah download engine, offline-first zero-latency playback fallback, interactive Audio Storage Manager dialog, and Profile settings card. | **COMPLETED** (Sprint 3.15) |
 
 ---
 
@@ -93,7 +93,7 @@ Every feature is assigned exactly one status from:
 | **F-11** | Full Quran Text Reader (114 Surahs) | Quran | **COMPLETED** | `QuranReaderScreen.kt`, `quran_bn_hafezi.json` | None. Indo-Pak & Madani scripts, search, bookmarks, last read, Ayah share. | Critical | Asset Manager | Completed (Sprint 2.2/3.11) |
 | **F-12** | Quran 15-Line Hafezi PDF Reader | Quran | **COMPLETED** | `HafeziPdfRendererService.kt`, `HafeziPdfReaderScreen.kt`, `hafezi_quran.pdf` | None. 614 pages, 30 Paras, 114 Surahs, 3-page LRU cache, multi-touch zoom, bookmarks, dual switcher. | High | PdfRenderer API | Completed (Sprint 3.14) |
 | **F-13** | Quran Audio Streaming Player | Audio | **COMPLETED** | `DinlipiAudioController.kt`, `AudioLibraryScreen.kt` | None. Streaming recitations for Alafasy, Husary, Abdul Basit; mini player, background playback. | High | MediaSession | Completed (Sprint 2.8/3.1) |
-| **F-14** | Offline Quran Audio & Storage Manager | Audio | **NOT IMPLEMENTED** | None | Download Surah MP3s locally; cache manager; offline playback fallback; storage cleanup UI. | High | DownloadManager / OkHttp | **Sprint 3.15** |
+| **F-14** | Offline Quran Audio & Storage Manager | Audio | **COMPLETED** | `QuranAudioDownloadService.kt`, `AudioStorageManagerDialog.kt`, `DinlipiAudioController.kt` | None. Background download engine, offline-first ExoPlayer, storage manager dialog, single/bulk deletion. | High | Download Engine / ExoPlayer | Completed (Sprint 3.15) |
 | **F-15** | Visual Share Card Studio (1080x1080) | Sharing | **COMPLETED** | `IslamicInspirationShareService.kt`, `ShareCardDialog.kt` | None. 5 themes, Quran, Dua, Eid, Takbirat, MediaStore gallery export, FileProvider. | High | Canvas Renderer | Completed (Sprint 3.11/3.12) |
 | **F-16** | Islamic Knowledge Academy (12 Units / 25 Chapters) | Education | **COMPLETED** | `IslamicAcademyService.kt`, `IslamicAcademyScreen.kt` | None. 12 units, 25 chapters, verified citations, sequential unlock, spaced repetition. | Critical | Room DB v16 | Completed (Sprint 3.10/3.12) |
 | **F-17** | App Sound & Audio Feedback Engine | Audio | **COMPLETED** | `AppSoundFeedbackService.kt` | None. Task completion chimes, quiz responses, Bengali TTS "Alhamdulillah", silent mode compliance. | High | ToneGenerator / TTS | Completed (Sprint 3.12) |
@@ -117,7 +117,7 @@ flowchart TD
     S312["v3.12-stable (Completed)<br>Islamic Experience, 3 Quls, 12-Unit Academy, Sound Engine"]
     S313["v3.13-stable (Completed)<br>Ramadan Experience, 30-Day Timetable, Ramadan Share Cards"]
     S314["v3.14-stable (Completed)<br>Quran 15-Line Hafezi PDF Mus'haf, Zoom, Jump Dialog, 3-Page LRU"]
-    S315["Sprint 3.15: Offline Audio & Storage<br>Local Surah Downloads, Storage Manager, Offline Fallback"]
+    S315["v3.15-stable (Completed)<br>Offline Quran Audio, Surah Downloads, Storage Manager"]
     S316["Sprint 3.16: Cross-Device QA & Release Hardening<br>Physical Device Matrix, ProGuard/R8, Play Store Signing"]
 
     S312 --> S313
@@ -176,21 +176,30 @@ flowchart TD
 ---
 
 ### SPRINT 3.15: Offline Quran Audio & Storage Manager
+**Status:** **COMPLETED (`v3.15-stable`)**  
 **Primary Goal:** Enable 100% offline Quran recitation listening and give users complete control over device storage.
 
-#### Scope of Work:
-1. **Surah Download Engine:**
-   - Download Surah MP3 files using Android `DownloadManager` or background worker with notification progress.
-   - Store in app-specific external files directory (`context.getExternalFilesDir("quran_audio")`).
-2. **Offline-First Playback Controller:**
-   - `DinlipiAudioController`: Check if local file exists before initiating network streaming. If local, play immediately from disk with zero latency.
-3. **Audio Storage Manager UI in Profile/Settings:**
-   - Display total downloaded audio size (e.g. "৭৮ MB সংরক্ষিত").
-   - List downloaded Surahs with "মুছে ফেলুন" (delete) action.
-   - "সকল ডাউনলোড মুছুন" (clear all audio cache) button.
-4. **Quality Gates:**
-   - Test suite expansion (target $\ge 218$ tests).
-   - Lint clean, assembleDebug APK, release tag `v3.15-stable`, external ZIP backup.
+#### Implemented Deliverables:
+1. **Surah Download Engine (`QuranAudioDownloadService.kt`):**
+   - Background downloading with `HttpURLConnection` and 8KB buffering on `Dispatchers.IO`.
+   - Real-time throttle-aware byte and percentage progress published to `StateFlow`.
+   - Atomic `.tmp` file writing and renaming on complete; cancellation cleanup.
+2. **Offline-First Playback Controller Integration:**
+   - In `DinlipiAudioController.kt`, `playQuranSurah` verifies if local file exists. If so, binds `file://` URI to `MediaItem`.
+   - In `DinlipiMediaPlaybackService.kt`, `ExoPlayer` is configured with `DefaultDataSource.Factory` to transparently play local files or stream remote URLs.
+   - Sets `EXTRA_IS_OFFLINE = true` in `MediaMetadata` extras and displays the "অফলাইন" badge in hero and mini player.
+3. **Audio Storage Manager Dialog (`AudioStorageManagerDialog.kt`):**
+   - Displays used memory in Bengali (e.g. `৭৮.৫ MB সংরক্ষিত (১২টি সূরা)`).
+   - Reciter filter chips for quick filtering.
+   - List of downloaded Surahs with file size and individual deletion with confirmation dialog.
+   - "সব মুছুন" button for clearing all audio cache with alert confirmation.
+4. **UI Integrations in AudioLibrary & Settings:**
+   - In `AudioLibraryScreen.kt`: Storage button in top bar, storage badge in reciter card, dynamic download/progress/downloaded badge on every Surah item.
+   - In `ProfileScreen.kt`: Section 3B "কুরআন অডিও ও মেমোরি (Storage)" settings card.
+5. **Quality Gates:**
+   - 227 / 227 unit tests passing (100%).
+   - `lintDebug` 0 errors; `lintVitalRelease` 0 fatal issues.
+   - `assembleDebug` successful APK (45,731,788 bytes | SHA-256: `FD72E8BA3E1F1907C4C8424DB21B04E719656DF67410DF894C85F439BC67F807`).
 
 ---
 
@@ -242,20 +251,20 @@ flowchart TD
 
 | Domain | Readiness Score | Evaluation & Current State |
 |---|---|---|
-| **Core Architecture & Stability** | **100%** | Room v16 non-destructive, zero crashes, 217/217 tests passing, clean MVVM repository pattern. |
-| **Islamic Content & Citations** | **100%** | 100% authentic Quran/Hadith citations (Bukhari, Muslim, Abu Dawud, Tirmidhi) and verified 15-line Hafezi Mus'haf. |
-| **Feature Completeness** | **94%** | 25 out of 27 features fully implemented; remaining 2 features planned across Sprints 3.15–3.16. |
-| **Audio-Visual & Sound Engine** | **100%** | High-res 1080x1080 Share Card Studio, ToneGenerator chimes, Bengali TTS, haptic pulses. |
-| **UI/UX & Design Breathing Space** | **99%** | Touch targets $\ge 44$dp, padding $\ge 16$dp, clean typography, responsive layout, dual Quran reader toggle. |
+| **Core Architecture & Stability** | **100%** | Room v16 non-destructive, zero crashes, 227/227 tests passing, clean MVVM repository pattern. |
+| **Islamic Content & Citations** | **100%** | 100% authentic Quran/Hadith citations (Bukhari, Muslim, Abu Dawud, Tirmidhi), 15-line Hafezi Mus'haf & recitations. |
+| **Feature Completeness** | **96%** | 26 out of 27 features fully implemented; remaining scope is physical cross-device QA in Sprint 3.16. |
+| **Audio-Visual & Sound Engine** | **100%** | High-res 1080x1080 Share Card Studio, ToneGenerator chimes, Bengali TTS, haptic pulses, offline Quran audio. |
+| **UI/UX & Design Breathing Space** | **99%** | Touch targets $\ge 44$dp, padding $\ge 16$dp, clean typography, responsive layout, dual Quran reader toggle, storage dialog. |
 | **Physical Hardware Validation** | **65%** | Robolectric and simulated unit tests passed; physical OEM device testing scheduled for Sprint 3.16. |
-| **Overall Release Readiness** | **95%** | Highly stable and feature-rich. Ready for Sprint 3.15 (Offline Quran Audio & Storage Manager). |
+| **Overall Release Readiness** | **97%** | Code complete. Feature complete. Ready for Sprint 3.16 (Cross-Device QA, ProGuard/R8 & Release Hardening). |
 
 ---
 
 ## 9. Conclusion & Immediate Next Action
 
-The audit and sprint implementations confirm that **Dinlipi Sprint 3.14 (Quran 15-Line Hafezi PDF Reader & Offline Mus'haf)** is complete, fully verified in code, and baseline-protected under tag `v3.14-stable`.
+The audit and sprint implementations confirm that **Dinlipi Sprint 3.15 (Offline Quran Audio & Storage Manager)** is complete, fully verified in code, and baseline-protected under tag `v3.15-stable`.
 
 The immediate next recommended step is:
-**Sprint 3.15: Offline Quran Audio & Storage Manager** — implementing local Surah MP3 downloading, disk storage management, offline playback fallback, and cache cleanup in Settings.
+**Sprint 3.16: Cross-Device QA, Physical Hardware Verification & Release Hardening** — validating OEM battery killer ROMs, live GPS lock, exact prayer alarms, and generating the signed production release bundle (`app-release.aab`).
 

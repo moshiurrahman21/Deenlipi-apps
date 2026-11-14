@@ -35,7 +35,8 @@ data class SavedAudioResumeInfo(
     val surahNumber: Int,
     val reciterId: String,
     val positionMs: Long,
-    val durationMs: Long = 0L
+    val durationMs: Long = 0L,
+    val isOffline: Boolean = false
 ) {
     val formattedPositionBn: String get() = DinlipiAudioController.formatDurationMsBn(positionMs)
 }
@@ -52,6 +53,7 @@ data class AudioPlaybackUiState(
     val reciterId: String = "alafasy",
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
+    val isOffline: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val errorMessageBn: String? = null,
@@ -214,19 +216,29 @@ object DinlipiAudioController {
         val orderedSurahs = allSurahs.ifEmpty { listOf(surah) }
         val startIndex = orderedSurahs.indexOfFirst { it.number == surah.number }.coerceAtLeast(0)
         val reciter = DinlipiAudioCatalog.findReciter(reciterId)
-        val items = orderedSurahs.map { DinlipiAudioCatalog.buildQuranMediaItem(it, reciter) }
+        val items = orderedSurahs.map { s ->
+            val localFile = QuranAudioDownloadService.getLocalSurahFile(context, reciter.id, s.number)
+            val localUri = if (localFile.exists() && localFile.length() > 0L) {
+                android.net.Uri.fromFile(localFile).toString()
+            } else null
+            DinlipiAudioCatalog.buildQuranMediaItem(s, reciter, localUri)
+        }
         val opGeneration = ++playbackGeneration
+
+        val targetLocalFile = QuranAudioDownloadService.getLocalSurahFile(context, reciter.id, surah.number)
+        val isTargetOffline = targetLocalFile.exists() && targetLocalFile.length() > 0L
 
         _uiState.update {
             val bookmark = SavedAudioResumeInfo(
                 contentType = AudioContentType.QURAN_SURAH,
                 trackId = "quran_${reciter.id}_${surah.number}",
                 titleBn = "সূরা ${surah.nameBn}",
-                subtitleBn = "${reciter.nameBn} • ${surah.meaningBn}",
+                subtitleBn = if (isTargetOffline) "${reciter.nameBn} • অফলাইন • ${surah.meaningBn}" else "${reciter.nameBn} • ${surah.meaningBn}",
                 attributionNoteBn = reciter.attributionNoteBn,
                 surahNumber = surah.number,
                 reciterId = reciter.id,
-                positionMs = startPositionMs.coerceAtLeast(0L)
+                positionMs = startPositionMs.coerceAtLeast(0L),
+                isOffline = isTargetOffline
             )
             it.copy(
                 hasActiveTrack = true,
@@ -238,6 +250,7 @@ object DinlipiAudioController {
                 attributionNoteBn = bookmark.attributionNoteBn,
                 surahNumber = bookmark.surahNumber,
                 reciterId = bookmark.reciterId,
+                isOffline = isTargetOffline,
                 isBuffering = true,
                 positionMs = startPositionMs.coerceAtLeast(0L),
                 durationMs = 0L,
@@ -564,6 +577,8 @@ object DinlipiAudioController {
                 ?: current.surahNumber
             val reciterId = extras?.getString(DinlipiAudioCatalog.EXTRA_RECITER_ID)
                 ?: current.reciterId
+            val isOffline = extras?.getBoolean(DinlipiAudioCatalog.EXTRA_IS_OFFLINE, false)
+                ?: current.isOffline
             val safeDur = durationMs.takeIf { it > 0L } ?: current.durationMs
             val bookmark = if (trackId.isNotBlank()) {
                 SavedAudioResumeInfo(
@@ -575,7 +590,8 @@ object DinlipiAudioController {
                     surahNumber = surahNumber,
                     reciterId = reciterId,
                     positionMs = safePos,
-                    durationMs = safeDur
+                    durationMs = safeDur,
+                    isOffline = isOffline
                 )
             } else {
                 current.resumeBookmark
@@ -589,6 +605,7 @@ object DinlipiAudioController {
                 attributionNoteBn = attributionNoteBn,
                 surahNumber = surahNumber,
                 reciterId = reciterId,
+                isOffline = isOffline,
                 isPlaying = isPlaying,
                 isBuffering = isBuffering,
                 positionMs = safePos,

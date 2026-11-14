@@ -24,9 +24,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.ArrowCircleDown
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Copyright
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.MusicNote
@@ -37,6 +40,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -56,7 +61,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,12 +79,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.config.BengaliFormat
 import com.example.services.AudioContentType
 import com.example.services.AudioPlaybackUiState
 import com.example.services.DinlipiAudioCatalog
 import com.example.services.DinlipiAudioController
+import com.example.services.DownloadedAudioItem
+import com.example.services.DownloadProgressState
 import com.example.services.NasheedTrack
+import com.example.services.QuranAudioDownloadService
 import com.example.services.QuranService
 import com.example.services.SavedAudioResumeInfo
 import com.example.services.SurahMeta
@@ -113,6 +124,15 @@ fun AudioLibraryScreen(
     val surahs = remember { QuranService.getSurahsMeta(context) }
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
     var searchQuery by remember { mutableStateOf("") }
+    var showStorageDialog by remember { mutableStateOf(false) }
+    var itemToDelete by remember { mutableStateOf<DownloadedAudioItem?>(null) }
+
+    val downloadStates by QuranAudioDownloadService.downloadStates.collectAsStateWithLifecycle()
+    val storageSummary by QuranAudioDownloadService.storageSummary.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        QuranAudioDownloadService.refreshStorageSummary(context)
+    }
 
     val activeReciter = DinlipiAudioCatalog.findReciter(
         if (audioState.hasActiveTrack && audioState.contentType == AudioContentType.QURAN_SURAH) {
@@ -178,6 +198,16 @@ fun AudioLibraryScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(
+                    onClick = { showStorageDialog = true },
+                    modifier = Modifier.testTag("audio_storage_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Storage,
+                        contentDescription = "অডিও সংরক্ষণাগার",
+                        tint = MaterialTheme.colorScheme.primary
                     )
                 }
                 IconButton(
@@ -307,11 +337,43 @@ fun AudioLibraryScreen(
                                     )
                                 }
                             }
-                            Text(
-                                text = "${activeReciter.styleBn} • অনলাইন স্ট্রিমিং (শেষ শ্রবণ অবস্থান সংরক্ষিত থাকে)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${activeReciter.styleBn} • অনলাইন ও অফলাইন",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = DeepEmerald.copy(alpha = 0.1f),
+                                    modifier = Modifier
+                                        .clickable { showStorageDialog = true }
+                                        .testTag("audio_storage_summary_badge")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CloudDone,
+                                            contentDescription = null,
+                                            tint = DeepEmerald,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = "${storageSummary.formattedTotalSizeBn} সংরক্ষিত",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = DeepEmerald,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -438,6 +500,86 @@ fun AudioLibraryScreen(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+
+                            val dlKey = QuranAudioDownloadService.getTrackKey(activeReciter.id, surah.number)
+                            val dlState = downloadStates[dlKey] ?: DownloadProgressState.Idle
+                            val isDownloaded = remember(downloadStates, storageSummary, activeReciter.id, surah.number) {
+                                QuranAudioDownloadService.isSurahDownloaded(context, activeReciter.id, surah.number)
+                            }
+
+                            when {
+                                dlState is DownloadProgressState.Downloading -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clickable {
+                                                QuranAudioDownloadService.cancelDownload(activeReciter.id, surah.number)
+                                            }
+                                            .testTag("download_progress_${surah.number}"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(
+                                            progress = { (dlState.progressPercent / 100f).coerceIn(0f, 1f) },
+                                            strokeWidth = 2.dp,
+                                            color = DeepEmerald,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                        Text(
+                                            text = "${dlState.progressPercent}%",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                            fontWeight = FontWeight.Bold,
+                                            color = DeepEmerald
+                                        )
+                                    }
+                                }
+                                isDownloaded -> {
+                                    IconButton(
+                                        onClick = {
+                                            itemToDelete = storageSummary.items.firstOrNull { it.reciterId == activeReciter.id && it.surahNumber == surah.number }
+                                                ?: DownloadedAudioItem(
+                                                    reciterId = activeReciter.id,
+                                                    reciterNameBn = activeReciter.nameBn,
+                                                    surahNumber = surah.number,
+                                                    surahNameBn = surah.nameBn,
+                                                    surahNameAr = surah.nameAr,
+                                                    fileSizeBytes = QuranAudioDownloadService.getLocalSurahFile(context, activeReciter.id, surah.number).length(),
+                                                    formattedSizeBn = QuranAudioDownloadService.formatBytesBn(
+                                                        QuranAudioDownloadService.getLocalSurahFile(context, activeReciter.id, surah.number).length()
+                                                    ),
+                                                    file = QuranAudioDownloadService.getLocalSurahFile(context, activeReciter.id, surah.number)
+                                                )
+                                        },
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .testTag("downloaded_badge_${surah.number}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CloudDone,
+                                            contentDescription = "অফলাইনে সংরক্ষিত",
+                                            tint = DeepEmerald,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    IconButton(
+                                        onClick = {
+                                            QuranAudioDownloadService.startDownload(context, activeReciter.id, surah.number)
+                                        },
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .testTag("download_btn_${surah.number}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ArrowCircleDown,
+                                            contentDescription = "অফলাইনে শুনুন - ডাউনলোড করুন",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+
                             Surface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary,
@@ -633,6 +775,44 @@ fun AudioLibraryScreen(
                 }
             }
         }
+
+        if (showStorageDialog) {
+            AudioStorageManagerDialog(
+                onDismiss = { showStorageDialog = false },
+                onPlaySurah = { reciterId, surahNumber ->
+                    surahs.firstOrNull { it.number == surahNumber }?.let { s ->
+                        onPlayQuranSurah(s, surahs, reciterId)
+                        showStorageDialog = false
+                    }
+                }
+            )
+        }
+
+        itemToDelete?.let { item ->
+            AlertDialog(
+                onDismissRequest = { itemToDelete = null },
+                title = { Text("অডিও মুছবেন?") },
+                text = {
+                    Text("${item.surahNameBn} (${item.reciterNameBn}) এর অফলাইন অডিও ফাইলটি মুছে ফেলতে চান? এতে ${item.formattedSizeBn} মেমোরি খালি হবে।")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            QuranAudioDownloadService.deleteDownloadedSurah(context, item.reciterId, item.surahNumber)
+                            itemToDelete = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    ) {
+                        Text("মুছে ফেলুন")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { itemToDelete = null }) {
+                        Text("বাতিল")
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -758,17 +938,47 @@ private fun ActiveAudioHeroCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = OffWhite.copy(alpha = 0.16f)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = audioState.contentType.labelBn,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = SoftGold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = OffWhite.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = audioState.contentType.labelBn,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = SoftGold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    if (audioState.isOffline) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = SoftGold.copy(alpha = 0.25f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CloudDone,
+                                    contentDescription = null,
+                                    tint = SoftGold,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = "অফলাইন",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SoftGold
+                                )
+                            }
+                        }
+                    }
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

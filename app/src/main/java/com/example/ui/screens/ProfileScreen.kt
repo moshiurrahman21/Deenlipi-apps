@@ -4,10 +4,12 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +38,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.config.AppConfig
 import com.example.config.BengaliFormat
 import com.example.data.AppSettingsEntity
@@ -54,6 +58,7 @@ import com.example.services.AsrJuristicOption
 import com.example.services.BackupPreviewSummary
 import com.example.services.CalculationMethodOption
 import com.example.services.PrayerTimesService
+import com.example.services.QuranAudioDownloadService
 import com.example.services.ReminderService
 import com.example.state.DinlipiUiState
 import com.example.ui.components.DinlipiTimePickerField
@@ -530,6 +535,125 @@ fun ProfileScreen(
                             .testTag("test_sound_button")
                     ) {
                         Text("শব্দ ও প্রতিক্রিয়া পরীক্ষা করুন")
+                    }
+                }
+            }
+        }
+
+        // 3B. Offline Quran Audio & Storage Settings
+        item {
+            val audioSummary by QuranAudioDownloadService.storageSummary.collectAsStateWithLifecycle()
+            var showStorageDialog by remember { mutableStateOf(false) }
+            var showClearAllConfirmation by remember { mutableStateOf(false) }
+
+            LaunchedEffect(Unit) {
+                QuranAudioDownloadService.refreshStorageSummary(context)
+            }
+
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("audio_storage_card")
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "কুরআন অডিও ও মেমোরি (Storage)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "ইন্টারনেট ছাড়া সরাসরি অফলাইনে শোনার জন্য সংরক্ষিত তিলাওয়াত ফাইল ব্যবস্থাপনা",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "সংরক্ষিত মেমোরি:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "${audioSummary.formattedTotalSizeBn} (${BengaliFormat.number(audioSummary.downloadedSurahCount)}টি সূরা)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.testTag("profile_storage_size_text")
+                                )
+                            }
+                            Button(
+                                onClick = { showStorageDialog = true },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.testTag("manage_storage_button")
+                            ) {
+                                Text("ব্যবস্থাপনা করুন")
+                            }
+                        }
+                    }
+
+                    if (audioSummary.downloadedSurahCount > 0) {
+                        OutlinedButton(
+                            onClick = { showClearAllConfirmation = true },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_clear_all_audio_btn")
+                        ) {
+                            Text("সকল ডাউনলোডকৃত অডিও মুছুন")
+                        }
+                    }
+
+                    if (showStorageDialog) {
+                        AudioStorageManagerDialog(
+                            onDismiss = { showStorageDialog = false }
+                        )
+                    }
+
+                    if (showClearAllConfirmation) {
+                        AlertDialog(
+                            onDismissRequest = { showClearAllConfirmation = false },
+                            title = { Text("সকল অডিও মুছবেন?") },
+                            text = {
+                                Text("আপনার ডিভাইস থেকে সংরক্ষিত সকল (${audioSummary.formattedTotalSizeBn}) কুরআন অডিও ফাইল মুছে ফেলা হবে।")
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        val count = QuranAudioDownloadService.deleteAllDownloadedSurahs(context)
+                                        showClearAllConfirmation = false
+                                        onShowToast("${BengaliFormat.number(count)}টি সূরা সফলভাবে মোছা হয়েছে")
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                    modifier = Modifier.testTag("profile_confirm_clear_all_btn")
+                                ) {
+                                    Text("মুছে ফেলুন")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showClearAllConfirmation = false }) {
+                                    Text("বাতিল")
+                                }
+                            }
+                        )
                     }
                 }
             }

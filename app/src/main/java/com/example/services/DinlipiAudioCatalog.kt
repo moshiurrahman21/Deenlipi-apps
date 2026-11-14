@@ -315,15 +315,25 @@ object DinlipiAudioCatalog {
     fun findNasheed(trackId: String): NasheedTrack? =
         NASHEED_TRACKS.firstOrNull { it.id == trackId }
 
-    fun buildQuranMediaItem(surah: SurahMeta, reciter: QuranReciterOption): MediaItem {
+    fun buildQuranMediaItem(
+        surah: SurahMeta,
+        reciter: QuranReciterOption,
+        localUri: String? = null
+    ): MediaItem {
+        val isOffline = !localUri.isNullOrBlank()
         val extras = Bundle().apply {
             putString(EXTRA_CONTENT_TYPE, AudioContentType.QURAN_SURAH.id)
             putString(EXTRA_TRACK_ID, "quran_${reciter.id}_${surah.number}")
             putInt(EXTRA_SURAH_NUMBER, surah.number)
             putString(EXTRA_RECITER_ID, reciter.id)
             putString(EXTRA_TITLE_BN, "সূরা ${surah.nameBn}")
-            putString(EXTRA_SUBTITLE_BN, "${reciter.nameBn} • ${surah.meaningBn}")
+            putString(
+                EXTRA_SUBTITLE_BN,
+                if (isOffline) "${reciter.nameBn} • অফলাইন • ${surah.meaningBn}"
+                else "${reciter.nameBn} • ${surah.meaningBn}"
+            )
             putString(EXTRA_ATTRIBUTION_BN, reciter.attributionNoteBn)
+            putBoolean(EXTRA_IS_OFFLINE, isOffline)
         }
         val metadata = MediaMetadata.Builder()
             .setTitle("সূরা ${surah.nameBn} (${surah.nameAr})")
@@ -333,7 +343,7 @@ object DinlipiAudioCatalog {
             .build()
         return MediaItem.Builder()
             .setMediaId("quran_${reciter.id}_${surah.number}")
-            .setUri(reciter.buildSurahUrl(surah.number))
+            .setUri(localUri ?: reciter.buildSurahUrl(surah.number))
             .setMediaMetadata(metadata)
             .build()
     }
@@ -368,4 +378,5 @@ object DinlipiAudioCatalog {
     const val EXTRA_TITLE_BN = "dinlipi_title_bn"
     const val EXTRA_SUBTITLE_BN = "dinlipi_subtitle_bn"
     const val EXTRA_ATTRIBUTION_BN = "dinlipi_attribution_bn"
+    const val EXTRA_IS_OFFLINE = "dinlipi_is_offline"
 }
