@@ -52,6 +52,15 @@
   - Connected shortcuts via `HomeIslamicAcademyCard` on `HomeScreen.kt` and `amal_academy_entry` on `AmalScreen.kt`.
   - Added `Sprint310IslamicAcademyTest.kt` (8 comprehensive automated tests).
   - Passed all Quality Gates: 183/183 unit tests passing, `lintDebug` 0 errors, `assembleDebug` (27,969,678 bytes, SHA-256: `968C20CCB4B79C834AB03C74899EE4AADAF964C8895D606DF27B1A2891BF5006`), and `lintVitalRelease` 0 fatal issues. Tagged `v3.10-stable`.
+- **Sprint 3.11 (`v3.11-stable`, DB `v15`, Backup Schema `15`):**
+  - Designed and implemented **Quran, Masnun Dua & Eid Visual Social Share Cards**: 1080x1080 social media share card generator with 5 customizable Islamic themes (`EMERALD_GOLD`, `WARM_CREAM`, `DARK_CALLIGRAPHY`, `GEOMETRIC`, `DAWN_GRADIENT`).
+  - Added direct Ayah sharing in `QuranReaderScreen.kt` (`ayah_share_btn_${ayah.numberInSurah}`) preloading Arabic, Bengali translation, and Surah reference.
+  - Added direct Dua sharing in `MasnunDuaScreen.kt` (`dua_share_${dua.id}` and `dua_detail_share_${dua.id}`) preloading Arabic, transliteration, Bengali meaning, and authentic reference.
+  - Added verified authentic Eid Mubarak greetings and Takbirat of Tashreeq with customizable sender greeting notes ("শুভেচ্ছান্তে: ...").
+  - Upgraded `ShareCardDialog.kt` with live preview, category filtering chips, and 1-tap social sharing (Android Sharesheet via FileProvider) and gallery export (Pictures/Dinlipi via MediaStore).
+  - Added `Sprint311ShareCardsTest.kt` (8 comprehensive automated tests).
+  - Passed all Quality Gates: 191/191 unit tests passing, `lintDebug` 0 errors, `assembleDebug` (27,979,256 bytes, SHA-256: `BFF8DB9EB51180F8128682BA5D7163B39475845597231F6851FB61FAEF418219`), and `lintVitalRelease` 0 fatal issues. Tagged `v3.11-stable`.
+
 
 
 

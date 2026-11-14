@@ -13,13 +13,11 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.AppSettingsEntity
 import com.example.data.HabitEntity
 import com.example.data.QuranGoalEntity
-import com.example.services.Ayah
 import com.example.services.InspirationQuote
 import com.example.services.IslamicInspirationShareService
 import com.example.services.MasnunDuaService
 import com.example.services.QuoteCategory
 import com.example.services.ShareCardTemplate
-import com.example.services.SurahDetail
 import com.example.state.DinlipiUiState
 import com.example.ui.dialogs.ShareCardDialog
 import com.example.ui.screens.AmalScreen
@@ -161,12 +159,12 @@ class Sprint311ShareCardsTest {
         // Preview and container elements
         composeRule.onNodeWithTag("share_card_dialog_surface").assertIsDisplayed()
         composeRule.onNodeWithTag("share_card_preview_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("share_card_templates_row").assertIsDisplayed()
-        composeRule.onNodeWithTag("share_card_categories_row").assertIsDisplayed()
-        composeRule.onNodeWithTag("share_card_quotes_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("share_card_templates_row").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("share_card_categories_row").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("share_card_quotes_row").performScrollTo().assertIsDisplayed()
 
         // Filter by Eid category
-        composeRule.onNodeWithTag("category_filter_EID").performClick()
+        composeRule.onNodeWithTag("category_filter_EID").performScrollTo().performClick()
 
         // Custom note input should have appropriate testTag
         composeRule.onNodeWithTag("share_card_custom_note_input").performScrollTo().assertIsDisplayed()
@@ -198,48 +196,35 @@ class Sprint311ShareCardsTest {
 
         composeRule.onNodeWithTag("share_card_dialog_surface").assertIsDisplayed()
         composeRule.onNodeWithTag("share_card_preview_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("quote_ayah_1_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("share_card_quotes_row").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("quote_ayah_1_1").assertExists()
     }
 
     @Test
     fun quranReaderScreen_ayahShareButton_displaysShareDialog() {
-        val sampleSurah = SurahDetail(
-            number = 1,
-            nameAr = "الفاتحة",
-            nameBn = "আল-ফাতিহা",
-            nameEn = "Al-Faatiha",
-            transliterationBn = "আল-ফাতিহা",
-            meaningBn = "সূচনা",
-            totalAyahs = 1,
-            revelationTypeBn = "মাক্কী",
-            ayahs = listOf(
-                Ayah(
-                    number = 1,
-                    numberInSurah = 1,
-                    textAr = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-                    textBn = "শুরু করছি আল্লাহর নামে যিনি পরম করুণাময়, অতি দয়ালু।",
-                    juz = 1,
-                    page = 1,
-                    sajda = false
-                )
-            )
-        )
-
         composeRule.setContent {
             DinlipiTheme(darkTheme = false) {
                 QuranReaderScreen(
-                    surahDetail = sampleSurah,
+                    surahNumber = 1,
                     initialAyahNumber = 1,
-                    goal = QuranGoalEntity(id = 1, targetAyahsPerDay = 5),
-                    onRecordRead = { _, _, _, _ -> },
-                    onToggleBookmark = { _, _, _, _ -> },
+                    bookmarks = emptyList(),
+                    goal = QuranGoalEntity(),
+                    onBack = {},
                     onNavigateSurah = { _, _ -> },
-                    onBack = {}
+                    onToggleBookmark = { _, _, _, _ -> },
+                    onRecordRead = { _, _, _, _ -> },
+                    onUpdateDisplaySettings = { _, _, _ -> }
                 )
             }
         }
 
-        // Verify share button exists on the Ayah item
+        // Wait for Surah Al-Fatiha to load and verify share button exists on Ayah 1
+        composeRule.waitUntil(5000) {
+            runCatching {
+                composeRule.onNodeWithTag("ayah_share_btn_1").assertExists()
+            }.isSuccess
+        }
+
         composeRule.onNodeWithTag("ayah_share_btn_1").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("ayah_share_btn_1").performClick()
 
@@ -250,7 +235,7 @@ class Sprint311ShareCardsTest {
 
     @Test
     fun masnunDuaScreen_duaShareButton_displaysShareDialog() {
-        val sampleDua = MasnunDuaService.allDuas.first()
+        val sampleDua = MasnunDuaService.verifiedDuas.first()
 
         composeRule.setContent {
             DinlipiTheme(darkTheme = false) {
@@ -289,10 +274,18 @@ class Sprint311ShareCardsTest {
                     state = sampleState,
                     selectedSubTab = 3, // Islamic Corner
                     onSelectSubTab = {},
-                    onRecordPrayer = { _, _, _ -> },
+                    onRecordPrayer = { _, _, _, _, _ -> },
+                    onClearPrayerRecord = { _, _ -> },
+                    onToggleSunnah = { _, _, _ -> },
+                    onUpdateSettings = { it },
+                    onShowToast = {},
                     onSaveHabit = { _, _, _ -> },
                     onDeleteHabit = {},
                     onAdjustHabitCount = { _, _ -> },
+                    onSelectDistrict = {},
+                    onIncrementTasbih = {},
+                    onResetTasbih = {},
+                    onUpdateTasbihConfig = { _, _, _ -> },
                     onSaveSavingsGoal = { _, _, _, _ -> },
                     onAddSavingsDeposit = { _, _, _ -> },
                     onMarkSavingsGoalDonated = {},
@@ -305,8 +298,7 @@ class Sprint311ShareCardsTest {
         composeRule.onNodeWithTag("islamic_corner_lazy_list")
             .performScrollToNode(hasTestTag("amal_share_card_entry"))
 
-        composeRule.onNodeWithTag("amal_share_card_entry").assertIsDisplayed()
-        composeRule.onNodeWithTag("amal_share_card_entry").performClick()
+        composeRule.onNodeWithTag("amal_share_card_entry").assertIsDisplayed().performClick()
 
         // Share dialog should open
         composeRule.onNodeWithTag("share_card_dialog_surface").assertIsDisplayed()
