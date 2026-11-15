@@ -5,6 +5,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -40,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,6 +62,10 @@ import com.example.services.AsrJuristicOption
 import com.example.services.BackupPreviewSummary
 import com.example.services.CalculationMethodOption
 import com.example.services.PrayerTimesService
+import com.example.services.SleepManagementService
+import com.example.services.SmartAlarmItem
+import com.example.services.SmartAlarmService
+import com.example.ui.dialogs.AlarmDismissChallengeDialog
 import com.example.services.QuranAudioDownloadService
 import com.example.services.ReminderService
 import com.example.state.DinlipiUiState
@@ -89,6 +97,9 @@ fun ProfileScreen(
     var showDistrictDialog by remember { mutableStateOf(false) }
     var methodExpanded by remember { mutableStateOf(false) }
     var showPrayerOffsetsDialog by remember { mutableStateOf(false) }
+    var activeAlarmChallenge by remember { mutableStateOf<SmartAlarmItem?>(null) }
+    var showSleepRecordDialog by remember { mutableStateOf(false) }
+    var alarmsRefreshTrigger by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var showBackupJsonDialog by remember { mutableStateOf<String?>(null) }
     var showPasteRestoreDialog by remember { mutableStateOf(false) }
     var showDemoConfirmDialog by remember { mutableStateOf(false) }
@@ -903,6 +914,134 @@ fun ProfileScreen(
             }
         }
 
+        // 3D. Smart Wake-up Alarm & Sleep Management
+        item {
+            val alarms = remember(alarmsRefreshTrigger) { SmartAlarmService.getAlarms(context) }
+            val sleepLogs = remember(alarmsRefreshTrigger) { SleepManagementService.getSleepLogs(context) }
+            val latestSleep = sleepLogs.firstOrNull()
+
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("smart_alarm_sleep_settings_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "স্মার্ট ওয়েক-আপ অ্যালার্ম ও ঘুম ব্যবস্থাপনা",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "সুন্নাহ দুআ, মুখমণ্ডল মর্দন রিমাইন্ডার এবং গাণিতিক সচেতনতা চ্যালেঞ্জ সমন্বিত অ্যালার্ম।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    // Alarms List
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        alarms.forEach { alarm ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = alarm.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "${alarm.formattedTimeBn()} • সুন্নাহ দুআ ও ম্যাথ চ্যালেঞ্জ সক্রিয়",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = alarm.isEnabled,
+                                        onCheckedChange = { isChecked ->
+                                            SmartAlarmService.toggleAlarm(context, alarm.id, isChecked)
+                                            alarmsRefreshTrigger++
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Test Alarm Challenge Button
+                    OutlinedButton(
+                        onClick = {
+                            activeAlarmChallenge = alarms.firstOrNull() ?: SmartAlarmService.getDefaultAlarms().first()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("test_wake_challenge_btn"),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("ওয়েক-আপ চ্যালেঞ্জ পরীক্ষা করুন (টেস্ট রান)")
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    // Sleep Management Section
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "ঘুম ও বিশ্রাম রেকর্ড (Sleep Cycle)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (latestSleep != null) {
+                                Text(
+                                    text = "সর্বশেষ রেকর্ড: শয়ন ${latestSleep.bedtimeBn} • জাগরণ ${latestSleep.wakeTimeBn} (${latestSleep.durationFormattedBn})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Text(
+                                    text = "এখনও কোনো ঘুম রেকর্ড করা হয়নি।",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = { showSleepRecordDialog = true },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("record_sleep_btn")
+                        ) {
+                            Text("রেকর্ড")
+                        }
+                    }
+
+                    // Grounding Disclaimer
+                    Text(
+                        text = "• ${SleepManagementService.SLEEP_CYCLE_DISCLAIMER_BN}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
         // 4. Data Safety: Backup, Restore, Load Demo Data & Reset
         item {
             Card(
@@ -1224,6 +1363,129 @@ fun ProfileScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirmDialog = false }) { Text("বাতিল") }
+            }
+        )
+    }
+
+    if (activeAlarmChallenge != null) {
+        AlarmDismissChallengeDialog(
+            alarm = activeAlarmChallenge!!,
+            onDismissAlarm = {
+                activeAlarmChallenge = null
+                onShowToast("ওয়েক-আপ অ্যালার্ম সফলভাবে সম্পন্ন হয়েছে")
+            }
+        )
+    }
+
+    if (showSleepRecordDialog) {
+        var bedtime by remember { mutableStateOf("22:30") }
+        var wakeTime by remember { mutableStateOf("04:45") }
+        val checkedSunnahs = remember { mutableStateListOf<String>() }
+
+        AlertDialog(
+            onDismissRequest = { showSleepRecordDialog = false },
+            title = {
+                Text(
+                    text = "ঘুম ও বিশ্রামের সময় রেকর্ড",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "রাসূলুল্লাহ (সা.)-এর সুন্নাহ ঘুমের অভ্যাস ও সময়সূচি নির্বাচন করুন:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = bedtime,
+                        onValueChange = { bedtime = it },
+                        label = { Text("শোয়ার সময় (HH:mm)") },
+                        placeholder = { Text("যেমন: 22:30") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = wakeTime,
+                        onValueChange = { wakeTime = it },
+                        label = { Text("জাগ্রত হওয়ার সময় (HH:mm)") },
+                        placeholder = { Text("যেমন: 04:45") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = "সুন্নাহ ঘুমের প্রস্তুতি:",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    SleepManagementService.verifiedSunnahSleepPrinciples.forEach { principle ->
+                        val isChecked = checkedSunnahs.contains(principle.id)
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isChecked) PrimaryGreen.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (isChecked) checkedSunnahs.remove(principle.id)
+                                    else checkedSunnahs.add(principle.id)
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Switch(
+                                    checked = isChecked,
+                                    onCheckedChange = {
+                                        if (it) checkedSunnahs.add(principle.id)
+                                        else checkedSunnahs.remove(principle.id)
+                                    }
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = principle.titleBn,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = principle.hadithSourceBn,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        SleepManagementService.recordSleep(
+                            context = context,
+                            dateKey = state.todayDate,
+                            bedtime24 = bedtime.trim(),
+                            wakeTime24 = wakeTime.trim(),
+                            completedSunnahs = checkedSunnahs.toList()
+                        )
+                        alarmsRefreshTrigger++
+                        showSleepRecordDialog = false
+                        onShowToast("ঘুমের সময় ও সুন্নাহ সফলভাবে সংরক্ষিত হয়েছে")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                ) {
+                    Text("সংরক্ষণ করুন")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSleepRecordDialog = false }) {
+                    Text("বাতিল")
+                }
             }
         )
     }

@@ -635,6 +635,36 @@ private fun RoutineSubScreen(
                             .fillMaxWidth()
                             .testTag("routine_title_input")
                     )
+
+                    // Habit to Daily Routine Integration (Sprint 3.16)
+                    if (state.habits.isNotEmpty()) {
+                        Text(
+                            text = "অভ্যাস থেকে সরাসরি রুটিনে নির্বাচন করুন:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            state.habits.take(6).forEach { habit ->
+                                val isSelected = title == habit.title
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        title = habit.title
+                                        reminderOn = true
+                                        errorMsg = null
+                                    },
+                                    label = { Text(habit.title, style = MaterialTheme.typography.labelSmall) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                )
+                            }
+                        }
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         DinlipiTimePickerField(
                             label = "শুরুর সময়",

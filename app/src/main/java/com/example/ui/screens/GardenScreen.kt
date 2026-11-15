@@ -1039,9 +1039,16 @@ private fun DrawScope.drawBotanicalPlant(
                 size = Size(14.dp.toPx(), 7.dp.toPx())
             )
         }
-        GrowthStage.GROWING, GrowthStage.MATURE -> {
-            val isMature = stage == GrowthStage.MATURE
-            val heightPx = if (isMature) 78.dp.toPx() else 52.dp.toPx()
+        GrowthStage.GROWING, GrowthStage.MATURE, GrowthStage.FLOWERING, GrowthStage.FRUITFUL, GrowthStage.LUSH_ORCHARD, GrowthStage.ETERNAL_BLOSSOM -> {
+            val tier = stage.visualTier
+            val isMature = tier >= 4
+            val isAdvanced = tier >= 5
+            val heightPx = when {
+                tier >= 7 -> 90.dp.toPx()
+                tier >= 5 -> 84.dp.toPx()
+                isMature -> 78.dp.toPx()
+                else -> 52.dp.toPx()
+            }
             val topY = baseY - heightPx
 
             if (visualType == PlantVisualType.DATE_PALM) {
@@ -1056,8 +1063,18 @@ private fun DrawScope.drawBotanicalPlant(
                 drawPath(trunkPath, color = trunkColor)
 
                 // Palm fronds
-                val frondCount = if (isMature) 6 else 4
-                val frondLen = if (isMature) 32.dp.toPx() else 22.dp.toPx()
+                val frondCount = when {
+                    tier >= 7 -> 8
+                    tier >= 5 -> 7
+                    isMature -> 6
+                    else -> 4
+                }
+                val frondLen = when {
+                    tier >= 7 -> 36.dp.toPx()
+                    tier >= 5 -> 34.dp.toPx()
+                    isMature -> 32.dp.toPx()
+                    else -> 22.dp.toPx()
+                }
                 for (i in 0 until frondCount) {
                     val angleDeg = -155f + (i * (130f / (frondCount - 1).coerceAtLeast(1)))
                     val rad = angleDeg * (PI / 180f)
@@ -1083,6 +1100,10 @@ private fun DrawScope.drawBotanicalPlant(
                     drawCircle(color = goldFruit, radius = 3.5.dp.toPx(), center = Offset(baseX - 5.dp.toPx(), topY + 7.dp.toPx()))
                     drawCircle(color = goldFruit, radius = 3.5.dp.toPx(), center = Offset(baseX + 7.dp.toPx(), topY + 7.dp.toPx()))
                 }
+                if (isAdvanced) {
+                    drawCircle(color = goldFruit, radius = 4.dp.toPx(), center = Offset(baseX + 1.dp.toPx(), topY + 12.dp.toPx()))
+                    drawCircle(color = flowerAccent, radius = 3.dp.toPx(), center = Offset(baseX - 8.dp.toPx(), topY + 14.dp.toPx()))
+                }
             } else {
                 // Organic trunk
                 drawRoundRect(
@@ -1091,7 +1112,12 @@ private fun DrawScope.drawBotanicalPlant(
                     size = Size(7.dp.toPx(), heightPx - 14.dp.toPx()),
                     cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
                 )
-                val crownR = if (isMature) 24.dp.toPx() else 16.dp.toPx()
+                val crownR = when {
+                    tier >= 7 -> 28.dp.toPx()
+                    tier >= 5 -> 26.dp.toPx()
+                    isMature -> 24.dp.toPx()
+                    else -> 16.dp.toPx()
+                }
                 drawCircle(color = leafPrimary, radius = crownR, center = Offset(baseX, topY + 6.dp.toPx()))
                 drawCircle(color = leafHighlight, radius = crownR * 0.72f, center = Offset(baseX - crownR * 0.55f, topY + 12.dp.toPx()))
                 drawCircle(color = leafHighlight, radius = crownR * 0.72f, center = Offset(baseX + crownR * 0.55f, topY + 12.dp.toPx()))
@@ -1100,6 +1126,11 @@ private fun DrawScope.drawBotanicalPlant(
                     drawCircle(color = flowerAccent, radius = 3.dp.toPx(), center = Offset(baseX - 9.dp.toPx(), topY + 2.dp.toPx()))
                     drawCircle(color = flowerAccent, radius = 3.dp.toPx(), center = Offset(baseX + 8.dp.toPx(), topY + 10.dp.toPx()))
                     drawCircle(color = goldFruit, radius = 2.5.dp.toPx(), center = Offset(baseX + 1.dp.toPx(), topY - 8.dp.toPx()))
+                }
+                if (isAdvanced) {
+                    drawCircle(color = goldFruit, radius = 3.5.dp.toPx(), center = Offset(baseX - 14.dp.toPx(), topY + 14.dp.toPx()))
+                    drawCircle(color = flowerAccent, radius = 3.dp.toPx(), center = Offset(baseX + 13.dp.toPx(), topY + 2.dp.toPx()))
+                    drawCircle(color = goldFruit, radius = 3.dp.toPx(), center = Offset(baseX + 2.dp.toPx(), topY + 16.dp.toPx()))
                 }
             }
         }

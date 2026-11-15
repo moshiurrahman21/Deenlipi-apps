@@ -54,21 +54,27 @@ object HafeziPdfRendererService {
 
             try {
                 val targetFile = File(context.filesDir, LOCAL_FILE_NAME)
-                var expectedAssetLength = 0L
-                try {
-                    context.assets.open(ASSET_FILE_NAME).use { input ->
-                        expectedAssetLength = input.available().toLong()
-                    }
-                } catch (e: Exception) {
-                    Log.w(TAG, "Cannot determine asset length, will proceed with standard copy", e)
-                }
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val isAlreadyReady = prefs.getBoolean("pdf_copied_ready", false)
 
-                if (!targetFile.exists() || targetFile.length() == 0L || (expectedAssetLength > 0 && targetFile.length() != expectedAssetLength)) {
+                // Only copy if file is missing, size is too small (<10MB), or flag is false
+                if (!targetFile.exists() || targetFile.length() < 10_000_000L || !isAlreadyReady) {
                     Log.i(TAG, "Copying $ASSET_FILE_NAME to ${targetFile.absolutePath}...")
+                    val tempFile = File(context.filesDir, "$LOCAL_FILE_NAME.tmp")
                     context.assets.open(ASSET_FILE_NAME).use { input ->
-                        FileOutputStream(targetFile).use { output ->
+                        FileOutputStream(tempFile).use { output ->
                             input.copyTo(output)
                         }
+                    }
+                    if (tempFile.exists() && tempFile.length() > 10_000_000L) {
+                        if (targetFile.exists()) {
+                            targetFile.delete()
+                        }
+                        tempFile.renameTo(targetFile)
+                        prefs.edit().putBoolean("pdf_copied_ready", true).apply()
+                        Log.i(TAG, "PDF successfully installed to internal storage: ${targetFile.length()} bytes")
+                    } else {
+                        Log.w(TAG, "Temp file copy was incomplete: ${tempFile.length()} bytes")
                     }
                 }
 
@@ -135,21 +141,36 @@ object HafeziPdfRendererService {
                 val originalWidth = pdfPage.width.toFloat()
                 val originalHeight = pdfPage.height.toFloat()
 
-                // Calculate proportional scale to fit width cleanly
+                // Calculate proportional scale to fit width cleanly while respecting max safe memory
                 val renderWidth: Int
                 val renderHeight: Int
+                val maxDim = 1920f
                 if (targetWidth > 0 && targetHeight > 0) {
                     val scaleX = targetWidth / originalWidth
                     val scaleY = targetHeight / originalHeight
-                    val scale = minOf(scaleX, scaleY).coerceIn(1.0f, 3.5f)
-                    renderWidth = (originalWidth * scale).toInt().coerceAtLeast(1)
-                    renderHeight = (originalHeight * scale).toInt().coerceAtLeast(1)
+                    val scale = minOf(scaleX, scaleY).coerceIn(1.0f, 2.5f)
+                    val rawW = originalWidth * scale
+                    val rawH = originalHeight * scale
+                    val downscale = if (rawW > maxDim || rawH > maxDim) {
+                        maxDim / maxOf(rawW, rawH)
+                    } else 1.0f
+                    renderWidth = (rawW * downscale).toInt().coerceAtLeast(1)
+                    renderHeight = (rawH * downscale).toInt().coerceAtLeast(1)
                 } else {
-                    renderWidth = (originalWidth * 2f).toInt().coerceAtLeast(1)
-                    renderHeight = (originalHeight * 2f).toInt().coerceAtLeast(1)
+                    renderWidth = originalWidth.toInt().coerceAtLeast(1)
+                    renderHeight = originalHeight.toInt().coerceAtLeast(1)
                 }
 
-                val bitmap = Bitmap.createBitmap(renderWidth, renderHeight, Bitmap.Config.ARGB_8888)
+                val bitmap = try {
+                    Bitmap.createBitmap(renderWidth, renderHeight, Bitmap.Config.ARGB_8888)
+                } catch (oom: OutOfMemoryError) {
+                    Log.w(TAG, "OOM creating bitmap for page $clampedPage, clearing cache and using fallback scale", oom)
+                    synchronized(pageBitmapCache) {
+                        pageBitmapCache.evictAll()
+                    }
+                    System.gc()
+                    Bitmap.createBitmap(originalWidth.toInt().coerceAtLeast(1), originalHeight.toInt().coerceAtLeast(1), Bitmap.Config.RGB_565)
+                }
                 val canvas = Canvas(bitmap)
                 canvas.drawColor(Color.WHITE)
 

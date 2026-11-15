@@ -335,14 +335,22 @@ object ShareCardRenderer {
                 put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Dinlipi")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
             }
             val imageUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
                 ?: return Result.failure(IllegalStateException("গ্যালারিতে ফাইল তৈরি করা যায়নি"))
             resolver.openOutputStream(imageUri)?.use { out ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                    throw IllegalStateException("ছবি কম্প্রেস ব্যর্থ হয়েছে")
+                }
             }
-            Result.success("গ্যালারিতে সংরক্ষিত হয়েছে ($fileName)")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                contentValues.clear()
+                contentValues.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(imageUri, contentValues, null, null)
+            }
+            Result.success("গ্যালারিতে সফলভাবে সংরক্ষিত হয়েছে ($fileName)")
         } catch (e: Exception) {
             Result.failure(e)
         }

@@ -220,7 +220,7 @@ object RamadanService {
         // Advisory caution time: 5 minutes prior to calculated Fajr start
         val sehriCautionEpoch = todayFajr - (5L * 60_000L)
 
-        fun formatEpoch12Bn(epochMillis: Long): String {
+        fun formatEpoch12Bn(epochMillis: Long, prayerKey: String? = null): String {
             val cal = Calendar.getInstance(resolved.timeZone).apply { timeInMillis = epochMillis }
             val time24 = String.format(
                 Locale.US,
@@ -228,15 +228,15 @@ object RamadanService {
                 cal.get(Calendar.HOUR_OF_DAY),
                 cal.get(Calendar.MINUTE)
             )
-            return BengaliFormat.formatTime24ToBn12(time24)
+            return BengaliFormat.formatTime24ToBn12(time24, prayerKey)
         }
 
         return RamadanScheduleSummary(
             locationLabelBn = resolved.displayNameBn,
-            sehriEndsTimeBn12 = formatEpoch12Bn(todayFajr),
-            sehriCautionTimeBn12 = formatEpoch12Bn(sehriCautionEpoch),
-            iftarTimeBn12 = formatEpoch12Bn(todayMaghrib),
-            tomorrowSehriTimeBn12 = formatEpoch12Bn(tomorrowFajr),
+            sehriEndsTimeBn12 = formatEpoch12Bn(todayFajr, "sehri"),
+            sehriCautionTimeBn12 = formatEpoch12Bn(sehriCautionEpoch, "sehri"),
+            iftarTimeBn12 = formatEpoch12Bn(todayMaghrib, "iftar"),
+            tomorrowSehriTimeBn12 = formatEpoch12Bn(tomorrowFajr, "sehri"),
             todayFajrEpoch = todayFajr,
             todayMaghribEpoch = todayMaghrib,
             tomorrowFajrEpoch = tomorrowFajr,
@@ -358,7 +358,7 @@ object RamadanService {
             val maghrib = epochs.maghrib
             val cautionEpoch = fajr - (5L * 60_000L)
 
-            fun formatEpoch12Bn(epochMillis: Long): String {
+            fun formatEpoch12Bn(epochMillis: Long, prayerKey: String? = null): String {
                 val cal = Calendar.getInstance(tz).apply { timeInMillis = epochMillis }
                 val time24 = String.format(
                     Locale.US,
@@ -366,7 +366,7 @@ object RamadanService {
                     cal.get(Calendar.HOUR_OF_DAY),
                     cal.get(Calendar.MINUTE)
                 )
-                return BengaliFormat.formatTime24ToBn12(time24)
+                return BengaliFormat.formatTime24ToBn12(time24, prayerKey)
             }
 
             val ramadanDay = dayIndex + 1
@@ -381,9 +381,9 @@ object RamadanService {
                     dateKey = dateKey,
                     englishDateFormattedBn = BengaliFormat.formatReadableDateBn(dateKey),
                     dayOfWeekBn = BengaliFormat.dayOfWeekBn(dayCal),
-                    sehriEndsTimeBn12 = formatEpoch12Bn(fajr),
-                    sehriCautionTimeBn12 = formatEpoch12Bn(cautionEpoch),
-                    iftarTimeBn12 = formatEpoch12Bn(maghrib),
+                    sehriEndsTimeBn12 = formatEpoch12Bn(fajr, "sehri"),
+                    sehriCautionTimeBn12 = formatEpoch12Bn(cautionEpoch, "sehri"),
+                    iftarTimeBn12 = formatEpoch12Bn(maghrib, "iftar"),
                     fajrEpoch = fajr,
                     maghribEpoch = maghrib,
                     isToday = isToday,

@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,6 +48,9 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -149,10 +154,12 @@ fun HomeScreen(
     onGoToRamadanMode: () -> Unit = {},
     onGoToReflection: () -> Unit = {},
     onGoToIslamicAcademy: () -> Unit = {},
+    onGoToProphetLifestyle: () -> Unit = {},
     onNavigateToPendingDestination: ((Int, Int) -> Unit)? = null
 ) {
     var showDistrictPicker by remember { mutableStateOf(false) }
     var showInspirationShareDialog by remember { mutableStateOf(false) }
+    var showDetailedPrayerDialog by remember { mutableStateOf(false) }
 
     val cal = remember { Calendar.getInstance(BengaliFormat.dhakaTimeZone) }
     val dayOfYear = cal.get(Calendar.DAY_OF_YEAR)
@@ -263,6 +270,7 @@ fun HomeScreen(
                 schedule = state.prayerSchedule,
                 currentTime24 = state.currentTime24,
                 onDistrictClick = { showDistrictPicker = true },
+                onCardClick = { showDetailedPrayerDialog = true },
                 onGoToPrayerTracker = onGoToPrayerTracker
             )
         }
@@ -335,12 +343,10 @@ fun HomeScreen(
             )
         }
 
-        // --- 6. Compact Symbolic Balance Scale ---
+        // --- 5E. Prophet Muhammad ﷺ 24-Hour Lifestyle & Sunnah ---
         item {
-            CompactBalanceScaleCard(
-                status = state.balanceScale,
-                onSaveDeed = onSaveDeed,
-                onDeleteDeed = onDeleteDeed
+            HomeProphetLifestyleCard(
+                onOpen = onGoToProphetLifestyle
             )
         }
 
@@ -373,6 +379,23 @@ fun HomeScreen(
         ShareCardDialog(
             initialQuote = dailyQuote,
             onDismiss = { showInspirationShareDialog = false }
+        )
+    }
+
+    if (showDetailedPrayerDialog) {
+        val navPrayerTracker = onGoToPrayerTracker
+        DetailedPrayerTimetableDialog(
+            schedule = state.prayerSchedule,
+            currentTime24 = state.currentTime24,
+            onOpenDistrictPicker = {
+                showDetailedPrayerDialog = false
+                showDistrictPicker = true
+            },
+            onGoToPrayerTracker = {
+                showDetailedPrayerDialog = false
+                navPrayerTracker()
+            },
+            onDismiss = { showDetailedPrayerDialog = false }
         )
     }
 }
@@ -495,6 +518,7 @@ private fun NextPrayerHomeCard(
     schedule: DailyPrayerSchedule,
     currentTime24: String,
     onDistrictClick: () -> Unit,
+    onCardClick: () -> Unit = {},
     onGoToPrayerTracker: () -> Unit
 ) {
     Card(
@@ -502,10 +526,14 @@ private fun NextPrayerHomeCard(
             .fillMaxWidth()
             .testTag("home_next_prayer_card")
             .pointerInput(Unit) {
-                detectTapGestures { onGoToPrayerTracker() }
+                detectTapGestures {
+                    onCardClick()
+                    onGoToPrayerTracker()
+                }
             }
             .semantics {
                 onClick(label = "নামাজ ট্র্যাকার ও বিস্তারিত সময়সূচী দেখুন") {
+                    onCardClick()
                     onGoToPrayerTracker()
                     true
                 }
@@ -2090,6 +2118,262 @@ private fun HomeReflectionWellbeingCard(
             }
             Text(
                 text = "রিভিউ →",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+fun DetailedPrayerTimetableDialog(
+    schedule: DailyPrayerSchedule,
+    currentTime24: String,
+    onOpenDistrictPicker: () -> Unit,
+    onGoToPrayerTracker: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {},
+        modifier = Modifier.testTag("detailed_prayer_timetable_dialog"),
+        shape = RoundedCornerShape(24.dp),
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "দৈনিক নামাজের পূর্ণাঙ্গ সময়সূচি",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "${schedule.district.nameBn} জেলা · এখন ${BengaliFormat.formatTime24ToBn12(currentTime24)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "বন্ধ করুন")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Next prayer summary banner
+                Surface(
+                    color = DeepEmerald,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = "পরবর্তী ওয়াক্ত: ${schedule.nextPrayerNameBn}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = SoftGold
+                            )
+                            Text(
+                                text = "সময়: ${schedule.nextPrayerTimeBn12}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White
+                            )
+                        }
+                        Surface(
+                            color = Color.White.copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = "বাকি ${BengaliFormat.formatCountdownBn(schedule.countdownSeconds)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // List of 6 times: Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha
+                val timetableItems = listOf(
+                    Triple("ফজর", schedule.prayers.find { it.key == "fajr" }?.timeBn12 ?: "", schedule.prayers.find { it.key == "fajr" }?.isNext == true),
+                    Triple("সূর্যোদয়", schedule.sunriseTimeBn12, false),
+                    Triple("জোহর", schedule.prayers.find { it.key == "dhuhr" }?.timeBn12 ?: "", schedule.prayers.find { it.key == "dhuhr" }?.isNext == true),
+                    Triple("আসর", schedule.prayers.find { it.key == "asr" }?.timeBn12 ?: "", schedule.prayers.find { it.key == "asr" }?.isNext == true),
+                    Triple("মাগরিব", schedule.prayers.find { it.key == "maghrib" }?.timeBn12 ?: "", schedule.prayers.find { it.key == "maghrib" }?.isNext == true),
+                    Triple("ইশা", schedule.prayers.find { it.key == "isha" }?.timeBn12 ?: "", schedule.prayers.find { it.key == "isha" }?.isNext == true)
+                )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    timetableItems.forEach { (name, timeBn, isNext) ->
+                        Surface(
+                            color = if (isNext) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = if (isNext) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = if (name == "সূর্যোদয়") Icons.Default.WbSunny else Icons.Default.AccessTime,
+                                        contentDescription = null,
+                                        tint = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (isNext) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.primary,
+                                            shape = RoundedCornerShape(4.dp)
+                                        ) {
+                                            Text(
+                                                text = "পরবর্তী",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = timeBn,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "• ইসলামিক ফাউন্ডেশন বাংলাদেশ হিসাবপদ্ধতি ও সতর্কতা সমন্বয়কৃত।",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Actions: Change District & Go to Prayer Tracker
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onOpenDistrictPicker,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("জেলা পরিবর্তন", style = MaterialTheme.typography.labelMedium)
+                    }
+
+                    Button(
+                        onClick = onGoToPrayerTracker,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("নামাজ ট্র্যাকার →", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+    )
+}
+
+@Composable
+fun HomeProphetLifestyleCard(
+    onOpen: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpen() }
+            .testTag("home_prophet_lifestyle_card"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.6f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = DeepEmerald,
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = null,
+                            tint = SoftGold,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+                Column {
+                    Text(
+                        text = "রাসূলুল্লাহ ﷺ-এর ২৪ ঘণ্টার রুটিন",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "তাহাজ্জুদ থেকে শয়ন · সহীহ হাদিসভিত্তিক জীবনধারা ও সুন্নাহ",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Text(
+                text = "দেখুন →",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary

@@ -313,6 +313,8 @@ private fun PrayerDailyTrackerTab(
                 definition = def,
                 timeBn12 = prayerTime?.timeBn12 ?: "--:--",
                 record = existingRecord,
+                isToday = (selectedDateKey == state.todayDate),
+                prayerEpochMillis = prayerTime?.epochMillis,
                 onRecord = { status, isJamaat, note ->
                     onRecordPrayer(selectedDateKey, def.key, status, isJamaat, note)
                 },
@@ -695,6 +697,8 @@ private fun ObligatoryPrayerCard(
     definition: com.example.services.PrayerDefinition,
     timeBn12: String,
     record: PrayerRecordEntity?,
+    isToday: Boolean = false,
+    prayerEpochMillis: Long? = null,
     onRecord: (status: String, isJamaat: Boolean, note: String) -> Unit,
     onClear: () -> Unit
 ) {
@@ -702,6 +706,10 @@ private fun ObligatoryPrayerCard(
     val isJamaat = record?.isJamaat ?: false
     val currentNote = record?.note ?: ""
     var showNoteDialog by remember { mutableStateOf(false) }
+
+    val now = System.currentTimeMillis()
+    // Prayer completion restriction: disable "আদায়" if waqt has not started yet on today's date
+    val isFutureWaqt = isToday && prayerEpochMillis != null && now < prayerEpochMillis
 
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -765,29 +773,35 @@ private fun ObligatoryPrayerCard(
             // Action Buttons Row: [ আদায় ] [ কাজা ] [ ছুটে গেছে ] [ মুছুন ]
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Completed Button
+                // Completed Button (Guarded: disabled for future waqts)
                 Button(
                     onClick = { onRecord("COMPLETED", isJamaat, currentNote) },
+                    enabled = !isFutureWaqt,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (status == "COMPLETED") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (status == "COMPLETED") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        contentColor = if (status == "COMPLETED") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                     ),
                     shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier.weight(1f)
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(1.1f)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Check,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
                     Text(
-                        text = "আদায়",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
+                        text = if (isFutureWaqt) "ওয়াক্ত বাকি" else "আদায়",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
 
@@ -800,13 +814,15 @@ private fun ObligatoryPrayerCard(
                     ),
                     border = BorderStroke(1.dp, if (status == "QADA") SupportAmber else MaterialTheme.colorScheme.outline),
                     shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                    modifier = Modifier.weight(1f)
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(0.9f)
                 ) {
                     Text(
                         text = "কাজা",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
 
@@ -819,26 +835,28 @@ private fun ObligatoryPrayerCard(
                     ),
                     border = BorderStroke(1.dp, if (status == "MISSED") DangerRed else MaterialTheme.colorScheme.outline),
                     shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                    modifier = Modifier.weight(1f)
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(0.95f)
                 ) {
                     Text(
                         text = "ছুটেছে",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
 
                 // Note button
                 IconButton(
                     onClick = { showNoteDialog = true },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(34.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ChatBubbleOutline,
                         contentDescription = "ব্যক্তিগত নোট",
                         tint = if (currentNote.isNotBlank()) PrimaryGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
@@ -846,13 +864,40 @@ private fun ObligatoryPrayerCard(
                 if (status != "NOT_RECORDED") {
                     IconButton(
                         onClick = onClear,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.DeleteOutline,
                             contentDescription = "রেকর্ড মুছুন",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            // Future waqt informative indicator
+            if (isFutureWaqt && status == "NOT_RECORDED") {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AccessTime,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "ওয়াক্ত শুরু হয়নি · ওয়াক্ত শুরু হলে আদায় সম্পন্ন করতে পারবেন",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -902,10 +947,9 @@ private fun ObligatoryPrayerCard(
                 Spacer(modifier = Modifier.height(10.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "কীভাবে আদায় করেছেন?",
@@ -913,7 +957,10 @@ private fun ObligatoryPrayerCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         FilterChip(
                             selected = isJamaat,
                             onClick = { onRecord("COMPLETED", true, currentNote) },
@@ -925,7 +972,7 @@ private fun ObligatoryPrayerCard(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("জামাতে", style = MaterialTheme.typography.labelSmall)
+                                    Text("জামাতে", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                                 }
                             },
                             colors = FilterChipDefaults.filterChipColors(
@@ -945,7 +992,7 @@ private fun ObligatoryPrayerCard(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("একাকী", style = MaterialTheme.typography.labelSmall)
+                                    Text("একাকী", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                                 }
                             },
                             colors = FilterChipDefaults.filterChipColors(

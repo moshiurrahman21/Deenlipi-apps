@@ -330,7 +330,7 @@ fun ShareCardDialog(
                             isSaving = false
                             result.fold(
                                 onSuccess = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
-                                onFailure = { Toast.makeText(context, "সংরক্ষণ করা যায়নি", Toast.LENGTH_SHORT).show() }
+                                onFailure = { err -> Toast.makeText(context, "গ্যালারিতে সংরক্ষণ ব্যর্থ হয়েছে: ${err.localizedMessage ?: "অনুমতি প্রয়োজন"}", Toast.LENGTH_SHORT).show() }
                             )
                         },
                         modifier = Modifier

@@ -151,18 +151,50 @@ object BengaliFormat {
         return dayOfWeekBn(cal)
     }
 
-    fun formatTime24ToBn12(time24: String): String {
+    fun getBengaliTimePeriod(hour24: Int, minute: Int = 0, prayerKey: String? = null): String {
+        if (!prayerKey.isNullOrBlank()) {
+            return when (prayerKey.lowercase(Locale.US)) {
+                "fajr", "sehri" -> "ভোর"
+                "sunrise", "ishraq", "chasht" -> if (hour24 < 6) "ভোর" else "সকাল"
+                "dhuhr", "jummah" -> "দুপুর"
+                "asr" -> "বিকেল"
+                "maghrib", "iftar" -> "সন্ধ্যা"
+                "isha", "tahajjud" -> "রাত"
+                else -> getBengaliTimePeriod(hour24, minute, null)
+            }
+        }
+        return when {
+            // ভোর: ভোর ৪টা ও ভোর ৫টা (04:00 - 05:59)
+            hour24 in 4..5 -> "ভোর"
+            // সকাল: সকালের সময় (06:00 - 11:59)
+            hour24 in 6..11 -> "সকাল"
+            // দুপুর: দুপুরের সময় (12:00 - 15:29)
+            hour24 in 12..14 || (hour24 == 15 && minute < 30) -> "দুপুর"
+            // বিকেল: বিকেলের সময় (15:30 - 17:14)
+            (hour24 == 15 && minute >= 30) || (hour24 == 16) || (hour24 == 17 && minute < 15) -> "বিকেল"
+            // সন্ধ্যা: মাগরিবের সময়সহ সন্ধ্যার সময় (17:15 - 19:14)
+            (hour24 == 17 && minute >= 15) || (hour24 in 18..18) || (hour24 == 19 && minute < 15) -> "সন্ধ্যা"
+            // রাত: ইশা ও রাতের সময় (19:15 - 03:59)
+            else -> "রাত"
+        }
+    }
+
+    fun formatHourBn(hour24: Int): String {
+        val period = getBengaliTimePeriod(hour24, 0)
+        val hour12 = when {
+            hour24 == 0 -> 12
+            hour24 > 12 -> hour24 - 12
+            else -> hour24
+        }
+        return "$period ${number(hour12)}টা"
+    }
+
+    fun formatTime24ToBn12(time24: String, prayerKey: String? = null): String {
         val parts = time24.split(":")
         if (parts.size < 2) return toBengaliDigits(time24)
         val hour24 = parts[0].toIntOrNull() ?: 0
         val minute = parts[1].toIntOrNull() ?: 0
-        val period = when (hour24) {
-            in 4..11 -> "সকাল"
-            in 12..14 -> "দুপুর"
-            in 15..17 -> "বিকেল"
-            in 18..19 -> "সন্ধ্যা"
-            else -> "রাত"
-        }
+        val period = getBengaliTimePeriod(hour24, minute, prayerKey)
         val hour12 = when {
             hour24 == 0 -> 12
             hour24 > 12 -> hour24 - 12

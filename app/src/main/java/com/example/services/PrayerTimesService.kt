@@ -277,7 +277,7 @@ object PrayerTimesService {
                 key = key,
                 nameBn = nameBn,
                 time24 = time24,
-                timeBn12 = BengaliFormat.formatTime24ToBn12(time24),
+                timeBn12 = BengaliFormat.formatTime24ToBn12(time24, key),
                 epochMillis = epoch,
                 isPassed = epoch <= nowMillis,
                 isNext = index == nextTodayIndex
@@ -314,7 +314,7 @@ object PrayerTimesService {
             val tomorrowFajrEpoch = tomorrowEpochs.fajr
             val tomorrowFajr24 = formatEpochToTime24(tomorrowFajrEpoch, tz)
             nextPrayerName = "ফজর (আগামীকাল)"
-            nextPrayerTimeBn = BengaliFormat.formatTime24ToBn12(tomorrowFajr24)
+            nextPrayerTimeBn = BengaliFormat.formatTime24ToBn12(tomorrowFajr24, "fajr")
             nextTargetMillis = tomorrowFajrEpoch
             previousPrayerName = prayers.last().nameBn
             previousPrayerMillis = prayers.last().epochMillis
@@ -325,7 +325,7 @@ object PrayerTimesService {
         val elapsedMillis = (nowMillis - previousPrayerMillis).coerceIn(0L, spanMillis)
         val progressFraction = (elapsedMillis.toFloat() / spanMillis.toFloat()).coerceIn(0f, 1f)
         val sunrise24 = formatEpochToTime24(todayEpochs.sunrise, tz)
-        val sunriseBn12 = BengaliFormat.formatTime24ToBn12(sunrise24)
+        val sunriseBn12 = BengaliFormat.formatTime24ToBn12(sunrise24, "sunrise")
         val highLatApprox = abs(resolved.latitude) > 48.5
 
         return DailyPrayerSchedule(

@@ -386,70 +386,96 @@ fun DigitalTasbihScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // --- Large Central Interactive Counter Button ---
-            Box(
+            val performCountTap = {
+                tapTrigger = true
+                val prevCount = activeDhikr.currentCount
+                val nextCount = prevCount + 1
+                val hitMilestone = currentTarget > 0 && nextCount % currentTarget == 0
+                if (isHapticEnabled) {
+                    view.performHapticFeedback(
+                        if (hitMilestone) HapticFeedbackConstants.LONG_PRESS
+                        else HapticFeedbackConstants.CLOCK_TICK
+                    )
+                }
+                if (TasbihCompletionCueHelper.shouldPlayCompletionCue(
+                        previousCount = prevCount,
+                        newCount = nextCount,
+                        targetCount = currentTarget,
+                        soundEnabled = isSoundEnabled
+                    )
+                ) {
+                    TasbihCompletionCueHelper.playGentleCompletionTone()
+                }
+                onIncrementDhikr(activeDhikr, currentTarget)
+            }
+
+            // --- Touch-Anywhere Interactive Counter Surface ---
+            Surface(
                 modifier = Modifier
-                    .size(240.dp)
-                    .scale(buttonScale)
-                    .background(
-                        color = DeepEmerald,
-                        shape = CircleShape
-                    )
-                    .border(
-                        border = BorderStroke(6.dp, SoftGold.copy(alpha = 0.85f)),
-                        shape = CircleShape
-                    )
-                    .clickable {
-                        tapTrigger = true
-                        val prevCount = activeDhikr.currentCount
-                        val nextCount = prevCount + 1
-                        val hitMilestone = currentTarget > 0 && nextCount % currentTarget == 0
-                        if (isHapticEnabled) {
-                            view.performHapticFeedback(
-                                if (hitMilestone) HapticFeedbackConstants.LONG_PRESS
-                                else HapticFeedbackConstants.CLOCK_TICK
-                            )
-                        }
-                        if (TasbihCompletionCueHelper.shouldPlayCompletionCue(
-                                previousCount = prevCount,
-                                newCount = nextCount,
-                                targetCount = currentTarget,
-                                soundEnabled = isSoundEnabled
-                            )
-                        ) {
-                            TasbihCompletionCueHelper.playGentleCompletionTone()
-                        }
-                        onIncrementDhikr(activeDhikr, currentTarget)
-                    }
-                    .testTag("tasbih_large_counter_button"),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .clickable { performCountTap() }
+                    .testTag("tasbih_touch_anywhere_surface"),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.3f))
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
-                        text = BengaliFormat.number(activeDhikr.currentCount),
-                        fontSize = 58.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SoftGold
-                    )
-                    if (currentTarget > 0) {
-                        Text(
-                            text = "লক্ষ্য: ${BengaliFormat.number(currentTarget)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.8f)
-                        )
-                    } else {
-                        Text(
-                            text = "গণনা চলছে",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.6f)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "চাপুন",
+                        text = "স্ক্রিনের যেকোনো স্থানে স্পর্শ করে গণনা করুন",
                         style = MaterialTheme.typography.labelSmall,
-                        color = SoftGold.copy(alpha = 0.9f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Large Central Interactive Counter Button
+                    Box(
+                        modifier = Modifier
+                            .size(240.dp)
+                            .scale(buttonScale)
+                            .background(
+                                color = DeepEmerald,
+                                shape = CircleShape
+                            )
+                            .border(
+                                border = BorderStroke(6.dp, SoftGold.copy(alpha = 0.85f)),
+                                shape = CircleShape
+                            )
+                            .testTag("tasbih_large_counter_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = BengaliFormat.number(activeDhikr.currentCount),
+                                fontSize = 58.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SoftGold
+                            )
+                            if (currentTarget > 0) {
+                                Text(
+                                    text = "লক্ষ্য: ${BengaliFormat.number(currentTarget)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.8f)
+                                )
+                            } else {
+                                Text(
+                                    text = "গণনা চলছে",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.6f)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "চাপুন",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SoftGold.copy(alpha = 0.9f)
+                            )
+                        }
+                    }
                 }
             }
 

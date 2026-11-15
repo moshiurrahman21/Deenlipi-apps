@@ -79,6 +79,7 @@ import com.example.ui.screens.AudioLibraryScreen
 import com.example.ui.screens.DigitalTasbihScreen
 import com.example.ui.screens.FocusSessionScreen
 import com.example.ui.screens.GardenScreen
+import com.example.ui.screens.HafeziPdfReaderScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.InteractiveLessonScreen
 import com.example.ui.screens.IslamicAcademyScreen
@@ -88,6 +89,7 @@ import com.example.ui.screens.MorningEveningAdhkarScreen
 import com.example.ui.screens.MyLifeScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ProgressScreen
+import com.example.ui.screens.ProphetLifestyleScreen
 import com.example.ui.screens.RamadanScreen
 import com.example.ui.theme.DinlipiTheme
 
@@ -665,6 +667,24 @@ fun DinlipiAppRoot(
                                 activeFullScreen = "academy"
                             }
                         }
+                        activeFullScreen == "prophet_lifestyle" -> {
+                            ProphetLifestyleScreen(
+                                todayDateKey = state.todayDate,
+                                onBack = { activeFullScreen = null }
+                            )
+                        }
+                        activeFullScreen!!.startsWith("hafezi_pdf") -> {
+                            val targetPage = activeFullScreen!!.removePrefix("hafezi_pdf_").toIntOrNull()
+                            HafeziPdfReaderScreen(
+                                initialPage = targetPage,
+                                onBack = { activeFullScreen = null },
+                                onSwitchToDigitalReader = { targetSurah ->
+                                    activeFullScreen = null
+                                    viewModel.selectTab(2)
+                                    viewModel.selectAmalSubTab(1)
+                                }
+                            )
+                        }
                     }
                 } else {
                     when (selectedTab) {
@@ -735,6 +755,9 @@ fun DinlipiAppRoot(
                             },
                             onGoToIslamicAcademy = {
                                 activeFullScreen = "academy"
+                            },
+                            onGoToProphetLifestyle = {
+                                activeFullScreen = "prophet_lifestyle"
                             },
                             onGoToReflection = {},
                             onNavigateToPendingDestination = { tabIdx, subTabIdx ->

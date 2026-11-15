@@ -135,22 +135,26 @@ fun HafeziPdfReaderScreen(
         offset = Offset.Zero
     }
 
-    // Load PDF page bitmap
+    // Load PDF page bitmap with background prefetch and responsive timeout watchdog
     LaunchedEffect(currentPage, reloadTrigger) {
         isLoading = true
         renderError = null
         try {
-            // Screen dimensions in pixels
-            val targetW = (context.resources.displayMetrics.widthPixels * 1.5f).toInt()
-            val targetH = (context.resources.displayMetrics.heightPixels * 1.5f).toInt()
+            // Target dimensions for sharp, memory-safe rendering
+            val targetW = context.resources.displayMetrics.widthPixels
+            val targetH = context.resources.displayMetrics.heightPixels
 
-            val bmp = HafeziPdfRendererService.renderPage(context, currentPage, targetW, targetH)
+            val bmp = kotlinx.coroutines.withTimeoutOrNull(6000L) {
+                HafeziPdfRendererService.renderPage(context, currentPage, targetW, targetH)
+            }
             renderedBitmap = bmp
             if (bmp == null) {
-                renderError = "পৃষ্ঠাটি রেন্ডার করা যায়নি।"
+                renderError = "পৃষ্ঠাটি লোড হতে দেরি হচ্ছে বা রেন্ডার করা যায়নি।"
             } else {
-                // Prefetch adjacent pages for fast flipping
-                HafeziPdfRendererService.prefetchAdjacent(context, currentPage, targetW, targetH)
+                // Prefetch adjacent pages in background without blocking current page display
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    HafeziPdfRendererService.prefetchAdjacent(context, currentPage, targetW, targetH)
+                }
             }
         } catch (e: Throwable) {
             renderError = "রেন্ডারিং ত্রুটি: ${e.message}"

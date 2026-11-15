@@ -32,7 +32,11 @@ enum class GrowthStage(
     SEED("SEED", "বীজ স্তর", "প্রথম পদক্ষেপ রোপিত হয়েছে", 1),
     SPROUT("SPROUT", "চারা স্তর", "ছোট সবুজ কুঁড়ি মেলে ধরছে", 2),
     GROWING("GROWING", "বর্ধনশীল স্তর", "নিয়মিত যত্নে শাখা-প্রশাখা বাড়ছে", 3),
-    MATURE("MATURE", "পরিপূর্ণ বৃক্ষ", "ধারাবাহিক প্রচেষ্টার পূর্ণ রূপ", 4);
+    MATURE("MATURE", "পরিপূর্ণ বৃক্ষ", "ধারাবাহিক প্রচেষ্টার পূর্ণ রূপ", 4),
+    FLOWERING("FLOWERING", "পুষ্পিত স্তর", "ধারাবাহিকতার স্নিগ্ধ মুকুল ও ফুল", 5),
+    FRUITFUL("FRUITFUL", "ফলবান বৃক্ষ", "মিষ্টি ও সুস্বাদু ফলের প্রাচুর্য", 6),
+    LUSH_ORCHARD("LUSH_ORCHARD", "সমৃদ্ধ কানন", "দীর্ঘদিনের নিরবচ্ছিন্ন সাধনা ও স্নিগ্ধ ছায়া", 7),
+    ETERNAL_BLOSSOM("ETERNAL_BLOSSOM", "চিরসবুজ বাগান", "অনন্য ধারাবাহিকতা ও শ্রেষ্ঠত্বের স্তর", 8);
 
     companion object {
         fun fromId(id: String): GrowthStage =
@@ -213,7 +217,11 @@ object JannahGardenService {
         recordedCount <= 2 -> GrowthStage.SEED
         recordedCount <= 9 -> GrowthStage.SPROUT
         recordedCount <= 32 -> GrowthStage.GROWING
-        else -> GrowthStage.MATURE
+        recordedCount <= 150 -> GrowthStage.MATURE
+        recordedCount <= 350 -> GrowthStage.FLOWERING
+        recordedCount <= 750 -> GrowthStage.FRUITFUL
+        recordedCount <= 1500 -> GrowthStage.LUSH_ORCHARD
+        else -> GrowthStage.ETERNAL_BLOSSOM
     }
 
     fun buildJannahPlantStates(
@@ -256,7 +264,11 @@ object LifeGrowthService {
         count <= 2 -> GrowthStage.SEED
         count <= 6 -> GrowthStage.SPROUT
         count <= 14 -> GrowthStage.GROWING
-        else -> GrowthStage.MATURE
+        count <= 35 -> GrowthStage.MATURE
+        count <= 75 -> GrowthStage.FLOWERING
+        count <= 150 -> GrowthStage.FRUITFUL
+        count <= 300 -> GrowthStage.LUSH_ORCHARD
+        else -> GrowthStage.ETERNAL_BLOSSOM
     }
 
     fun buildLifeGrowthStates(
