@@ -1899,8 +1899,18 @@ fun PrayerTimesHomeCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Prayers list
-            schedule.prayers.forEach { prayer ->
+            // Complete 7 times: Fajr, Sunrise, Ishraq Start, Dhuhr, Asr, Maghrib, Isha
+            val full7Times = listOf(
+                schedule.prayers.find { it.key == "fajr" }?.let { Triple(it.nameBn, it.timeBn12, it.isNext) },
+                Triple("সূর্যোদয়", schedule.sunriseTimeBn12, false),
+                Triple("ইশরাক শুরু", schedule.ishraqStartTimeBn12, false),
+                schedule.prayers.find { it.key == "dhuhr" }?.let { Triple(it.nameBn, it.timeBn12, it.isNext) },
+                schedule.prayers.find { it.key == "asr" }?.let { Triple(it.nameBn, it.timeBn12, it.isNext) },
+                schedule.prayers.find { it.key == "maghrib" }?.let { Triple(it.nameBn, it.timeBn12, it.isNext) },
+                schedule.prayers.find { it.key == "isha" }?.let { Triple(it.nameBn, it.timeBn12, it.isNext) }
+            ).filterNotNull()
+
+            full7Times.forEach { (nameBn, timeBn12, isNext) ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1909,16 +1919,16 @@ fun PrayerTimesHomeCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = prayer.nameBn,
+                        text = nameBn,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (prayer.isNext) FontWeight.Bold else FontWeight.Normal,
-                        color = if (prayer.isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = prayer.timeBn12,
+                        text = timeBn12,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (prayer.isNext) FontWeight.Bold else FontWeight.Normal,
-                        color = if (prayer.isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -2282,15 +2292,17 @@ fun DetailedPrayerTimetableDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // List of 7 times: Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha, Tahajjud
+                // List of 7 times with authentic Islamic distinction:
+                // Fajr, Sunrise (Forbidden/Makruh prayer window begins), Ishraq Start (~18m post-sunrise when Makruh ends),
+                // Dhuhr, Asr, Maghrib, Isha
                 val timetableItems = listOf(
                     Triple("ফজর", currentSchedule.prayers.find { it.key == "fajr" }?.timeBn12 ?: "", dayOffset == 0 && currentSchedule.prayers.find { it.key == "fajr" }?.isNext == true),
-                    Triple("সূর্যোদয় (ইশরাক)", currentSchedule.sunriseTimeBn12, false),
+                    Triple("সূর্যোদয় (মাকরূহ ওয়াক্ত শুরু)", currentSchedule.sunriseTimeBn12, false),
+                    Triple("ইশরাক শুরু (সূর্যোদয়ের ১৮ মি. পর)", currentSchedule.ishraqStartTimeBn12, false),
                     Triple("জোহর", currentSchedule.prayers.find { it.key == "dhuhr" }?.timeBn12 ?: "", dayOffset == 0 && currentSchedule.prayers.find { it.key == "dhuhr" }?.isNext == true),
                     Triple("আসর (${if (currentSchedule.asrJuristic == AsrJuristicOption.HANAFI) "হানাফী" else "শাফেয়ী"})", currentSchedule.prayers.find { it.key == "asr" }?.timeBn12 ?: "", dayOffset == 0 && currentSchedule.prayers.find { it.key == "asr" }?.isNext == true),
                     Triple("মাগরিব", currentSchedule.prayers.find { it.key == "maghrib" }?.timeBn12 ?: "", dayOffset == 0 && currentSchedule.prayers.find { it.key == "maghrib" }?.isNext == true),
-                    Triple("ইশা", currentSchedule.prayers.find { it.key == "isha" }?.timeBn12 ?: "", dayOffset == 0 && currentSchedule.prayers.find { it.key == "isha" }?.isNext == true),
-                    Triple("তাহাজ্জুদ (রাতের শেষ এক-তৃতীয়াংশ)", "${currentSchedule.tahajjudStartTimeBn12} হতে শুরু", false)
+                    Triple("ইশা", currentSchedule.prayers.find { it.key == "isha" }?.timeBn12 ?: "", dayOffset == 0 && currentSchedule.prayers.find { it.key == "isha" }?.isNext == true)
                 )
 
                 Column(
@@ -2313,7 +2325,10 @@ fun DetailedPrayerTimetableDialog(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
-                                        imageVector = if (name.startsWith("সূর্যোদয়")) Icons.Default.WbSunny else Icons.Default.AccessTime,
+                                        imageVector = when {
+                                            name.startsWith("সূর্যোদয়") || name.startsWith("ইশরাক") -> Icons.Default.WbSunny
+                                            else -> Icons.Default.AccessTime
+                                        },
                                         contentDescription = null,
                                         tint = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(16.dp)

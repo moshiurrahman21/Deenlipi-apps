@@ -19,9 +19,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,6 +37,8 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -62,6 +68,7 @@ import com.example.data.AppSettingsEntity
 import com.example.services.AppSoundFeedbackService
 import com.example.services.AsrJuristicOption
 import com.example.services.BackupPreviewSummary
+import com.example.services.AlarmCategory
 import com.example.services.CalculationMethodOption
 import com.example.services.PrayerTimesService
 import com.example.services.SleepManagementService
@@ -101,6 +108,7 @@ fun ProfileScreen(
     var showPrayerOffsetsDialog by remember { mutableStateOf(false) }
     var activeAlarmChallenge by remember { mutableStateOf<SmartAlarmItem?>(null) }
     var showSleepRecordDialog by remember { mutableStateOf(false) }
+    var showAddAlarmDialog by remember { mutableStateOf(false) }
     var alarmsRefreshTrigger by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var showBackupJsonDialog by remember { mutableStateOf<String?>(null) }
     var showPasteRestoreDialog by remember { mutableStateOf(false) }
@@ -1041,29 +1049,64 @@ fun ProfileScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    Switch(
-                                        checked = alarm.isEnabled,
-                                        onCheckedChange = { isChecked ->
-                                            SmartAlarmService.toggleAlarm(context, alarm.id, isChecked)
-                                            alarmsRefreshTrigger++
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Switch(
+                                            checked = alarm.isEnabled,
+                                            onCheckedChange = { isChecked ->
+                                                SmartAlarmService.toggleAlarm(context, alarm.id, isChecked)
+                                                alarmsRefreshTrigger++
+                                            }
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        IconButton(
+                                            onClick = {
+                                                SmartAlarmService.deleteAlarm(context, alarm.id)
+                                                alarmsRefreshTrigger++
+                                                onShowToast("অ্যালার্ম মুছে ফেলা হয়েছে")
+                                            },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Close,
+                                                contentDescription = "অ্যালার্ম মুছুন",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                                modifier = Modifier.size(16.dp)
+                                            )
                                         }
-                                    )
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // Test Alarm Challenge Button
-                    OutlinedButton(
-                        onClick = {
-                            activeAlarmChallenge = alarms.firstOrNull() ?: SmartAlarmService.getDefaultAlarms().first()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("test_wake_challenge_btn"),
-                        shape = RoundedCornerShape(10.dp)
+                    // Add Alarm & Test Alarm Challenge Buttons
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("ওয়েক-আপ চ্যালেঞ্জ পরীক্ষা করুন (টেস্ট রান)")
+                        OutlinedButton(
+                            onClick = { showAddAlarmDialog = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("add_alarm_btn"),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("নতুন অ্যালার্ম")
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                activeAlarmChallenge = alarms.firstOrNull() ?: SmartAlarmService.getDefaultAlarms().first()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("test_wake_challenge_btn"),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("টেস্ট রান")
+                        }
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -1551,6 +1594,121 @@ fun ProfileScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showSleepRecordDialog = false }) {
+                    Text("বাতিল")
+                }
+            }
+        )
+    }
+
+    if (showAddAlarmDialog) {
+        var newTitle by remember { mutableStateOf("") }
+        var newTime24 by remember { mutableStateOf("05:00") }
+        var selectedCategory by remember { mutableStateOf(AlarmCategory.CUSTOM_ALARM) }
+        var isMathEnabled by remember { mutableStateOf(true) }
+
+        AlertDialog(
+            onDismissRequest = { showAddAlarmDialog = false },
+            title = {
+                Text(
+                    text = "নতুন অ্যালার্ম যোগ করুন",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = newTitle,
+                        onValueChange = { newTitle = it },
+                        label = { Text("অ্যালার্মের শিরোনাম") },
+                        placeholder = { Text("উদা: তাহাজ্জুদ / সকালের প্রস্তুতি") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    DinlipiTimePickerField(
+                        label = "অ্যালার্মের সময়",
+                        selectedTime24 = newTime24,
+                        onTimeSelected = { newTime24 = it },
+                        fieldTag = "add_alarm_time_field"
+                    )
+
+                    Text(
+                        text = "ক্যাটাগরি নির্বাচন করুন:",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    AlarmCategory.entries.forEach { cat ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selectedCategory == cat) PrimaryGreen.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            border = if (selectedCategory == cat) BorderStroke(1.dp, PrimaryGreen) else null,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedCategory = cat }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = selectedCategory == cat,
+                                    onClick = { selectedCategory = cat }
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = cat.titleBn,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "ম্যাথ ও সচেতনতা চ্যালেঞ্জ",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Switch(
+                            checked = isMathEnabled,
+                            onCheckedChange = { isMathEnabled = it }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val title = newTitle.ifBlank { selectedCategory.tagBn }
+                        val newItem = SmartAlarmItem(
+                            title = title,
+                            time24 = newTime24.trim(),
+                            isEnabled = true,
+                            isIslamicWakeUpDuaEnabled = true,
+                            isMathChallengeEnabled = isMathEnabled,
+                            category = selectedCategory.id
+                        )
+                        SmartAlarmService.upsertAlarm(context, newItem)
+                        alarmsRefreshTrigger++
+                        showAddAlarmDialog = false
+                        onShowToast("নতুন অ্যালার্ম যুক্ত হয়েছে")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                ) {
+                    Text("সংরক্ষণ করুন")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddAlarmDialog = false }) {
                     Text("বাতিল")
                 }
             }

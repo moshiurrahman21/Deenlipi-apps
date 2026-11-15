@@ -72,6 +72,10 @@ data class DailyPrayerSchedule(
     val countdownSeconds: Long,
     val sunriseTime24: String = "06:00",
     val sunriseTimeBn12: String = "ভোর ৬:০০",
+    val sunriseEpochMillis: Long = 0L,
+    val ishraqStartTime24: String = "06:20",
+    val ishraqStartTimeBn12: String = "সকাল ৬:২০",
+    val ishraqEpochMillis: Long = 0L,
     val isFallbackDemo: Boolean = false,
     val previousPrayerNameBn: String = "",
     val previousPrayerEpochMillis: Long = 0L,
@@ -110,6 +114,8 @@ data class DayPrayerEpochs(
 ) {
     val fajrEpoch: Long get() = fajr
     val sunriseEpoch: Long get() = sunrise
+    val ishraq: Long get() = sunrise + (18 * 60_000L)
+    val ishraqEpoch: Long get() = ishraq
     val dhuhrEpoch: Long get() = dhuhr
     val asrEpoch: Long get() = asr
     val maghribEpoch: Long get() = maghrib
@@ -331,6 +337,9 @@ object PrayerTimesService {
         val progressFraction = (elapsedMillis.toFloat() / spanMillis.toFloat()).coerceIn(0f, 1f)
         val sunrise24 = formatEpochToTime24(todayEpochs.sunrise, tz)
         val sunriseBn12 = BengaliFormat.formatTime24ToBn12(sunrise24, "sunrise")
+        val ishraqEpoch = todayEpochs.sunrise + (18 * 60_000L) // Ishraq starts ~18 mins post-sunrise after forbidden makruh time
+        val ishraq24 = formatEpochToTime24(ishraqEpoch, tz)
+        val ishraqBn12 = BengaliFormat.formatTime24ToBn12(ishraq24, "ishraq")
         val highLatApprox = abs(resolved.latitude) > 48.5
 
         // Tahajjud calculation: last third of the night between Maghrib and tomorrow's Fajr
@@ -351,6 +360,10 @@ object PrayerTimesService {
             countdownSeconds = countdownSec,
             sunriseTime24 = sunrise24,
             sunriseTimeBn12 = sunriseBn12,
+            sunriseEpochMillis = todayEpochs.sunrise,
+            ishraqStartTime24 = ishraq24,
+            ishraqStartTimeBn12 = ishraqBn12,
+            ishraqEpochMillis = ishraqEpoch,
             isFallbackDemo = highLatApprox,
             previousPrayerNameBn = previousPrayerName,
             previousPrayerEpochMillis = previousPrayerMillis,
