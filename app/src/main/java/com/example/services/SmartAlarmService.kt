@@ -1,17 +1,24 @@
 package com.example.services
 
 import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import com.example.config.BengaliFormat
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.Calendar
-import java.util.Locale
 import java.util.UUID
 
 enum class AlarmCategory(val id: String, val titleBn: String, val tagBn: String) {
@@ -54,11 +61,20 @@ object SmartAlarmService {
     private const val PREFS_NAME = "dinlipi_smart_alarms_prefs"
     private const val KEY_ALARMS_JSON = "saved_alarms_json"
 
+    const val ACTION_ALARM_TRIGGER = "com.aistudio.dinlipi.ACTION_ALARM_TRIGGER"
+    const val ACTION_DISMISS_ALARM = "com.aistudio.dinlipi.ACTION_DISMISS_ALARM"
+    const val EXTRA_ALARM_ID = "dinlipi_extra_alarm_id"
+    const val CHANNEL_ID_ALARM = "dinlipi_smart_wake_alarm_v3"
+    const val NOTIFICATION_ID_ALARM = 8800
+
     const val WAKE_UP_DUA_ARABIC = "الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ"
     const val WAKE_UP_DUA_TRANSLITERATION = "আলহামদুলিল্লাহিল্লাজি আহইয়ানা বা'দা মা আমাতানা ওয়া ইলাইহিন নুশুর"
     const val WAKE_UP_DUA_MEANING = "সমস্ত প্রশংসা আল্লাহর জন্য, যিনি আমাদের মৃত্যুর (ঘুমের) পর পুনরায় জীবিত করলেন এবং তাঁর দিকেই সবার পুনরুত্থান।"
     const val WAKE_UP_DUA_SOURCE = "সহীহ বুখারী: ৬৩১২, সহীহ মুসলিম: ২৭১১"
     const val SUNNAH_FACE_WIPE_REMINDER = "ঘুম ভাঙার পর বসে দুই হাত দিয়ে মুখমণ্ডলে হাত বুলিয়ে ঘুমের রেশ দূর করা সুন্নাহ (সহীহ বুখারী: ১৮৩, সহীহ মুসলিম: ৭৬৩)।"
+
+    private val _activeTriggeredAlarm = MutableStateFlow<SmartAlarmItem?>(null)
+    val activeTriggeredAlarm = _activeTriggeredAlarm.asStateFlow()
 
     private val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
     private val listType = Types.newParameterizedType(List::class.java, SmartAlarmItem::class.java)
@@ -165,6 +181,26 @@ object SmartAlarmService {
         saveAlarms(context, updated)
     }
 
+    /**
+     * Actively triggers alarm ringing, sound, vibration, notification, and wake-up challenge dialog.
+     */
+    fun triggerAlarm(context: Context, alarm: SmartAlarmItem) {
+        _activeTriggeredAlarm.value = alarm
+        SmartAlarmAudioPlayer.startAlarm(context, alarm.id)
+        showAlarmNotification(context, alarm)
+    }
+
+    /**
+     * Completely stops ringing sound, cancels notification, and dismisses wake-up screen.
+     */
+    fun dismissAlarm(context: Context, alarmId: String) {
+        SmartAlarmAudioPlayer.stopAlarm(context)
+        cancelAlarmNotification(context)
+        if (_activeTriggeredAlarm.value?.id == alarmId || alarmId.isBlank()) {
+            _activeTriggeredAlarm.value = null
+        }
+    }
+
     fun scheduleAlarmExact(context: Context, alarm: SmartAlarmItem) {
         if (!alarm.isEnabled) return
         try {
@@ -185,8 +221,9 @@ object SmartAlarmService {
                 alarmCal.add(Calendar.DAY_OF_YEAR, 1)
             }
 
-            val intent = Intent("com.aistudio.dinlipi.ACTION_REMINDER").apply {
+            val intent = Intent(ACTION_ALARM_TRIGGER).apply {
                 setPackage(context.packageName)
+                putExtra(EXTRA_ALARM_ID, alarm.id)
                 putExtra("id", alarm.id)
                 putExtra("title", alarm.title)
                 putExtra("body", "${alarm.formattedTimeBn()} • ${WAKE_UP_DUA_TRANSLITERATION}")
@@ -196,15 +233,37 @@ object SmartAlarmService {
                 context,
                 alarm.id.hashCode(),
                 intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
             )
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                val showIntent = Intent(context, com.example.MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(EXTRA_ALARM_ID, alarm.id)
+                    putExtra(ReminderService.EXTRA_NAV_FULLSCREEN, "wake_alarm_challenge")
+                }
+                val showPendingIntent = PendingIntent.getActivity(
+                    context,
+                    alarm.id.hashCode() + 30,
+                    showIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+                )
+                val clockInfo = AlarmManager.AlarmClockInfo(alarmCal.timeInMillis, showPendingIntent)
+                try {
+                    alarmManager.setAlarmClock(clockInfo, pendingIntent)
+                } catch (e: Exception) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, alarmCal.timeInMillis, pendingIntent)
+                    } else {
+                        alarmManager.setExact(AlarmManager.RTC_WAKEUP, alarmCal.timeInMillis, pendingIntent)
+                    }
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, alarmCal.timeInMillis, pendingIntent)
             } else {
                 alarmManager.setExact(AlarmManager.RTC_WAKEUP, alarmCal.timeInMillis, pendingIntent)
             }
-            Log.i(TAG, "Scheduled alarm ${alarm.id} at ${alarmCal.time}")
+            Log.i(TAG, "Scheduled exact wake-up alarm ${alarm.id} for ${alarmCal.time}")
         } catch (e: Exception) {
             Log.w(TAG, "Cannot set exact alarm (permission or security check): ${e.message}")
         }
@@ -213,18 +272,136 @@ object SmartAlarmService {
     fun cancelAlarm(context: Context, alarm: SmartAlarmItem) {
         try {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-            val intent = Intent("com.aistudio.dinlipi.ACTION_REMINDER").apply {
+            val intent = Intent(ACTION_ALARM_TRIGGER).apply {
                 setPackage(context.packageName)
             }
             val pendingIntent = PendingIntent.getBroadcast(
                 context,
                 alarm.id.hashCode(),
                 intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
             )
             alarmManager.cancel(pendingIntent)
+
+            // Also cancel legacy action pending intent if any
+            val legacyIntent = Intent("com.aistudio.dinlipi.ACTION_REMINDER").apply {
+                setPackage(context.packageName)
+            }
+            val legacyPendingIntent = PendingIntent.getBroadcast(
+                context,
+                alarm.id.hashCode(),
+                legacyIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+            )
+            alarmManager.cancel(legacyPendingIntent)
+
+            // Dismiss active ringing if this alarm is currently ringing
+            dismissAlarm(context, alarm.id)
         } catch (e: Exception) {
             Log.w(TAG, "Cannot cancel alarm: ${e.message}")
+        }
+    }
+
+    fun showAlarmNotification(context: Context, alarm: SmartAlarmItem) {
+        try {
+            val appContext = context.applicationContext
+            createNotificationChannelIfNeeded(appContext)
+
+            val fullScreenIntent = Intent(appContext, com.example.MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(EXTRA_ALARM_ID, alarm.id)
+                putExtra(ReminderService.EXTRA_NAV_FULLSCREEN, "wake_alarm_challenge")
+            }
+            val fullScreenPendingIntent = PendingIntent.getActivity(
+                appContext,
+                alarm.id.hashCode() + 10,
+                fullScreenIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+            )
+
+            val dismissIntent = Intent(ACTION_DISMISS_ALARM).apply {
+                setPackage(appContext.packageName)
+                putExtra(EXTRA_ALARM_ID, alarm.id)
+            }
+            val dismissPendingIntent = PendingIntent.getBroadcast(
+                appContext,
+                alarm.id.hashCode() + 20,
+                dismissIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+            )
+
+            val alarmSoundUri = RingtoneManager.getActualDefaultRingtoneUri(appContext, RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+
+            val notification = NotificationCompat.Builder(appContext, CHANNEL_ID_ALARM)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("⏰ ${alarm.title}")
+                .setContentText("${alarm.formattedTimeBn()} • ${WAKE_UP_DUA_TRANSLITERATION}")
+                .setStyle(
+                    NotificationCompat.BigTextStyle()
+                        .bigText("${WAKE_UP_DUA_ARABIC}\n\n${WAKE_UP_DUA_TRANSLITERATION}\n\n“${WAKE_UP_DUA_MEANING}”")
+                        .setSummaryText(alarm.formattedTimeBn())
+                )
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setSound(alarmSoundUri)
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .setFullScreenIntent(fullScreenPendingIntent, true)
+                .setContentIntent(fullScreenPendingIntent)
+                .addAction(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    "অ্যালার্ম বন্ধ",
+                    dismissPendingIntent
+                )
+                .addAction(
+                    android.R.drawable.ic_media_play,
+                    "ওয়েক-আপ স্ক্রিন",
+                    fullScreenPendingIntent
+                )
+                .build()
+
+            NotificationManagerCompat.from(appContext).notify(NOTIFICATION_ID_ALARM, notification)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to show alarm notification: ${e.message}", e)
+        }
+    }
+
+    fun cancelAlarmNotification(context: Context) {
+        try {
+            NotificationManagerCompat.from(context.applicationContext).cancel(NOTIFICATION_ID_ALARM)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to cancel alarm notification: ${e.message}")
+        }
+    }
+
+    fun createNotificationChannelIfNeeded(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val existing = notificationManager.getNotificationChannel(CHANNEL_ID_ALARM)
+            if (existing == null) {
+                val audioAttributes = AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .build()
+                val alarmSoundUri = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+
+                val channel = NotificationChannel(
+                    CHANNEL_ID_ALARM,
+                    "স্মার্ট ওয়েক-আপ অ্যালার্ম (Smart Wake-up Alarm)",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "দিনলিপির স্মার্ট ওয়েক-আপ অ্যালার্ম, ঘুম ভাঙার দুআ ও সুন্নাহ রিমাইন্ডার"
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 1000, 600, 1000, 600, 1000)
+                    setSound(alarmSoundUri, audioAttributes)
+                    lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                    setBypassDnd(true)
+                }
+                notificationManager.createNotificationChannel(channel)
+            }
         }
     }
 }

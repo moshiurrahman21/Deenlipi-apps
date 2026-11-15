@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Optional special user-granted permission for local-only Digital Wellbeing UsageStats -->
@@ -45,6 +47,8 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="com.aistudio.dinlipi.ACTION_ALARM_TRIGGER" />
+                <action android:name="com.aistudio.dinlipi.ACTION_DISMISS_ALARM" />
                 <action android:name="com.aistudio.dinlipi.ACTION_REMINDER" />
                 <action android:name="com.aistudio.dinlipi.ACTION_PRAYER_ALERT" />
                 <action android:name="com.aistudio.dinlipi.ACTION_GARDEN_REMINDER" />

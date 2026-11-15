@@ -779,7 +779,19 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
                     }
                 }
             }
+            SmartAlarmService.ACTION_ALARM_TRIGGER,
+            "com.aistudio.dinlipi.ACTION_ALARM_TRIGGER" -> {
+                handleAlarmTrigger(context, intent)
+            }
+            SmartAlarmService.ACTION_DISMISS_ALARM,
+            "com.aistudio.dinlipi.ACTION_DISMISS_ALARM" -> {
+                handleAlarmDismiss(context, intent)
+            }
             "com.aistudio.dinlipi.ACTION_REMINDER" -> {
+                if (intent.getStringExtra("type") == "ALARM") {
+                    handleAlarmTrigger(context, intent)
+                    return
+                }
                 val quietStart = intent.getStringExtra("quietStart") ?: "22:00"
                 val quietEnd = intent.getStringExtra("quietEnd") ?: "05:00"
                 if (ReminderService.isWithinQuietHours(quietStart, quietEnd)) {
@@ -908,5 +920,41 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
                 }
             }
         }
+    }
+
+    private fun handleAlarmTrigger(context: Context, intent: Intent) {
+        val appContext = context.applicationContext
+        val alarmId = intent.getStringExtra(SmartAlarmService.EXTRA_ALARM_ID)
+            ?: intent.getStringExtra("id")
+            ?: "fajr_wake_alarm"
+
+        val alarms = SmartAlarmService.getAlarms(appContext)
+        val targetAlarm = alarms.find { it.id == alarmId }
+            ?: SmartAlarmService.getDefaultAlarms().find { it.id == alarmId }
+            ?: SmartAlarmItem(
+                id = alarmId,
+                title = intent.getStringExtra("title") ?: "ফজর ও ভোরের জাগ্রত অ্যালার্ম",
+                time24 = "04:45",
+                category = "WAKE_UP"
+            )
+
+        SmartAlarmService.triggerAlarm(appContext, targetAlarm)
+
+        runCatching {
+            val wakeIntent = Intent(appContext, com.example.MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(SmartAlarmService.EXTRA_ALARM_ID, targetAlarm.id)
+                putExtra(ReminderService.EXTRA_NAV_FULLSCREEN, "wake_alarm_challenge")
+            }
+            appContext.startActivity(wakeIntent)
+        }
+    }
+
+    private fun handleAlarmDismiss(context: Context, intent: Intent) {
+        val appContext = context.applicationContext
+        val alarmId = intent.getStringExtra(SmartAlarmService.EXTRA_ALARM_ID)
+            ?: intent.getStringExtra("id")
+            ?: ""
+        SmartAlarmService.dismissAlarm(appContext, alarmId)
     }
 }

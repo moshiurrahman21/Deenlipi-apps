@@ -106,7 +106,6 @@ fun ProfileScreen(
     var showDistrictDialog by remember { mutableStateOf(false) }
     var methodExpanded by remember { mutableStateOf(false) }
     var showPrayerOffsetsDialog by remember { mutableStateOf(false) }
-    var activeAlarmChallenge by remember { mutableStateOf<SmartAlarmItem?>(null) }
     var showSleepRecordDialog by remember { mutableStateOf(false) }
     var showAddAlarmDialog by remember { mutableStateOf(false) }
     var alarmsRefreshTrigger by remember { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -1098,7 +1097,9 @@ fun ProfileScreen(
 
                         OutlinedButton(
                             onClick = {
-                                activeAlarmChallenge = alarms.firstOrNull() ?: SmartAlarmService.getDefaultAlarms().first()
+                                val target = alarms.firstOrNull() ?: SmartAlarmService.getDefaultAlarms().first()
+                                SmartAlarmService.triggerAlarm(context, target)
+                                onShowToast("ওয়েক-আপ অ্যালার্ম শুরু হয়েছে")
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -1477,16 +1478,6 @@ fun ProfileScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirmDialog = false }) { Text("বাতিল") }
-            }
-        )
-    }
-
-    if (activeAlarmChallenge != null) {
-        AlarmDismissChallengeDialog(
-            alarm = activeAlarmChallenge!!,
-            onDismissAlarm = {
-                activeAlarmChallenge = null
-                onShowToast("ওয়েক-আপ অ্যালার্ম সফলভাবে সম্পন্ন হয়েছে")
             }
         )
     }

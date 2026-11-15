@@ -69,10 +69,12 @@ import com.example.services.IslamicAcademyService
 import com.example.services.NotificationDeepLink
 import com.example.services.QuranService
 import com.example.services.ReminderService
+import com.example.services.SmartAlarmService
 import com.example.state.DinlipiViewModel
 import com.example.state.RamadanChecklistField
 import com.example.ui.components.FirstLaunchOnboardingDialog
 import com.example.ui.components.InAppReminderOverlayDialog
+import com.example.ui.dialogs.AlarmDismissChallengeDialog
 import com.example.ui.screens.AmalScreen
 import com.example.ui.screens.AudioAttributionScreen
 import com.example.ui.screens.AudioLibraryScreen
@@ -99,6 +101,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // Ensure alarm wake-up screen can wake and show when screen is locked
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            )
+        }
+
+        handleIncomingAlarmIntent(intent)
         pendingNotificationDeepLink = ReminderService.extractNotificationDeepLink(intent)
 
         val database = DinlipiDatabase.getInstance(applicationContext)
@@ -125,9 +142,24 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleIncomingAlarmIntent(intent)
         val extracted = ReminderService.extractNotificationDeepLink(intent)
         if (extracted != null) {
             pendingNotificationDeepLink = extracted
+        }
+    }
+
+    private fun handleIncomingAlarmIntent(intent: Intent?) {
+        if (intent == null) return
+        val alarmId = intent.getStringExtra(SmartAlarmService.EXTRA_ALARM_ID)
+            ?: intent.getStringExtra("id")
+        if (!alarmId.isNullOrBlank() && SmartAlarmService.activeTriggeredAlarm.value == null) {
+            val alarms = SmartAlarmService.getAlarms(applicationContext)
+            val target = alarms.find { it.id == alarmId }
+                ?: SmartAlarmService.getDefaultAlarms().find { it.id == alarmId }
+            if (target != null) {
+                SmartAlarmService.triggerAlarm(applicationContext, target)
+            }
         }
     }
 }
@@ -170,6 +202,7 @@ fun DinlipiAppRoot(
     val academyStats by viewModel.academyStats.collectAsStateWithLifecycle()
     val focusPhaseCueEvent by viewModel.focusPhaseCueEvent.collectAsStateWithLifecycle()
     val audioState by DinlipiAudioController.uiState.collectAsStateWithLifecycle()
+    val activeTriggeredAlarm by SmartAlarmService.activeTriggeredAlarm.collectAsStateWithLifecycle()
     val surahsMeta = remember { QuranService.getSurahsMeta(context) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -1015,6 +1048,18 @@ fun DinlipiAppRoot(
             onSnooze = {
                 viewModel.dismissOverlayNudge()
                 viewModel.showToast("ইনশাআল্লাহ পরে আবার মনে করিয়ে দেওয়া হবে")
+            }
+        )
+    }
+
+    // Smart Wake-up Alarm Challenge Dialog (Continuous Ringing + Sunnah Face-Wiping + Math Challenge)
+    if (activeTriggeredAlarm != null) {
+        AlarmDismissChallengeDialog(
+            alarm = activeTriggeredAlarm!!,
+            onDismissAlarm = {
+                val alarmId = activeTriggeredAlarm?.id ?: ""
+                SmartAlarmService.dismissAlarm(context, alarmId)
+                viewModel.showToast("আলহামদুলিল্লাহ, ওয়েক-আপ অ্যালার্ম সফলভাবে সম্পন্ন হয়েছে")
             }
         )
     }

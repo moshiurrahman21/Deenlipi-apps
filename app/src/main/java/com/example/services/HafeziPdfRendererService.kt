@@ -56,8 +56,12 @@ object HafeziPdfRendererService {
 
     fun isPdfInstalled(context: Context): Boolean {
         val targetFile = File(context.filesDir, LOCAL_FILE_NAME)
+        val fileValid = targetFile.exists() && targetFile.length() > 10_000_000L
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return targetFile.exists() && targetFile.length() > 10_000_000L && prefs.getBoolean("pdf_copied_ready", false)
+        if (fileValid && !prefs.getBoolean("pdf_copied_ready", false)) {
+            prefs.edit().putBoolean("pdf_copied_ready", true).apply()
+        }
+        return fileValid
     }
 
     fun isRendererReady(): Boolean {

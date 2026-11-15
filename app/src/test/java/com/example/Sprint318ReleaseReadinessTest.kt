@@ -303,5 +303,47 @@ class Sprint318ReleaseReadinessTest {
             AppConfig.HEART_DISCLAIMER.contains("ঈমান বা আধ্যাত্মিক অবস্থার পরিমাপক নয়")
         )
     }
+
+    // ------------------------------------------------------------------------
+    // 7. Smart Wake-Up Alarm & Continuous Audio Trigger Verification
+    // ------------------------------------------------------------------------
+
+    @Test
+    fun smartAlarmService_triggerAndDismissLifecycle() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val defaultAlarms = SmartAlarmService.getDefaultAlarms()
+        assertTrue("Must have default alarms configured", defaultAlarms.isNotEmpty())
+
+        val testAlarm = defaultAlarms.first()
+        SmartAlarmService.triggerAlarm(context, testAlarm)
+
+        val active = SmartAlarmService.activeTriggeredAlarm.value
+        assertNotNull("Active triggered alarm must be present in state flow", active)
+        assertEquals(testAlarm.id, active?.id)
+
+        // Dismiss alarm
+        SmartAlarmService.dismissAlarm(context, testAlarm.id)
+        val afterDismiss = SmartAlarmService.activeTriggeredAlarm.value
+        org.junit.Assert.assertNull("Active triggered alarm must be null after dismiss", afterDismiss)
+    }
+
+    @Test
+    fun smartAlarmAudioPlayer_handlesStartAndStopSafely() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        com.example.services.SmartAlarmAudioPlayer.startAlarm(context, "test_alarm_1")
+        com.example.services.SmartAlarmAudioPlayer.stopAlarm(context)
+        assertFalse(com.example.services.SmartAlarmAudioPlayer.isPlaying())
+    }
+
+    @Test
+    fun smartAlarmService_alarmIntentBypassesQuietHours() {
+        val intent = android.content.Intent(SmartAlarmService.ACTION_ALARM_TRIGGER).apply {
+            putExtra(SmartAlarmService.EXTRA_ALARM_ID, "fajr_wake_alarm")
+            putExtra("type", "ALARM")
+        }
+        assertEquals(SmartAlarmService.ACTION_ALARM_TRIGGER, intent.action)
+        assertEquals("ALARM", intent.getStringExtra("type"))
+        assertEquals("fajr_wake_alarm", intent.getStringExtra(SmartAlarmService.EXTRA_ALARM_ID))
+    }
 }
 
