@@ -65,79 +65,88 @@ object HafeziPdfRendererService {
     }
 
     /**
+     * Internal un-synchronized initialization logic.
+     * MUST be called under [mutex] lock to avoid race conditions.
+     */
+    private fun ensureRendererInternal(context: Context): Int {
+        if (renderer != null && pfd != null) {
+            return cachedTotalPages
+        }
+
+        try {
+            val targetFile = File(context.filesDir, LOCAL_FILE_NAME)
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val isAlreadyReady = prefs.getBoolean("pdf_copied_ready", false)
+
+            // Only copy if file is missing, size is too small (<10MB), or flag is false
+            if (!targetFile.exists() || targetFile.length() < 10_000_000L || !isAlreadyReady) {
+                Log.i(TAG, "Copying $ASSET_FILE_NAME to ${targetFile.absolutePath}...")
+                val tempFile = File(context.filesDir, "$LOCAL_FILE_NAME.tmp")
+                if (tempFile.exists()) {
+                    tempFile.delete()
+                }
+
+                context.assets.open(ASSET_FILE_NAME).use { input ->
+                    FileOutputStream(tempFile).use { output ->
+                        input.copyTo(output, bufferSize = 64 * 1024)
+                        output.flush()
+                    }
+                }
+                if (tempFile.exists() && tempFile.length() > 10_000_000L) {
+                    if (targetFile.exists()) {
+                        targetFile.delete()
+                    }
+                    val renamed = tempFile.renameTo(targetFile)
+                    if (!renamed || !targetFile.exists() || targetFile.length() < 10_000_000L) {
+                        Log.w(TAG, "Atomic renameTo failed; falling back to direct stream copy")
+                        tempFile.inputStream().use { src ->
+                            targetFile.outputStream().use { dst ->
+                                src.copyTo(dst, bufferSize = 64 * 1024)
+                                dst.flush()
+                            }
+                        }
+                        tempFile.delete()
+                    }
+                    if (targetFile.exists() && targetFile.length() > 10_000_000L) {
+                        prefs.edit().putBoolean("pdf_copied_ready", true).apply()
+                        Log.i(TAG, "PDF successfully installed to internal storage: ${targetFile.length()} bytes")
+                    } else {
+                        prefs.edit().putBoolean("pdf_copied_ready", false).apply()
+                        Log.w(TAG, "Target file invalid after fallback copy")
+                    }
+                } else {
+                    prefs.edit().putBoolean("pdf_copied_ready", false).apply()
+                    Log.w(TAG, "Temp file copy was incomplete: ${tempFile.length()} bytes")
+                }
+            }
+
+            if (!targetFile.exists() || targetFile.length() < 10_000_000L) {
+                throw IOException("Hafezi Quran PDF file is missing or incomplete: ${targetFile.absolutePath}")
+            }
+
+            val descriptor = ParcelFileDescriptor.open(targetFile, ParcelFileDescriptor.MODE_READ_ONLY)
+            pfd = descriptor
+            val pdfRenderer = PdfRenderer(descriptor)
+            renderer = pdfRenderer
+            cachedTotalPages = pdfRenderer.pageCount.coerceAtLeast(HafeziPageMapping.TOTAL_PDF_PAGES)
+            Log.i(TAG, "PdfRenderer opened successfully. Page count: $cachedTotalPages")
+            return cachedTotalPages
+        } catch (e: Throwable) {
+            Log.e(TAG, "Failed to initialize native PdfRenderer: ${e.message}", e)
+            closeRendererOnly()
+            // Fallback page count so the app UI remains operable even in mock/Robolectric tests
+            cachedTotalPages = HafeziPageMapping.TOTAL_PDF_PAGES
+            return cachedTotalPages
+        }
+    }
+
+    /**
      * Initializes or verifies the PdfRenderer.
-     * Copies the PDF from assets to internal storage if not already present or if incomplete.
+     * Safe to call from any coroutine context.
      */
     suspend fun ensureRenderer(context: Context): Int = withContext(Dispatchers.IO) {
         mutex.withLock {
-            if (renderer != null && pfd != null) {
-                return@withLock cachedTotalPages
-            }
-
-            try {
-                val targetFile = File(context.filesDir, LOCAL_FILE_NAME)
-                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                val isAlreadyReady = prefs.getBoolean("pdf_copied_ready", false)
-
-                // Only copy if file is missing, size is too small (<10MB), or flag is false
-                if (!targetFile.exists() || targetFile.length() < 10_000_000L || !isAlreadyReady) {
-                    Log.i(TAG, "Copying $ASSET_FILE_NAME to ${targetFile.absolutePath}...")
-                    val tempFile = File(context.filesDir, "$LOCAL_FILE_NAME.tmp")
-                    context.assets.open(ASSET_FILE_NAME).use { input ->
-                        FileOutputStream(tempFile).use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            var bytesRead: Int
-                            while (input.read(buffer).also { bytesRead = it } != -1) {
-                                output.write(buffer, 0, bytesRead)
-                            }
-                            output.flush()
-                        }
-                    }
-                    if (tempFile.exists() && tempFile.length() > 10_000_000L) {
-                        if (targetFile.exists()) {
-                            targetFile.delete()
-                        }
-                        val renamed = tempFile.renameTo(targetFile)
-                        if (!renamed || !targetFile.exists() || targetFile.length() < 10_000_000L) {
-                            Log.w(TAG, "Atomic renameTo failed; falling back to direct stream copy")
-                            tempFile.inputStream().use { src ->
-                                targetFile.outputStream().use { dst ->
-                                    src.copyTo(dst)
-                                }
-                            }
-                            tempFile.delete()
-                        }
-                        if (targetFile.exists() && targetFile.length() > 10_000_000L) {
-                            prefs.edit().putBoolean("pdf_copied_ready", true).apply()
-                            Log.i(TAG, "PDF successfully installed to internal storage: ${targetFile.length()} bytes")
-                        } else {
-                            prefs.edit().putBoolean("pdf_copied_ready", false).apply()
-                            Log.w(TAG, "Target file invalid after fallback copy")
-                        }
-                    } else {
-                        prefs.edit().putBoolean("pdf_copied_ready", false).apply()
-                        Log.w(TAG, "Temp file copy was incomplete: ${tempFile.length()} bytes")
-                    }
-                }
-
-                if (!targetFile.exists() || targetFile.length() < 10_000_000L) {
-                    throw IOException("Hafezi Quran PDF file is missing or incomplete: ${targetFile.absolutePath}")
-                }
-
-                val descriptor = ParcelFileDescriptor.open(targetFile, ParcelFileDescriptor.MODE_READ_ONLY)
-                pfd = descriptor
-                val pdfRenderer = PdfRenderer(descriptor)
-                renderer = pdfRenderer
-                cachedTotalPages = pdfRenderer.pageCount.coerceAtLeast(HafeziPageMapping.TOTAL_PDF_PAGES)
-                Log.i(TAG, "PdfRenderer opened successfully. Page count: $cachedTotalPages")
-                cachedTotalPages
-            } catch (e: Throwable) {
-                Log.e(TAG, "Failed to initialize native PdfRenderer: ${e.message}", e)
-                closeRendererOnly()
-                // Fallback page count so the app UI remains operable even in mock/Robolectric tests
-                cachedTotalPages = HafeziPageMapping.TOTAL_PDF_PAGES
-                cachedTotalPages
-            }
+            ensureRendererInternal(context)
         }
     }
 
@@ -172,7 +181,7 @@ object HafeziPdfRendererService {
             }
 
             val r = renderer ?: run {
-                ensureRenderer(context)
+                ensureRendererInternal(context)
                 renderer
             } ?: return@withLock null
 
@@ -216,7 +225,10 @@ object HafeziPdfRendererService {
                         pageBitmapCache.evictAll()
                     }
                     System.gc()
-                    Bitmap.createBitmap(originalWidth.toInt().coerceAtLeast(1), originalHeight.toInt().coerceAtLeast(1), Bitmap.Config.RGB_565)
+                    // PdfRenderer strictly requires ARGB_8888; do not use RGB_565 as it throws IllegalArgumentException
+                    val fallbackW = (renderWidth / 2).coerceAtLeast(1)
+                    val fallbackH = (renderHeight / 2).coerceAtLeast(1)
+                    Bitmap.createBitmap(fallbackW, fallbackH, Bitmap.Config.ARGB_8888)
                 }
                 val canvas = Canvas(bitmap)
                 canvas.drawColor(Color.WHITE)

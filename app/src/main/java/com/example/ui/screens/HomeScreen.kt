@@ -2295,10 +2295,15 @@ fun DetailedPrayerTimetableDialog(
                 // List of 7 times with authentic Islamic distinction:
                 // Fajr, Sunrise (Forbidden/Makruh prayer window begins), Ishraq Start (~18m post-sunrise when Makruh ends),
                 // Dhuhr, Asr, Maghrib, Isha
+                val nowMs = System.currentTimeMillis()
+                val isSunriseActive = dayOffset == 0 && nowMs >= currentSchedule.sunriseEpochMillis && nowMs < currentSchedule.ishraqEpochMillis
+                val isIshraqActive = dayOffset == 0 && nowMs >= currentSchedule.ishraqEpochMillis &&
+                        (currentSchedule.prayers.find { it.key == "dhuhr" }?.epochMillis?.let { nowMs < it } ?: false)
+
                 val timetableItems = listOf(
                     Triple("ফজর", currentSchedule.prayers.find { it.key == "fajr" }?.timeBn12 ?: "", dayOffset == 0 && currentSchedule.prayers.find { it.key == "fajr" }?.isNext == true),
-                    Triple("সূর্যোদয় (মাকরূহ ওয়াক্ত শুরু)", currentSchedule.sunriseTimeBn12, false),
-                    Triple("ইশরাক শুরু (সূর্যোদয়ের ১৮ মি. পর)", currentSchedule.ishraqStartTimeBn12, false),
+                    Triple("সূর্যোদয় (মাকরূহ ওয়াক্ত শুরু)", currentSchedule.sunriseTimeBn12, isSunriseActive),
+                    Triple("ইশরাক শুরু (সূর্যোদয়ের ১৮ মি. পর)", currentSchedule.ishraqStartTimeBn12, isIshraqActive),
                     Triple("জোহর", currentSchedule.prayers.find { it.key == "dhuhr" }?.timeBn12 ?: "", dayOffset == 0 && currentSchedule.prayers.find { it.key == "dhuhr" }?.isNext == true),
                     Triple("আসর (${if (currentSchedule.asrJuristic == AsrJuristicOption.HANAFI) "হানাফী" else "শাফেয়ী"})", currentSchedule.prayers.find { it.key == "asr" }?.timeBn12 ?: "", dayOffset == 0 && currentSchedule.prayers.find { it.key == "asr" }?.isNext == true),
                     Triple("মাগরিব", currentSchedule.prayers.find { it.key == "maghrib" }?.timeBn12 ?: "", dayOffset == 0 && currentSchedule.prayers.find { it.key == "maghrib" }?.isNext == true),
@@ -2310,11 +2315,19 @@ fun DetailedPrayerTimetableDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     timetableItems.forEach { (name, timeBn, isNext) ->
+                        val isSunriseItem = name.startsWith("সূর্যোদয়") && isNext
                         Surface(
-                            color = if (isNext) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            color = when {
+                                isSunriseItem -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                                isNext -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                            },
                             shape = RoundedCornerShape(10.dp),
-                            border = if (isNext) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                            border = when {
+                                isSunriseItem -> BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                                isNext -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                                else -> null
+                            }
                         ) {
                             Row(
                                 modifier = Modifier
@@ -2330,7 +2343,11 @@ fun DetailedPrayerTimetableDialog(
                                             else -> Icons.Default.AccessTime
                                         },
                                         contentDescription = null,
-                                        tint = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = when {
+                                            isSunriseItem -> MaterialTheme.colorScheme.error
+                                            isNext -> MaterialTheme.colorScheme.primary
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -2343,13 +2360,13 @@ fun DetailedPrayerTimetableDialog(
                                     if (isNext) {
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Surface(
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = if (isSunriseItem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                             shape = RoundedCornerShape(4.dp)
                                         ) {
                                             Text(
-                                                text = "চলমান",
+                                                text = if (isSunriseItem) "মাকরূহ ওয়াক্ত" else "চলমান",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                color = if (isSunriseItem) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
                                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                             )
                                         }

@@ -123,6 +123,17 @@ fun QuranHomeScreen(
     var editingBookmark by remember { mutableStateOf<QuranBookmarkEntity?>(null) }
     var editNoteText by remember { mutableStateOf("") }
 
+    // Pre-warm Hafezi PDF renderer on background thread to ensure instantaneous opening
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                com.example.services.HafeziPdfRendererService.ensureRenderer(context)
+            } catch (_: Throwable) {
+                // Silently ignore if already running
+            }
+        }
+    }
+
     val filteredSurahs = remember(searchQuery, surahsMeta) {
         if (searchQuery.isBlank()) {
             surahsMeta

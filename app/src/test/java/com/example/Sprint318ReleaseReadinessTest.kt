@@ -78,6 +78,18 @@ class Sprint318ReleaseReadinessTest {
         assertFalse(HafeziPdfRendererService.isBookmarked(context, 10))
     }
 
+    @Test
+    fun hafeziPdfRendererService_renderPageExecutionAndLifecycle() = kotlinx.coroutines.runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val totalPages = HafeziPdfRendererService.ensureRenderer(context)
+        assertEquals("Total pages must match Hafezi page mapping", 614, totalPages)
+        assertTrue("PDF must be verified installed", HafeziPdfRendererService.isPdfInstalled(context))
+
+        // Render page 3 (first Quran page) - MUST NOT deadlock
+        HafeziPdfRendererService.renderPage(context, 3, 1080, 1920)
+        HafeziPdfRendererService.prefetchAdjacent(context, 3, 1080, 1920)
+    }
+
     // ------------------------------------------------------------------------
     // 2. Home Screen Seven Times & Sunrise vs. Ishraq Start Distinction
     // ------------------------------------------------------------------------
