@@ -36,6 +36,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -384,14 +386,68 @@ fun ProfileScreen(
                         }
                     }
 
-                    Text("আসরের ওয়াক্ত পদ্ধতি:", style = MaterialTheme.typography.labelMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "আসরের ওয়াক্ত পদ্ধতি (মাযহাব):",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         AsrJuristicOption.entries.forEach { asr ->
-                            FilterChip(
-                                selected = s.asrMethod == asr.id,
-                                onClick = { onUpdateSettings { it.copy(asrMethod = asr.id) } },
-                                label = { Text(asr.nameBn) }
-                            )
+                            val isSelected = s.asrMethod == asr.id
+                            val description = if (asr == AsrJuristicOption.HANAFI) {
+                                "দ্বিগুণ ছায়া — ইমাম আবু হানিফা (রহ.) (বাংলাদেশ ও উপমহাদেশে সর্বাধিক অনুসৃত)"
+                            } else {
+                                "একগুণ ছায়া — ইমাম শাফেয়ী, মালেক ও আহমদ (রহ.) (আন্তর্জাতিক স্ট্যান্ডার্ড)"
+                            }
+
+                            Surface(
+                                onClick = {
+                                    onUpdateSettings { it.copy(asrMethod = asr.id) }
+                                    onShowToast("${asr.nameBn} সংরক্ষিত হয়েছে")
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("asr_option_${asr.id.lowercase()}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(
+                                        selected = isSelected,
+                                        onClick = {
+                                            onUpdateSettings { it.copy(asrMethod = asr.id) }
+                                            onShowToast("${asr.nameBn} সংরক্ষিত হয়েছে")
+                                        },
+                                        colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = asr.nameBn,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -959,13 +1015,28 @@ fun ProfileScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                shape = RoundedCornerShape(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = alarm.categoryEnum().tagBn,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = alarm.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(3.dp))
                                         Text(
-                                            text = alarm.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "${alarm.formattedTimeBn()} • সুন্নাহ দুআ ও ম্যাথ চ্যালেঞ্জ সক্রিয়",
+                                            text = "${alarm.formattedTimeBn()} • ${if (alarm.isMathChallengeEnabled) "ম্যাথ চ্যালেঞ্জ ও দুআ" else "নরমাল অ্যালার্ম"}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1401,21 +1472,17 @@ fun ProfileScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    OutlinedTextField(
-                        value = bedtime,
-                        onValueChange = { bedtime = it },
-                        label = { Text("শোয়ার সময় (HH:mm)") },
-                        placeholder = { Text("যেমন: 22:30") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    DinlipiTimePickerField(
+                        label = "শোয়ার সময়",
+                        selectedTime24 = bedtime,
+                        onTimeSelected = { bedtime = it },
+                        fieldTag = "sleep_record_bedtime_field"
                     )
-                    OutlinedTextField(
-                        value = wakeTime,
-                        onValueChange = { wakeTime = it },
-                        label = { Text("জাগ্রত হওয়ার সময় (HH:mm)") },
-                        placeholder = { Text("যেমন: 04:45") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    DinlipiTimePickerField(
+                        label = "জাগ্রত হওয়ার সময়",
+                        selectedTime24 = wakeTime,
+                        onTimeSelected = { wakeTime = it },
+                        fieldTag = "sleep_record_waketime_field"
                     )
                     Text(
                         text = "সুন্নাহ ঘুমের প্রস্তুতি:",

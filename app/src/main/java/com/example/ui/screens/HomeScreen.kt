@@ -33,6 +33,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -69,6 +71,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -91,9 +94,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Brush
 import com.example.config.AppConfig
 import com.example.config.BengaliFormat
+import com.example.data.AppSettingsEntity
 import com.example.data.QuranLastReadEntity
 import com.example.data.TaskEntity
 import com.example.services.AmalAvailabilityService
+import com.example.services.AsrJuristicOption
 import com.example.services.BalanceScaleStatus
 import com.example.services.DailyPrayerSchedule
 import com.example.services.FocusCategory
@@ -387,6 +392,7 @@ fun HomeScreen(
         DetailedPrayerTimetableDialog(
             schedule = state.prayerSchedule,
             currentTime24 = state.currentTime24,
+            settings = state.settings,
             onOpenDistrictPicker = {
                 showDetailedPrayerDialog = false
                 showDistrictPicker = true
@@ -2130,10 +2136,21 @@ private fun HomeReflectionWellbeingCard(
 fun DetailedPrayerTimetableDialog(
     schedule: DailyPrayerSchedule,
     currentTime24: String,
+    settings: AppSettingsEntity? = null,
     onOpenDistrictPicker: () -> Unit,
     onGoToPrayerTracker: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var dayOffset by remember { mutableIntStateOf(0) }
+    val currentSchedule = remember(dayOffset, schedule, settings) {
+        if (dayOffset == 0 || settings == null) {
+            schedule
+        } else {
+            val targetMillis = System.currentTimeMillis() + (dayOffset * 86_400_000L)
+            PrayerTimesService.getPrayerSchedule(settings, targetMillis)
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {},
@@ -2153,13 +2170,13 @@ fun DetailedPrayerTimetableDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "দৈনিক নামাজের পূর্ণাঙ্গ সময়সূচি",
+                            text = "দৈনিক পূর্ণাঙ্গ নামাজের সময়সূচি",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${schedule.district.nameBn} জেলা · এখন ${BengaliFormat.formatTime24ToBn12(currentTime24)}",
+                            text = "${currentSchedule.district.nameBn} জেলা · এখন ${BengaliFormat.formatTime24ToBn12(currentTime24)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -2169,9 +2186,59 @@ fun DetailedPrayerTimetableDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                // Next prayer summary banner
+                // Date Navigation Bar: [পূর্ববর্তী দিন] [আজ / আগামীকাল] [পরবর্তী দিন]
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = { dayOffset-- },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("আগের দিন", style = MaterialTheme.typography.labelSmall)
+                    }
+
+                    Surface(
+                        color = if (dayOffset == 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.clickable { dayOffset = 0 }
+                    ) {
+                        Text(
+                            text = when (dayOffset) {
+                                0 -> "আজকের সময়সূচি"
+                                1 -> "আগামীকাল"
+                                -1 -> "গতকাল"
+                                else -> if (dayOffset > 0) "+${BengaliFormat.number(dayOffset)} দিন" else "${BengaliFormat.number(dayOffset)} দিন"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (dayOffset == 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = { dayOffset++ },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text("পরের দিন", style = MaterialTheme.typography.labelSmall)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(14.dp))
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Next prayer summary banner (for today) or date banner (for other days)
                 Surface(
                     color = DeepEmerald,
                     shape = RoundedCornerShape(14.dp),
@@ -2184,41 +2251,46 @@ fun DetailedPrayerTimetableDialog(
                     ) {
                         Column {
                             Text(
-                                text = "পরবর্তী ওয়াক্ত: ${schedule.nextPrayerNameBn}",
+                                text = if (dayOffset == 0) "পরবর্তী ওয়াক্ত: ${currentSchedule.nextPrayerNameBn}"
+                                else "${currentSchedule.district.nameBn} জেলার ওয়াক্তসমূহ",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = SoftGold
                             )
                             Text(
-                                text = "সময়: ${schedule.nextPrayerTimeBn12}",
+                                text = if (dayOffset == 0) "সময়: ${currentSchedule.nextPrayerTimeBn12}"
+                                else "মাযহাব: ${if (currentSchedule.asrJuristic == AsrJuristicOption.HANAFI) "হানাফী" else "শাফেয়ী"}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White
                             )
                         }
-                        Surface(
-                            color = Color.White.copy(alpha = 0.18f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = "বাকি ${BengaliFormat.formatCountdownBn(schedule.countdownSeconds)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                        if (dayOffset == 0) {
+                            Surface(
+                                color = Color.White.copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "বাকি ${BengaliFormat.formatCountdownBn(currentSchedule.countdownSeconds)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // List of 6 times: Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha
+                // List of 7 times: Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha, Tahajjud
                 val timetableItems = listOf(
-                    Triple("ফজর", schedule.prayers.find { it.key == "fajr" }?.timeBn12 ?: "", schedule.prayers.find { it.key == "fajr" }?.isNext == true),
-                    Triple("সূর্যোদয়", schedule.sunriseTimeBn12, false),
-                    Triple("জোহর", schedule.prayers.find { it.key == "dhuhr" }?.timeBn12 ?: "", schedule.prayers.find { it.key == "dhuhr" }?.isNext == true),
-                    Triple("আসর", schedule.prayers.find { it.key == "asr" }?.timeBn12 ?: "", schedule.prayers.find { it.key == "asr" }?.isNext == true),
-                    Triple("মাগরিব", schedule.prayers.find { it.key == "maghrib" }?.timeBn12 ?: "", schedule.prayers.find { it.key == "maghrib" }?.isNext == true),
-                    Triple("ইশা", schedule.prayers.find { it.key == "isha" }?.timeBn12 ?: "", schedule.prayers.find { it.key == "isha" }?.isNext == true)
+                    Triple("ফজর", currentSchedule.prayers.find { it.key == "fajr" }?.timeBn12 ?: "", dayOffset == 0 && currentSchedule.prayers.find { it.key == "fajr" }?.isNext == true),
+                    Triple("সূর্যোদয় (ইশরাক)", currentSchedule.sunriseTimeBn12, false),
+                    Triple("জোহর", currentSchedule.prayers.find { it.key == "dhuhr" }?.timeBn12 ?: "", dayOffset == 0 && currentSchedule.prayers.find { it.key == "dhuhr" }?.isNext == true),
+                    Triple("আসর (${if (currentSchedule.asrJuristic == AsrJuristicOption.HANAFI) "হানাফী" else "শাফেয়ী"})", currentSchedule.prayers.find { it.key == "asr" }?.timeBn12 ?: "", dayOffset == 0 && currentSchedule.prayers.find { it.key == "asr" }?.isNext == true),
+                    Triple("মাগরিব", currentSchedule.prayers.find { it.key == "maghrib" }?.timeBn12 ?: "", dayOffset == 0 && currentSchedule.prayers.find { it.key == "maghrib" }?.isNext == true),
+                    Triple("ইশা", currentSchedule.prayers.find { it.key == "isha" }?.timeBn12 ?: "", dayOffset == 0 && currentSchedule.prayers.find { it.key == "isha" }?.isNext == true),
+                    Triple("তাহাজ্জুদ (রাতের শেষ এক-তৃতীয়াংশ)", "${currentSchedule.tahajjudStartTimeBn12} হতে শুরু", false)
                 )
 
                 Column(
@@ -2241,7 +2313,7 @@ fun DetailedPrayerTimetableDialog(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
-                                        imageVector = if (name == "সূর্যোদয়") Icons.Default.WbSunny else Icons.Default.AccessTime,
+                                        imageVector = if (name.startsWith("সূর্যোদয়")) Icons.Default.WbSunny else Icons.Default.AccessTime,
                                         contentDescription = null,
                                         tint = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(16.dp)
@@ -2260,7 +2332,7 @@ fun DetailedPrayerTimetableDialog(
                                             shape = RoundedCornerShape(4.dp)
                                         ) {
                                             Text(
-                                                text = "পরবর্তী",
+                                                text = "চলমান",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onPrimary,
                                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
@@ -2282,7 +2354,12 @@ fun DetailedPrayerTimetableDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "• ইসলামিক ফাউন্ডেশন বাংলাদেশ হিসাবপদ্ধতি ও সতর্কতা সমন্বয়কৃত।",
+                    text = "• তাহাজ্জুদ: মাগরিব ও ফজরের মধ্যবর্তী রাতের সময়কে তিন ভাগ করে শেষ তৃতীয়াংশ হিসাব করা হয়েছে (সহীহ বুখারী: ১১৪৫)।",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "• ইসলামিক ফাউন্ডেশন বাংলাদেশ স্ট্যান্ডার্ড ও সতর্কতা সমন্বয়কৃত।",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

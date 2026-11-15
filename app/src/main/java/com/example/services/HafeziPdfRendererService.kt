@@ -42,6 +42,18 @@ object HafeziPdfRendererService {
         }
     }
 
+    private fun closeRendererOnly() {
+        try {
+            renderer?.close()
+            pfd?.close()
+        } catch (e: Throwable) {
+            Log.w(TAG, "Error closing internal renderer", e)
+        } finally {
+            renderer = null
+            pfd = null
+        }
+    }
+
     /**
      * Initializes or verifies the PdfRenderer.
      * Copies the PDF from assets to internal storage if not already present or if incomplete.
@@ -63,7 +75,12 @@ object HafeziPdfRendererService {
                     val tempFile = File(context.filesDir, "$LOCAL_FILE_NAME.tmp")
                     context.assets.open(ASSET_FILE_NAME).use { input ->
                         FileOutputStream(tempFile).use { output ->
-                            input.copyTo(output)
+                            val buffer = ByteArray(32 * 1024)
+                            var bytesRead: Int
+                            while (input.read(buffer).also { bytesRead = it } != -1) {
+                                output.write(buffer, 0, bytesRead)
+                            }
+                            output.flush()
                         }
                     }
                     if (tempFile.exists() && tempFile.length() > 10_000_000L) {
@@ -87,6 +104,7 @@ object HafeziPdfRendererService {
                 cachedTotalPages
             } catch (e: Throwable) {
                 Log.e(TAG, "Failed to initialize native PdfRenderer: ${e.message}", e)
+                closeRendererOnly()
                 // Fallback page count so the app UI remains operable even in mock/Robolectric tests
                 cachedTotalPages = HafeziPageMapping.TOTAL_PDF_PAGES
                 cachedTotalPages
@@ -144,7 +162,7 @@ object HafeziPdfRendererService {
                 // Calculate proportional scale to fit width cleanly while respecting max safe memory
                 val renderWidth: Int
                 val renderHeight: Int
-                val maxDim = 1920f
+                val maxDim = 1600f
                 if (targetWidth > 0 && targetHeight > 0) {
                     val scaleX = targetWidth / originalWidth
                     val scaleY = targetHeight / originalHeight
@@ -183,6 +201,10 @@ object HafeziPdfRendererService {
                 bitmap
             } catch (e: Throwable) {
                 Log.e(TAG, "Error rendering page $clampedPage: ${e.message}", e)
+                // If renderer encountered an illegal state, close and reset it so next render will recover
+                if (e is IllegalStateException) {
+                    closeRendererOnly()
+                }
                 null
             } finally {
                 try {

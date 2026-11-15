@@ -131,7 +131,8 @@ object AmalAvailabilityService {
             AvailabilityResult(
                 isAvailable = false,
                 reasonBn = UNAVAILABLE_MESSAGE_BN,
-                availableWindowBn = "নির্ধারিত সময়: $startTime24" + if (!endTime24.isNullOrBlank()) " - $endTime24" else ""
+                availableWindowBn = "নির্ধারিত সময়: ${BengaliFormat.formatTime24ToBn12(startTime24)}" +
+                        if (!endTime24.isNullOrBlank()) " – ${BengaliFormat.formatTime24ToBn12(endTime24)}" else ""
             )
         }
     }

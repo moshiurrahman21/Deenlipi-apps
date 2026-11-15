@@ -14,6 +14,19 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.UUID
 
+enum class AlarmCategory(val id: String, val titleBn: String, val tagBn: String) {
+    WAKE_UP("WAKE_UP", "জাগ্রত অ্যালার্ম (Wake-up)", "জাগ্রত অ্যালার্ম"),
+    PRAYER_REMINDER("PRAYER_REMINDER", "নামাজ রিমাইন্ডার (Prayer)", "নামাজ রিমাইন্ডার"),
+    ROUTINE_REMINDER("ROUTINE_REMINDER", "রুটিন ও অভ্যাস (Routine)", "রুটিন রিমাইন্ডার"),
+    CUSTOM_ALARM("CUSTOM_ALARM", "কাস্টম অ্যালার্ম (Custom)", "কাস্টম অ্যালার্ম"),
+    SLEEP_SCHEDULE("SLEEP_SCHEDULE", "শয়নকাল ও ঘুম (Sleep)", "ঘুমের শিডিউল");
+
+    companion object {
+        fun fromId(id: String?): AlarmCategory =
+            entries.find { it.id.equals(id, ignoreCase = true) } ?: WAKE_UP
+    }
+}
+
 data class SmartAlarmItem(
     val id: String = UUID.randomUUID().toString(),
     val title: String,
@@ -23,13 +36,17 @@ data class SmartAlarmItem(
     val isIslamicWakeUpDuaEnabled: Boolean = true,
     val isMathChallengeEnabled: Boolean = true,
     val ringtone: String = "STANDARD", // STANDARD, GENTLE_CHIME, BIRD_CALL
-    val linkedRoutineId: String? = null
+    val linkedRoutineId: String? = null,
+    val category: String = "WAKE_UP"
 ) {
     fun activeDaysList(): List<Int> =
         daysOfWeek.split(",").mapNotNull { it.trim().toIntOrNull() }
 
     fun formattedTimeBn(): String =
         BengaliFormat.formatTime24ToBn12(time24)
+
+    fun categoryEnum(): AlarmCategory =
+        AlarmCategory.fromId(category)
 }
 
 object SmartAlarmService {
@@ -56,7 +73,8 @@ object SmartAlarmService {
             isEnabled = true,
             isIslamicWakeUpDuaEnabled = true,
             isMathChallengeEnabled = true,
-            ringtone = "STANDARD"
+            ringtone = "STANDARD",
+            category = "WAKE_UP"
         ),
         SmartAlarmItem(
             id = "tahajjud_wake_alarm",
@@ -66,7 +84,30 @@ object SmartAlarmService {
             isEnabled = false,
             isIslamicWakeUpDuaEnabled = true,
             isMathChallengeEnabled = true,
-            ringtone = "GENTLE_CHIME"
+            ringtone = "GENTLE_CHIME",
+            category = "WAKE_UP"
+        ),
+        SmartAlarmItem(
+            id = "morning_adhkar_alarm",
+            title = "সকালের মাসনুন জিকির ও রুটিন",
+            time24 = "06:15",
+            daysOfWeek = "1,2,3,4,5,6,7",
+            isEnabled = false,
+            isIslamicWakeUpDuaEnabled = false,
+            isMathChallengeEnabled = false,
+            ringtone = "STANDARD",
+            category = "ROUTINE_REMINDER"
+        ),
+        SmartAlarmItem(
+            id = "night_sleep_schedule_alarm",
+            title = "সুন্নাহ শয়নকাল ও নীরব সময়",
+            time24 = "22:15",
+            daysOfWeek = "1,2,3,4,5,6,7",
+            isEnabled = false,
+            isIslamicWakeUpDuaEnabled = false,
+            isMathChallengeEnabled = false,
+            ringtone = "GENTLE_CHIME",
+            category = "SLEEP_SCHEDULE"
         )
     )
 

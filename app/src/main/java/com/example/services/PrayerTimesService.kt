@@ -81,7 +81,12 @@ data class DailyPrayerSchedule(
     val effectiveLatitude: Double = district.latitude,
     val effectiveLongitude: Double = district.longitude,
     val locationLabelBn: String = district.nameBn,
-    val timeZoneId: String = BengaliFormat.dhakaTimeZone.id
+    val timeZoneId: String = BengaliFormat.dhakaTimeZone.id,
+    val tahajjudStartTime24: String = "02:00",
+    val tahajjudStartTimeBn12: String = "রাত ২:০০",
+    val tahajjudEndTime24: String = "05:00",
+    val tahajjudEndTimeBn12: String = "ভোর ৫:০০",
+    val tahajjudEpochMillis: Long = 0L
 ) {
     val nextPrayerKey: String get() = prayers.find { it.isNext }?.key ?: "fajr"
 }
@@ -328,6 +333,14 @@ object PrayerTimesService {
         val sunriseBn12 = BengaliFormat.formatTime24ToBn12(sunrise24, "sunrise")
         val highLatApprox = abs(resolved.latitude) > 48.5
 
+        // Tahajjud calculation: last third of the night between Maghrib and tomorrow's Fajr
+        val nightDurationMillis = (tomorrowEpochs.fajr - todayEpochs.maghrib).coerceAtLeast(1L)
+        val tahajjudEpoch = todayEpochs.maghrib + (nightDurationMillis * 2L / 3L)
+        val tahajjudStart24 = formatEpochToTime24(tahajjudEpoch, tz)
+        val tahajjudStartBn12 = BengaliFormat.formatTime24ToBn12(tahajjudStart24, "tahajjud")
+        val tahajjudEnd24 = formatEpochToTime24(tomorrowEpochs.fajr, tz)
+        val tahajjudEndBn12 = BengaliFormat.formatTime24ToBn12(tahajjudEnd24, "fajr")
+
         return DailyPrayerSchedule(
             district = resolved.district,
             method = method,
@@ -347,7 +360,12 @@ object PrayerTimesService {
             effectiveLatitude = resolved.latitude,
             effectiveLongitude = resolved.longitude,
             locationLabelBn = resolved.displayNameBn,
-            timeZoneId = tz.id
+            timeZoneId = tz.id,
+            tahajjudStartTime24 = tahajjudStart24,
+            tahajjudStartTimeBn12 = tahajjudStartBn12,
+            tahajjudEndTime24 = tahajjudEnd24,
+            tahajjudEndTimeBn12 = tahajjudEndBn12,
+            tahajjudEpochMillis = tahajjudEpoch
         )
     }
 
