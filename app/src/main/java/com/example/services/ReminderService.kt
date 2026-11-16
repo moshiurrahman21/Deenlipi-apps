@@ -927,6 +927,8 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
         val alarmId = intent.getStringExtra(SmartAlarmService.EXTRA_ALARM_ID)
             ?: intent.getStringExtra("id")
             ?: "fajr_wake_alarm"
+        val triggerToken = intent.getStringExtra(SmartAlarmService.EXTRA_TRIGGER_TOKEN)
+        val scheduledEpoch = intent.getLongExtra(SmartAlarmService.EXTRA_SCHEDULED_EPOCH, 0L)
 
         val alarms = SmartAlarmService.getAlarms(appContext)
         val targetAlarm = alarms.find { it.id == alarmId }
@@ -938,16 +940,10 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
                 category = "WAKE_UP"
             )
 
-        SmartAlarmService.triggerAlarm(appContext, targetAlarm)
-
-        runCatching {
-            val wakeIntent = Intent(appContext, com.example.MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra(SmartAlarmService.EXTRA_ALARM_ID, targetAlarm.id)
-                putExtra(ReminderService.EXTRA_NAV_FULLSCREEN, "wake_alarm_challenge")
-            }
-            appContext.startActivity(wakeIntent)
-        }
+        // Policy-compliant single trigger: starts audio, posts high-priority notification with sound & vibration.
+        // Google Play Compliance: Does NOT force-launch Activity in the foreground from background receiver.
+        // Tapping the notification opens MainActivity and the wake-up challenge dialog.
+        SmartAlarmService.triggerAlarm(appContext, targetAlarm, triggerToken, scheduledEpoch)
     }
 
     private fun handleAlarmDismiss(context: Context, intent: Intent) {
@@ -955,6 +951,7 @@ class ReminderBroadcastReceiver : BroadcastReceiver() {
         val alarmId = intent.getStringExtra(SmartAlarmService.EXTRA_ALARM_ID)
             ?: intent.getStringExtra("id")
             ?: ""
-        SmartAlarmService.dismissAlarm(appContext, alarmId)
+        val triggerToken = intent.getStringExtra(SmartAlarmService.EXTRA_TRIGGER_TOKEN)
+        SmartAlarmService.dismissAlarm(appContext, alarmId, triggerToken)
     }
 }

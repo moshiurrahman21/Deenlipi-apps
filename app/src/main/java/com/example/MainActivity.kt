@@ -69,6 +69,8 @@ import com.example.services.IslamicAcademyService
 import com.example.services.NotificationDeepLink
 import com.example.services.QuranService
 import com.example.services.ReminderService
+import com.example.services.AlarmTriggerState
+import com.example.services.SmartAlarmAudioPlayer
 import com.example.services.SmartAlarmService
 import com.example.state.DinlipiViewModel
 import com.example.state.RamadanChecklistField
@@ -102,20 +104,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // Ensure alarm wake-up screen can wake and show when screen is locked
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-        } else {
-            @Suppress("DEPRECATION")
-            window.addFlags(
-                android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-            )
-        }
+        // Reconcile any expired or stale alarm records on app startup
+        SmartAlarmService.reconcileExpiredAlarms(applicationContext)
 
-        handleIncomingAlarmIntent(intent)
+        // Idempotent: Only process incoming alarm intent on fresh launch (never on rotation/recreation)
+        if (savedInstanceState == null) {
+            handleIncomingAlarmIntent(intent)
+        }
         pendingNotificationDeepLink = ReminderService.extractNotificationDeepLink(intent)
 
         val database = DinlipiDatabase.getInstance(applicationContext)
@@ -133,6 +128,7 @@ class MainActivity : ComponentActivity() {
                     onConsumeNotificationLink = {
                         pendingNotificationDeepLink = null
                         ReminderService.clearNotificationDeepLinkExtras(intent)
+                        clearAlarmIntentExtras(intent)
                     }
                 )
             }
@@ -153,14 +149,56 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         val alarmId = intent.getStringExtra(SmartAlarmService.EXTRA_ALARM_ID)
             ?: intent.getStringExtra("id")
-        if (!alarmId.isNullOrBlank() && SmartAlarmService.activeTriggeredAlarm.value == null) {
-            val alarms = SmartAlarmService.getAlarms(applicationContext)
-            val target = alarms.find { it.id == alarmId }
-                ?: SmartAlarmService.getDefaultAlarms().find { it.id == alarmId }
-            if (target != null) {
-                SmartAlarmService.triggerAlarm(applicationContext, target)
+        if (alarmId.isNullOrBlank()) return
+
+        val triggerToken = intent.getStringExtra(SmartAlarmService.EXTRA_TRIGGER_TOKEN)
+        val scheduledEpoch = intent.getLongExtra(SmartAlarmService.EXTRA_SCHEDULED_EPOCH, 0L)
+
+        // Clear intent extras immediately to prevent replay on activity rotation or reopening
+        clearAlarmIntentExtras(intent)
+
+        val target = SmartAlarmService.getAlarms(applicationContext).find { it.id == alarmId }
+            ?: SmartAlarmService.getDefaultAlarms().find { it.id == alarmId }
+            ?: return
+
+        // 1. If this exact alarm is already active in the UI, do not restart audio
+        if (SmartAlarmService.activeTriggeredAlarm.value?.id == target.id) {
+            return
+        }
+
+        // 2. If token is provided and already DISMISSED or MISSED: do not replay
+        if (triggerToken != null) {
+            val state = SmartAlarmService.getTriggerState(applicationContext, triggerToken)
+            if (state == AlarmTriggerState.DISMISSED || state == AlarmTriggerState.MISSED) {
+                return
             }
         }
+
+        // 3. Overdue check: if scheduled time passed beyond grace period (15m), do not ring
+        val now = System.currentTimeMillis()
+        if (scheduledEpoch > 0L && now - scheduledEpoch > SmartAlarmService.ALARM_DELIVERY_GRACE_PERIOD_MS) {
+            if (triggerToken != null) {
+                SmartAlarmService.setTriggerState(applicationContext, triggerToken, AlarmTriggerState.MISSED)
+            }
+            return
+        }
+
+        // 4. If audio is actively ringing from background receiver (user tapped notification):
+        if (SmartAlarmAudioPlayer.isPlaying()) {
+            SmartAlarmService.setActiveAlarmForUi(target)
+            return
+        }
+
+        // 5. Otherwise trigger cleanly (e.g. in-app test run)
+        SmartAlarmService.triggerAlarm(applicationContext, target, triggerToken, scheduledEpoch)
+    }
+
+    private fun clearAlarmIntentExtras(intent: Intent?) {
+        if (intent == null) return
+        intent.removeExtra(SmartAlarmService.EXTRA_ALARM_ID)
+        intent.removeExtra("id")
+        intent.removeExtra(SmartAlarmService.EXTRA_TRIGGER_TOKEN)
+        intent.removeExtra(SmartAlarmService.EXTRA_SCHEDULED_EPOCH)
     }
 }
 
