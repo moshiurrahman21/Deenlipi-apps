@@ -9,9 +9,11 @@ import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -30,17 +32,13 @@ object HafeziPdfRendererService {
     private var cachedTotalPages: Int = HafeziPageMapping.TOTAL_PDF_PAGES
 
     /**
-     * Strict 3-page LRU cache to prevent memory bloat and Out-Of-Memory (OOM) issues.
-     * When evicted, bitmaps are recycled immediately.
+     * Resilient 6-page LRU cache for buttery-smooth forward/backward reading without thrashing.
+     * Note: Bitmaps are intentionally NOT manually recycled on eviction. In Android 8.0+ (API 26+),
+     * bitmap memory resides in native allocations managed safely by Android Garbage Collection.
+     * Forcible recycling during UI transitions causes fatal "Canvas: trying to use a recycled bitmap"
+     * crashes in Jetpack Compose when hardware rendering is asynchronous.
      */
-    private val pageBitmapCache = object : LruCache<Int, Bitmap>(3) {
-        override fun entryRemoved(evicted: Boolean, key: Int, oldValue: Bitmap, newValue: Bitmap?) {
-            super.entryRemoved(evicted, key, oldValue, newValue)
-            if (evicted && oldValue !== newValue && !oldValue.isRecycled) {
-                oldValue.recycle()
-            }
-        }
-    }
+    private val pageBitmapCache = LruCache<Int, Bitmap>(6)
 
     private fun closeRendererOnly() {
         try {
@@ -176,6 +174,8 @@ object HafeziPdfRendererService {
 
         // 2. Render under lock on background thread
         mutex.withLock {
+            if (!coroutineContext.isActive) return@withLock null
+
             // Double check cache under lock
             synchronized(pageBitmapCache) {
                 val existing = pageBitmapCache.get(clampedPage)
@@ -193,6 +193,8 @@ object HafeziPdfRendererService {
             if (pageIndex < 0 || pageIndex >= r.pageCount) {
                 return@withLock null
             }
+
+            if (!coroutineContext.isActive) return@withLock null
 
             var pdfPage: PdfRenderer.Page? = null
             try {
@@ -220,6 +222,8 @@ object HafeziPdfRendererService {
                     renderWidth = originalWidth.toInt().coerceAtLeast(1)
                     renderHeight = originalHeight.toInt().coerceAtLeast(1)
                 }
+
+                if (!coroutineContext.isActive) return@withLock null
 
                 val bitmap = try {
                     Bitmap.createBitmap(renderWidth, renderHeight, Bitmap.Config.ARGB_8888)
@@ -273,10 +277,10 @@ object HafeziPdfRendererService {
     ) = withContext(Dispatchers.IO) {
         val next = currentPage + 1
         val prev = currentPage - 1
-        if (next <= cachedTotalPages) {
+        if (coroutineContext.isActive && next <= cachedTotalPages) {
             renderPage(context, next, targetWidth, targetHeight)
         }
-        if (prev >= 1) {
+        if (coroutineContext.isActive && prev >= 1) {
             renderPage(context, prev, targetWidth, targetHeight)
         }
     }

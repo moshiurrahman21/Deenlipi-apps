@@ -158,6 +158,7 @@ fun AmalScreen(
     onIncrementActiveDhikr: (DhikrEntity) -> Unit = {},
     onResetActiveDhikr: (DhikrEntity) -> Unit = {},
     onSelectActiveDhikr: (String) -> Unit = {},
+    onOpenHafeziPdf: ((Int?) -> Unit)? = null,
     quranDailyProgressEntries: List<QuranDailyAyahProgressEntity> = emptyList(),
     quranDailyProgressSummary: QuranDailyProgressSummary? = null,
     quranWeeklyProgress: List<QuranWeeklyDayProgress> = emptyList()
@@ -171,34 +172,36 @@ fun AmalScreen(
     var hafeziPdfTargetPage by rememberSaveable { mutableStateOf<Int?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ScrollableTabRow(
-            selectedTabIndex = selectedSubTab.coerceIn(0, 4),
-            edgePadding = 12.dp,
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.primary
-        ) {
-            subTabs.forEachIndexed { index, label ->
-                Tab(
-                    selected = selectedSubTab == index,
-                    onClick = {
-                        if (index != 1) {
-                            activeReaderSurahNumber = null
-                            isHafeziPdfMode = false
+        if (!isHafeziPdfMode && activeReaderSurahNumber == null) {
+            ScrollableTabRow(
+                selectedTabIndex = selectedSubTab.coerceIn(0, 4),
+                edgePadding = 12.dp,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.primary
+            ) {
+                subTabs.forEachIndexed { index, label ->
+                    Tab(
+                        selected = selectedSubTab == index,
+                        onClick = {
+                            if (index != 1) {
+                                activeReaderSurahNumber = null
+                                isHafeziPdfMode = false
+                            }
+                            onSelectSubTab(index)
+                        },
+                        modifier = Modifier.testTag("amal_subtab_$index"),
+                        text = {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = if (selectedSubTab == index) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        onSelectSubTab(index)
-                    },
-                    modifier = Modifier.testTag("amal_subtab_$index"),
-                    text = {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = if (selectedSubTab == index) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                )
+                    )
+                }
             }
         }
 
@@ -241,9 +244,13 @@ fun AmalScreen(
                         onOpenFullAudioLibrary = { onOpenAudioLibrary(0) },
                         isGlobalAudioPlaying = isGlobalAudioPlaying,
                         onOpenHafeziPdf = { page ->
-                            activeReaderSurahNumber = null
-                            hafeziPdfTargetPage = page
-                            isHafeziPdfMode = true
+                            if (onOpenHafeziPdf != null) {
+                                onOpenHafeziPdf(page)
+                            } else {
+                                activeReaderSurahNumber = null
+                                hafeziPdfTargetPage = page
+                                isHafeziPdfMode = true
+                            }
                         }
                     )
                 } else if (isHafeziPdfMode) {
@@ -279,8 +286,12 @@ fun AmalScreen(
                         onPlaySurahAudio = onPlaySurahAudio,
                         arabicFontStyleId = state.settings.quranArabicFontStyle,
                         onOpenHafeziPdf = { page ->
-                            hafeziPdfTargetPage = page
-                            isHafeziPdfMode = true
+                            if (onOpenHafeziPdf != null) {
+                                onOpenHafeziPdf(page)
+                            } else {
+                                hafeziPdfTargetPage = page
+                                isHafeziPdfMode = true
+                            }
                         }
                     )
                 }

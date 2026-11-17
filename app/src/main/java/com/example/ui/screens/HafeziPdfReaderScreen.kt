@@ -1,13 +1,19 @@
 package com.example.ui.screens
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -72,9 +78,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -91,6 +99,7 @@ import com.example.services.HafeziPageMapping
 import com.example.services.HafeziPdfRendererService
 import com.example.services.QuranService
 import com.example.services.SurahMeta
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -103,6 +112,7 @@ fun HafeziPdfReaderScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val isDark = isSystemInDarkTheme()
 
     val surahsMeta = remember { QuranService.getSurahsMeta(context) }
 
@@ -117,11 +127,18 @@ fun HafeziPdfReaderScreen(
 
     var showJumpDialog by remember { mutableStateOf(false) }
     var isBookmarked by remember { mutableStateOf(HafeziPdfRendererService.isBookmarked(context, currentPage)) }
-    var isFullScreen by rememberSaveable { mutableStateOf(false) }
+    var showControls by rememberSaveable { mutableStateOf(true) }
 
     // Zoom and pan state
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+
+    // Swipe tracking threshold
+    var totalDragX by remember { mutableFloatStateOf(0f) }
+    val swipeThresholdPx = with(density) { 48.dp.toPx() }
+
+    // Managed prefetch job to prevent redundant background work on fast flipping
+    var prefetchJob by remember { mutableStateOf<Job?>(null) }
 
     // Page metadata for header and display
     val pageMeta = remember(currentPage, surahsMeta) {
@@ -137,8 +154,9 @@ fun HafeziPdfReaderScreen(
         offset = Offset.Zero
     }
 
-    // Load PDF page bitmap with background prefetch and responsive timeout watchdog
+    // Load PDF page bitmap with background prefetch and cancellation watchdog
     LaunchedEffect(currentPage, reloadTrigger) {
+        prefetchJob?.cancel()
         isLoading = true
         renderError = null
         try {
@@ -149,14 +167,14 @@ fun HafeziPdfReaderScreen(
             val bmp = kotlinx.coroutines.withTimeoutOrNull(15000L) {
                 HafeziPdfRendererService.renderPage(context, currentPage, targetW, targetH)
             }
-            renderedBitmap = bmp
-            if (bmp == null) {
-                renderError = "পৃষ্ঠাটি লোড হতে দেরি হচ্ছে বা রেন্ডার করা যায়নি।"
-            } else {
+            if (bmp != null) {
+                renderedBitmap = bmp
                 // Prefetch adjacent pages in background without blocking current page display
-                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                prefetchJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
                     HafeziPdfRendererService.prefetchAdjacent(context, currentPage, targetW, targetH)
                 }
+            } else {
+                renderError = "পৃষ্ঠাটি লোড হতে দেরি হচ্ছে বা রেন্ডার করা যায়নি।"
             }
         } catch (e: Throwable) {
             renderError = "রেন্ডারিং ত্রুটি: ${e.message}"
@@ -165,152 +183,77 @@ fun HafeziPdfReaderScreen(
         }
     }
 
-    // Clean up on exit
+    // Clean up prefetch on exit
     DisposableEffect(Unit) {
         onDispose {
-            // Keep renderer cached or cleanup if needed
+            prefetchJob?.cancel()
         }
     }
 
-    Column(
+    // Natural eye-comfort Islamic Mushaf background
+    val mushafBgColor = if (isDark) Color(0xFF131518) else Color(0xFFFAF7EE)
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(mushafBgColor)
             .testTag("hafezi_pdf_reader_screen")
     ) {
-        // --- 1. Top Bar (Hidden in Full Screen Mode) ---
-        if (!isFullScreen) {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = pageMeta.displayTitleBn,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = pageMeta.displaySubtitleBn,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("hafezi_pdf_back_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "ফিরে যান"
-                        )
-                    }
-                },
-                actions = {
-                    // Mode switch to Digital Text Reader
-                    OutlinedButton(
-                        onClick = {
-                            val targetSurah = pageMeta.primarySurahNumber ?: 1
-                            onSwitchToDigitalReader(targetSurah)
-                        },
-                        modifier = Modifier
-                            .padding(end = 4.dp)
-                            .testTag("switch_to_digital_reader_btn"),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.TextFields,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "ডিজিটাল টেক্সট",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    // Bookmark toggle
-                    IconButton(
-                        onClick = {
-                            val newState = HafeziPdfRendererService.toggleBookmark(context, currentPage)
-                            isBookmarked = newState
-                        },
-                        modifier = Modifier.testTag("hafezi_pdf_bookmark_btn")
-                    ) {
-                        Icon(
-                            imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                            contentDescription = if (isBookmarked) "বুকমার্ক সরানো" else "বুকমার্ক করুন",
-                            tint = if (isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    // Full-screen mode toggle
-                    IconButton(
-                        onClick = { isFullScreen = true },
-                        modifier = Modifier.testTag("hafezi_pdf_fullscreen_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AspectRatio,
-                            contentDescription = "ফুলস্ক্রিন মোড"
-                        )
-                    }
-
-                    // Page jump dialog
-                    IconButton(
-                        onClick = { showJumpDialog = true },
-                        modifier = Modifier.testTag("hafezi_pdf_jump_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.FindInPage,
-                            contentDescription = "পৃষ্ঠা খুঁজুন"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
-        }
-
-        // --- 2. Main PDF Canvas Area with Zoom and Pan ---
-        BoxWithConstraints(
+        // --- 1. Main Mushaf Page Canvas Layer (Full Responsive Area) ---
+        Box(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        scale = (scale * zoom).coerceIn(1f, 3.5f)
-                        if (scale > 1f) {
-                            val maxPanX = (size.width * (scale - 1f)) / 2f
-                            val maxPanY = (size.height * (scale - 1f)) / 2f
-                            offset = Offset(
-                                x = (offset.x + pan.x).coerceIn(-maxPanX, maxPanX),
-                                y = (offset.y + pan.y).coerceIn(-maxPanY, maxPanY)
-                            )
-                        } else {
-                            offset = Offset.Zero
+                .fillMaxSize()
+                .pointerInput(scale) {
+                    if (scale > 1.05f) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            scale = (scale * zoom).coerceIn(1f, 3.5f)
+                            if (scale > 1f) {
+                                val maxPanX = (size.width * (scale - 1f)) / 2f
+                                val maxPanY = (size.height * (scale - 1f)) / 2f
+                                offset = Offset(
+                                    x = (offset.x + pan.x).coerceIn(-maxPanX, maxPanX),
+                                    y = (offset.y + pan.y).coerceIn(-maxPanY, maxPanY)
+                                )
+                            } else {
+                                offset = Offset.Zero
+                            }
                         }
+                    } else {
+                        detectHorizontalDragGestures(
+                            onDragStart = { totalDragX = 0f },
+                            onDragEnd = {
+                                if (totalDragX < -swipeThresholdPx) {
+                                    // Swiped Right-to-Left: Next Page
+                                    if (currentPage < HafeziPageMapping.TOTAL_PDF_PAGES) {
+                                        currentPage++
+                                    }
+                                } else if (totalDragX > swipeThresholdPx) {
+                                    // Swiped Left-to-Right: Previous Page
+                                    if (currentPage > 1) {
+                                        currentPage--
+                                    }
+                                }
+                                totalDragX = 0f
+                            },
+                            onDragCancel = { totalDragX = 0f },
+                            onHorizontalDrag = { change, dragAmount ->
+                                totalDragX += dragAmount
+                                change.consume()
+                            }
+                        )
                     }
                 }
-                .pointerInput(Unit) {
+                .pointerInput(scale) {
                     detectTapGestures(
                         onTap = {
-                            isFullScreen = !isFullScreen
+                            showControls = !showControls
                         },
                         onDoubleTap = {
-                            if (scale > 1f) {
+                            if (scale > 1.05f) {
                                 scale = 1f
                                 offset = Offset.Zero
                             } else {
-                                scale = 2f
+                                scale = 2.2f
                             }
                         }
                     )
@@ -388,9 +331,10 @@ fun HafeziPdfReaderScreen(
                     Image(
                         bitmap = renderedBitmap!!.asImageBitmap(),
                         contentDescription = "হাফেজী কুরআন পৃষ্ঠা ${pageMeta.pdfPageNumber}",
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                            .padding(horizontal = 2.dp, vertical = 2.dp)
                             .graphicsLayer(
                                 scaleX = scale,
                                 scaleY = scale,
@@ -400,12 +344,12 @@ fun HafeziPdfReaderScreen(
                             .testTag("hafezi_pdf_page_image")
                     )
 
-                    // Subtle loading overlay while switching pages
+                    // Subtle loading overlay while switching pages rapidly
                     if (isLoading) {
                         Surface(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
-                                .padding(top = 12.dp),
+                                .padding(top = 72.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f),
                             shape = CircleShape
                         ) {
@@ -426,148 +370,225 @@ fun HafeziPdfReaderScreen(
                             }
                         }
                     }
+                }
+            }
+        }
 
-                    // Zoom indicator pill
-                    if (scale > 1.05f) {
-                        Surface(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(12.dp),
-                            color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.8f),
-                            shape = CircleShape
-                        ) {
-                            Text(
-                                text = "${(scale * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.inverseOnSurface,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
+        // --- 2. Floating Discreet Page Indicator Watermark (when controls are hidden) ---
+        AnimatedVisibility(
+            visible = !showControls && renderedBitmap != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 12.dp)
+        ) {
+            Surface(
+                onClick = { showControls = true },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                shadowElevation = 2.dp
+            ) {
+                Text(
+                    text = "পৃষ্ঠা ${BengaliFormat.number(currentPage)} / ${BengaliFormat.number(HafeziPageMapping.TOTAL_PDF_PAGES)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+            }
+        }
 
-                    // Floating Zoom Controls (Zoom In, Zoom Out, Fit to Width)
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(16.dp),
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                        tonalElevation = 6.dp,
-                        shadowElevation = 8.dp
+        // --- 3. Top Overlay Controls ---
+        AnimatedVisibility(
+            visible = showControls,
+            enter = fadeIn() + slideInVertically { -it },
+            exit = fadeOut() + slideOutVertically { -it },
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                shadowElevation = 4.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("hafezi_pdf_back_btn")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    scale = (scale - 0.25f).coerceAtLeast(1.0f)
-                                    if (scale <= 1.0f) offset = Offset.Zero
-                                },
-                                enabled = scale > 1.0f,
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(Icons.Default.ZoomOut, contentDescription = "জুম কমান", modifier = Modifier.size(20.dp))
-                            }
-                            IconButton(
-                                onClick = {
-                                    scale = 1.0f
-                                    offset = Offset.Zero
-                                },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(Icons.Default.Refresh, contentDescription = "ফিট টু উইডথ / রিসেট", modifier = Modifier.size(18.dp))
-                            }
-                            IconButton(
-                                onClick = {
-                                    scale = (scale + 0.25f).coerceAtMost(3.5f)
-                                },
-                                enabled = scale < 3.5f,
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(Icons.Default.ZoomIn, contentDescription = "জুম বাড়ান", modifier = Modifier.size(20.dp))
-                            }
-                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "ফিরে যান"
+                        )
                     }
 
-                    // In Full-Screen Mode: Floating Header & Navigation
-                    if (isFullScreen) {
-                        // Floating Header with Title & Exit Button
-                        Surface(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 16.dp),
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                            shadowElevation = 6.dp
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "পৃষ্ঠা ${BengaliFormat.number(currentPage)} · ${pageMeta.displayTitleBn}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                IconButton(
-                                    onClick = { isFullScreen = false },
-                                    modifier = Modifier.size(24.dp)
-                                ) {
-                                    Icon(Icons.Default.Close, contentDescription = "ফুলস্ক্রিন বন্ধ", modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp)
+                    ) {
+                        Text(
+                            text = pageMeta.displayTitleBn,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = pageMeta.displaySubtitleBn,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
-                        // Floating Page Turn Controls
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (currentPage > 1) {
-                                Surface(
-                                    onClick = { currentPage-- },
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                                    shadowElevation = 4.dp
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = "পূর্ববর্তী পৃষ্ঠা",
-                                        modifier = Modifier.padding(8.dp).size(20.dp)
-                                    )
-                                }
-                            }
-                            if (currentPage < HafeziPageMapping.TOTAL_PDF_PAGES) {
-                                Surface(
-                                    onClick = { currentPage++ },
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                                    shadowElevation = 4.dp
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                        contentDescription = "পরবর্তী পৃষ্ঠা",
-                                        modifier = Modifier.padding(8.dp).size(20.dp)
-                                    )
-                                }
-                            }
-                        }
+                    // Mode switch to Digital Text Reader
+                    OutlinedButton(
+                        onClick = {
+                            val targetSurah = pageMeta.primarySurahNumber ?: 1
+                            onSwitchToDigitalReader(targetSurah)
+                        },
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .testTag("switch_to_digital_reader_btn"),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.TextFields,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "ডিজিটাল টেক্সট",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    // Bookmark toggle
+                    IconButton(
+                        onClick = {
+                            val newState = HafeziPdfRendererService.toggleBookmark(context, currentPage)
+                            isBookmarked = newState
+                        },
+                        modifier = Modifier.testTag("hafezi_pdf_bookmark_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            contentDescription = if (isBookmarked) "বুকমার্ক সরানো" else "বুকমার্ক করুন",
+                            tint = if (isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    // Full-screen / Distraction-free toggle button
+                    IconButton(
+                        onClick = { showControls = false },
+                        modifier = Modifier.testTag("hafezi_pdf_fullscreen_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AspectRatio,
+                            contentDescription = "ফুলস্ক্রিন মোড"
+                        )
+                    }
+
+                    // Page jump dialog
+                    IconButton(
+                        onClick = { showJumpDialog = true },
+                        modifier = Modifier.testTag("hafezi_pdf_jump_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FindInPage,
+                            contentDescription = "পৃষ্ঠা খুঁজুন"
+                        )
                     }
                 }
             }
         }
 
-        // --- 3. Bottom Navigation Bar (Hidden in Full Screen Mode) ---
-        if (!isFullScreen) {
+        // --- 4. Floating Zoom Controls ---
+        if (showControls || scale > 1.05f) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = if (showControls) 124.dp else 24.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            scale = (scale - 0.25f).coerceAtLeast(1.0f)
+                            if (scale <= 1.0f) offset = Offset.Zero
+                        },
+                        enabled = scale > 1.0f,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(Icons.Default.ZoomOut, contentDescription = "জুম কমান", modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            scale = 1.0f
+                            offset = Offset.Zero
+                        },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = "ফিট টু উইডথ / রিসেট", modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            scale = (scale + 0.25f).coerceAtMost(3.5f)
+                        },
+                        enabled = scale < 3.5f,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(Icons.Default.ZoomIn, contentDescription = "জুম বাড়ান", modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+
+        // Zoom percentage pill when zoomed in
+        if (scale > 1.05f) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = if (showControls) 64.dp else 16.dp, end = 16.dp),
+                color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.8f),
+                shape = CircleShape
+            ) {
+                Text(
+                    text = "${(scale * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        // --- 5. Bottom Overlay Navigation Controls ---
+        AnimatedVisibility(
+            visible = showControls,
+            enter = fadeIn() + slideInVertically { it },
+            exit = fadeOut() + slideOutVertically { it },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
                 shadowElevation = 8.dp
             ) {
                 Column(
@@ -613,7 +634,7 @@ fun HafeziPdfReaderScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Previous page button (swapping for Arabic Right-to-Left feel)
+                        // Previous page button
                         OutlinedButton(
                             onClick = {
                                 if (currentPage > 1) currentPage--

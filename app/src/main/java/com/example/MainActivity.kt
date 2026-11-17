@@ -433,66 +433,73 @@ fun DinlipiAppRoot(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                MiniAudioPlayerBar(
-                    audioState = audioState,
-                    onOpenAudioLibrary = { activeFullScreen = "audio_library_0" },
-                    onTogglePlayPause = { DinlipiAudioController.togglePlayPause(context, surahsMeta) },
-                    onRetry = { DinlipiAudioController.retryCurrentTrack(context, surahsMeta) },
-                    onSkipNext = { DinlipiAudioController.skipToNext(context, surahsMeta) },
-                    onDismiss = { DinlipiAudioController.dismissMiniPlayer() },
-                    onStop = { DinlipiAudioController.stopPlayback(context) }
-                )
-                NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 6.dp
-            ) {
-                navItems.forEachIndexed { index, item ->
-                    val selected = selectedTab == index
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            activeFullScreen = null
-                            viewModel.selectTab(index)
-                        },
-                        modifier = Modifier.testTag(item.tag),
-                        icon = {
-                            Icon(
-                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                contentDescription = item.labelBn
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = item.labelBn,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            val isHafeziReaderActive = activeFullScreen?.startsWith("hafezi_pdf") == true
+            if (!isHafeziReaderActive) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    MiniAudioPlayerBar(
+                        audioState = audioState,
+                        onOpenAudioLibrary = { activeFullScreen = "audio_library_0" },
+                        onTogglePlayPause = { DinlipiAudioController.togglePlayPause(context, surahsMeta) },
+                        onRetry = { DinlipiAudioController.retryCurrentTrack(context, surahsMeta) },
+                        onSkipNext = { DinlipiAudioController.skipToNext(context, surahsMeta) },
+                        onDismiss = { DinlipiAudioController.dismissMiniPlayer() },
+                        onStop = { DinlipiAudioController.stopPlayback(context) }
                     )
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 6.dp
+                    ) {
+                        navItems.forEachIndexed { index, item ->
+                            val selected = selectedTab == index
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    activeFullScreen = null
+                                    viewModel.selectTab(index)
+                                },
+                                modifier = Modifier.testTag(item.tag),
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                        contentDescription = item.labelBn
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = item.labelBn,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            )
+                        }
+                    }
                 }
-            }
             }
         }
     ) { innerPadding ->
+        val isHafeziReaderActive = activeFullScreen?.startsWith("hafezi_pdf") == true
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .then(
+                    if (isHafeziReaderActive) Modifier else Modifier.padding(innerPadding)
+                ),
             contentAlignment = Alignment.TopCenter
         ) {
-            // Centered max-width 520.dp container for responsive tablet/desktop ergonomics
+            // Centered max-width 520.dp container for responsive tablet/desktop ergonomics (except full-screen PDF reader)
             Box(
                 modifier = Modifier
-                    .widthIn(max = 520.dp)
-                    .fillMaxWidth()
+                    .then(
+                        if (isHafeziReaderActive) Modifier.fillMaxSize() else Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                    )
             ) {
                 if (activeFullScreen != null) {
                     when {
@@ -997,6 +1004,9 @@ fun DinlipiAppRoot(
                         onIncrementActiveDhikr = { d -> viewModel.incrementDhikrCount(d) },
                         onResetActiveDhikr = { d -> viewModel.resetDhikrSession(d) },
                         onSelectActiveDhikr = { id -> viewModel.selectDhikr(id) },
+                        onOpenHafeziPdf = { page ->
+                            activeFullScreen = if (page != null) "hafezi_pdf_$page" else "hafezi_pdf_"
+                        },
                         quranDailyProgressEntries = quranDailyAyahProgress,
                         quranDailyProgressSummary = quranDailyProgressSummary,
                         quranWeeklyProgress = quranWeeklyProgress
