@@ -75,6 +75,9 @@ object IslamicCalendarService {
     const val FORBIDDEN_TIMES_REFERENCE_BN =
         "সূত্র: সহীহ মুসলিম, হাদিস: ৮৩১ (উকবা ইবনে আমির রা. — সূর্যোদয়, ঠিক মধ্যাহ্ন ও সূর্যাস্তের সময় নামাজ নিষিদ্ধ)"
 
+    const val HIJRI_MOON_SIGHTING_NOTE_BN =
+        "জ্যোতির্বিজ্ঞানভিত্তিক হিসাব — স্থানীয় চাঁদ দেখার ওপর নির্ভর করে তারিখ ±১ দিন ভিন্ন হতে পারে; প্রয়োজনে নিচে সমন্বয় করুন।"
+
     private val bengaliMonthNames = listOf(
         "বৈশাখ",
         "জ্যৈষ্ঠ",

@@ -603,7 +603,7 @@ private fun HomeIslamicDateCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                // 1 & 2. Large Arabic/Hijri month + Hijri date & year
+                // 1 & 2. Large Arabic/Hijri month + Hijri date & Arabic Year (١٤٤٨ هـ)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = dayInfo.hijri.monthNameBn,
@@ -617,13 +617,20 @@ private fun HomeIslamicDateCard(
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = "${BengaliFormat.number(dayInfo.hijri.hijriDay)} • ${BengaliFormat.number(dayInfo.hijri.hijriYear)} হিজরি",
+                            text = "${BengaliFormat.number(dayInfo.hijri.hijriDay)} • ${dayInfo.hijri.arabicYearFormatted}",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
+                }
+                if (dayInfo.hijri.arabicDateFormatted.isNotBlank()) {
+                    Text(
+                        text = "${dayInfo.hijri.arabicDateFormatted} (${BengaliFormat.number(dayInfo.hijri.hijriYear)} হিজরি)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                    )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 // 3 & 4. Smaller Bengali month & date
@@ -742,28 +749,18 @@ private fun NextPrayerHomeCard(
                     }
                 }
 
+                // Asr Juristic badge (Location is displayed once cleanly in HomeHeaderBar — no duplicate location chip)
                 Surface(
-                    color = Color.White.copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.clickable { onDistrictClick() }
+                    color = Color.White.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.LocationOn,
-                            contentDescription = null,
-                            tint = SoftGold,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = schedule.locationLabelBn,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White
-                        )
-                    }
+                    Text(
+                        text = if (schedule.asrJuristic == AsrJuristicOption.HANAFI) "হানাফি" else "শাফেয়ী",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SoftGold,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
                 }
             }
 
@@ -903,6 +900,8 @@ private fun HomeCompletePrayerTimelineCard(
     timeline: CompleteDayPrayerTimeline,
     onOpenMonthlyCalendar: () -> Unit
 ) {
+    var expanded by remember { mutableStateOf(false) }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -917,7 +916,7 @@ private fun HomeCompletePrayerTimelineCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -925,20 +924,31 @@ private fun HomeCompletePrayerTimelineCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "আজকের পূর্ণ নামাজের সময়সূচি",
+                    text = "আজকের নামাজের সময়সূচি",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = "মাসিক তালিকা →",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (expanded) "সংকুচিত ▲" else "বিস্তারিত ▼",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clickable { expanded = !expanded }
+                            .testTag("home_timeline_expand_btn")
+                    )
+                    Text(
+                        text = "ক্যালেন্ডার →",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
 
-            // Category A: ফরজ নামাজের ওয়াক্ত
+            // Category A: ফরজ নামাজের ওয়াক্ত (Always compactly visible)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "ক. ফরজ নামাজের ওয়াক্ত",
@@ -951,24 +961,26 @@ private fun HomeCompletePrayerTimelineCard(
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+            if (expanded) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
-            // Category B: নফল ইবাদতের উপযুক্ত সময়
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "খ. নফল ইবাদতের উপযুক্ত সময়",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                timeline.naflTimes.forEach { slot ->
-                    TimelineRowItem(slot = slot, isForbidden = false, showRange = true)
+                // Category B: নফল ইবাদতের উপযুক্ত সময়
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "খ. নফল ইবাদতের উপযুক্ত সময়",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    timeline.naflTimes.forEach { slot ->
+                        TimelineRowItem(slot = slot, isForbidden = false, showRange = true)
+                    }
                 }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
-            // Category C: নিষিদ্ধ নামাজের সময় (Warning Style, distinct from Fard & Nafl)
+            // Category C: নিষিদ্ধ নামাজের সময় (Warning Style, compact when collapsed, full detail when expanded)
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
@@ -990,20 +1002,28 @@ private fun HomeCompletePrayerTimelineCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "গ. নিষিদ্ধ নামাজের সময়",
+                            text = if (expanded) "গ. নিষিদ্ধ নামাজের সময়" else "গ. নিষিদ্ধ সময় (সূর্যোদয় • জাওয়াল • সূর্যাস্ত)",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.error
                         )
                     }
-                    timeline.forbiddenTimes.forEach { slot ->
-                        TimelineRowItem(slot = slot, isForbidden = true, showRange = true)
+                    if (expanded) {
+                        timeline.forbiddenTimes.forEach { slot ->
+                            TimelineRowItem(slot = slot, isForbidden = true, showRange = true)
+                        }
+                        Text(
+                            text = IslamicCalendarService.FORBIDDEN_TIMES_REFERENCE_BN,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text(
+                            text = "সূর্যোদয়: ${timeline.sunriseTimeBn12} • সূর্যাস্ত: ${timeline.sunsetTimeBn12} (বিস্তারিত দেখতে ট্যাপ করুন)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.9f)
+                        )
                     }
-                    Text(
-                        text = IslamicCalendarService.FORBIDDEN_TIMES_REFERENCE_BN,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         }

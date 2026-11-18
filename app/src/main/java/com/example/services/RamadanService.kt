@@ -23,7 +23,10 @@ data class HijriDateInfo(
     val ramadanDay: Int?,
     val isLastTenNights: Boolean,
     val isOddNightQadrCandidate: Boolean,
-    val formattedBn: String
+    val formattedBn: String,
+    val monthNameAr: String = "",
+    val arabicYearFormatted: String = "${BengaliFormat.arabicNumber(hijriYear)} هـ",
+    val arabicDateFormatted: String = ""
 )
 
 data class RamadanScheduleSummary(
@@ -94,19 +97,35 @@ object RamadanService {
     const val RAMADAN_TRACKING_DISCLAIMER_BN =
         "রমজান ট্র্যাকার কেবল নিজের ইবাদত, রোজা ও কুরআন খতমের ব্যক্তিগত শৃঙ্খলা সহজ করার সহায়ক ব্যবস্থা। কোনো ইবাদতের সওয়াব বা কবুল হওয়া একমাত্র আল্লাহ তাআলার নিকট।"
 
+    // Standardized Hijri month names in Bengali (consistent primary transliteration; Jumada al-Akhirah standardized)
     private val hijriMonthNamesBn = listOf(
         "মুহাররম",
         "সফর",
         "রবিউল আউয়াল",
-        "রবিউস সানি",
+        "রবিউল আখির",
         "জুমাদাল উলা",
-        "জুমাদাস সানি",
+        "জুমাদাল আখিরাহ",
         "রজব",
         "শাবান",
         "রমজান",
         "শাওয়াল",
         "জিলকদ",
         "জিলহজ"
+    )
+
+    private val hijriMonthNamesAr = listOf(
+        "مُحَرَّم",
+        "صَفَر",
+        "رَبِيعُ الأَوَّل",
+        "رَبِيعُ الآخِر",
+        "جُمَادَى الأُولَى",
+        "جُمَادَى الآخِرَة",
+        "رَجَب",
+        "شَعْبَان",
+        "رَمَضَان",
+        "شَوَّال",
+        "ذُو الْقَعْدَة",
+        "ذُو الْحِجَّة"
     )
 
     /**
@@ -166,11 +185,14 @@ object RamadanService {
 
         val (hYear, hMonth, hDay) = gregorianToHijri(gYear, gMonth, gDay)
         val monthName = hijriMonthNamesBn.getOrElse(hMonth - 1) { "" }
+        val monthNameAr = hijriMonthNamesAr.getOrElse(hMonth - 1) { "" }
         val isRamadan = hMonth == 9
         val ramadanDay = if (isRamadan) hDay.coerceIn(1, 30) else null
         val isLastTen = ramadanDay != null && ramadanDay >= 21
         val isOddNight = ramadanDay != null && ramadanDay in setOf(21, 23, 25, 27, 29)
         val formattedBn = "${BengaliFormat.number(hDay)} $monthName, ${BengaliFormat.number(hYear)} হিজরি"
+        val arabicYearFormatted = "${BengaliFormat.arabicNumber(hYear)} هـ"
+        val arabicDateFormatted = "${BengaliFormat.arabicNumber(hDay)} $monthNameAr $arabicYearFormatted"
 
         return HijriDateInfo(
             hijriYear = hYear,
@@ -181,7 +203,10 @@ object RamadanService {
             ramadanDay = ramadanDay,
             isLastTenNights = isLastTen,
             isOddNightQadrCandidate = isOddNight,
-            formattedBn = formattedBn
+            formattedBn = formattedBn,
+            monthNameAr = monthNameAr,
+            arabicYearFormatted = arabicYearFormatted,
+            arabicDateFormatted = arabicDateFormatted
         )
     }
 

@@ -160,6 +160,7 @@ fun AmalScreen(
     onResetActiveDhikr: (DhikrEntity) -> Unit = {},
     onSelectActiveDhikr: (String) -> Unit = {},
     onOpenHafeziPdf: ((Int?) -> Unit)? = null,
+    onOpenNooraniQuran: () -> Unit = {},
     quranDailyProgressEntries: List<QuranDailyAyahProgressEntity> = emptyList(),
     quranDailyProgressSummary: QuranDailyProgressSummary? = null,
     quranWeeklyProgress: List<QuranWeeklyDayProgress> = emptyList()
@@ -303,7 +304,8 @@ fun AmalScreen(
                                 hafeziPdfTargetPage = page
                                 isHafeziPdfMode = true
                             }
-                        }
+                        },
+                        onOpenNooraniQuran = onOpenNooraniQuran
                     )
                 }
             }

@@ -112,7 +112,8 @@ fun QuranHomeScreen(
     onOpenAudioLibrary: (initialTab: Int) -> Unit = {},
     onPlaySurahAudio: (SurahMeta) -> Unit = {},
     arabicFontStyleId: String = QuranArabicScriptStyle.INDOPAK.id,
-    onOpenHafeziPdf: (targetPage: Int?) -> Unit = {}
+    onOpenHafeziPdf: (targetPage: Int?) -> Unit = {},
+    onOpenNooraniQuran: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -186,16 +187,10 @@ fun QuranHomeScreen(
                 )
             }
 
-            // 1a-2. Option 2: Noorani Quran Edition (Indo-Pak Clear Script & Authorized Offline PDF)
+            // 1a-2. Option 2: Noorani Quran Edition (Dedicated 100% Offline Noorani Qaida & 114 Surah Indo-Pak Reader)
             item {
                 NooraniQuranBannerCard(
-                    onOpenNooraniDigital = {
-                        if (lastRead != null) {
-                            onOpenSurah(lastRead.surahNumber, lastRead.ayahNumber)
-                        } else {
-                            onOpenSurah(1, 1)
-                        }
-                    }
+                    onOpenNooraniDigital = onOpenNooraniQuran
                 )
             }
 
@@ -669,7 +664,7 @@ private fun NooraniQuranBannerCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "নূরানী কুরআন (ইন্দো-পাক স্পষ্ট লিপি)",
+                        text = "নূরানী কুরআন ও কায়দা (১০০% অফলাইন)",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -677,9 +672,9 @@ private fun NooraniQuranBannerCard(
                     Spacer(modifier = Modifier.height(2.dp))
                     val subText = if (nooraniStatus?.isIntegrityVerified == true) {
                         val sizeMb = String.format(java.util.Locale.US, "%.1f", (nooraniStatus?.fileSizeBytes ?: 0L) / 1_048_576.0)
-                        "অনুমোদিত নূরানী PDF অফলাইনে প্রস্তুত (${BengaliFormat.toBengaliDigits(sizeMb)} এমবি • SHA-256 যাচাইকৃত ✓)"
+                        "নূরানী কায়দা, ১১৪ সূরা ও অনুমোদিত PDF প্রস্তুত (${BengaliFormat.toBengaliDigits(sizeMb)} এমবি ✓)"
                     } else {
-                        "স্পষ্ট হরকতযুক্ত নূরানী লিপি (অফলাইন) • অনুমোদিত নূরানী PDF যুক্ত করার সুবিধা"
+                        "কোনো PDF ছাড়াই সম্পূর্ণ অফলাইনে ২৯ হরফ, তাজবীদ ও ১১৪ সূরা স্পষ্ট ইন্দো-পাক নূরানী লিপিতে পড়ুন"
                     }
                     Text(
                         text = subText,
@@ -718,7 +713,7 @@ private fun NooraniQuranBannerCard(
                         .testTag("open_noorani_script_btn")
                 ) {
                     Text(
-                        text = "নূরানী লিপিতে পড়ুন",
+                        text = "নূরানী কুরআন ও কায়দা খুলুন",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -730,7 +725,7 @@ private fun NooraniQuranBannerCard(
                     modifier = Modifier.testTag("import_noorani_pdf_btn")
                 ) {
                     Text(
-                        text = if (nooraniStatus?.isIntegrityVerified == true) "PDF পরিবর্তন" else "নূরানী PDF যুক্ত করুন",
+                        text = if (nooraniStatus?.isIntegrityVerified == true) "PDF বদলান" else "ঐচ্ছিক PDF",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold
                     )

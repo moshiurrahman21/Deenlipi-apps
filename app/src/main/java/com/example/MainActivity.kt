@@ -20,17 +20,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.EventNote
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.EventNote
-import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -39,6 +42,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +72,7 @@ import com.example.services.FocusTimerEngine
 import com.example.services.GardenType
 import com.example.services.IslamicAcademyService
 import com.example.services.NotificationDeepLink
+import com.example.services.QuranProgressService
 import com.example.services.QuranService
 import com.example.services.ReminderService
 import com.example.services.AlarmTriggerState
@@ -87,15 +93,20 @@ import com.example.ui.screens.HafeziPdfReaderScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.InteractiveLessonScreen
 import com.example.ui.screens.IslamicAcademyScreen
+import com.example.ui.screens.IslamicLearningHubScreen
 import com.example.ui.screens.MasnunDuaScreen
 import com.example.ui.screens.MiniAudioPlayerBar
 import com.example.ui.screens.MorningEveningAdhkarScreen
 import com.example.ui.screens.MyLifeScreen
+import com.example.ui.screens.NooraniQuranScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ProgressScreen
 import com.example.ui.screens.ProphetLifestyleScreen
+import com.example.ui.screens.QuranHomeScreen
+import com.example.ui.screens.QuranReaderScreen
 import com.example.ui.screens.RamadanScreen
 import com.example.ui.theme.DinlipiTheme
+import com.example.ui.theme.QuranArabicScriptStyle
 
 class MainActivity : ComponentActivity() {
     private var pendingNotificationDeepLink by mutableStateOf<NotificationDeepLink?>(null)
@@ -209,6 +220,7 @@ private data class BottomNavItem(
     val tag: String
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DinlipiAppRoot(
     viewModel: DinlipiViewModel,
@@ -285,6 +297,44 @@ fun DinlipiAppRoot(
     var activeFullScreen by remember { mutableStateOf<String?>(null) }
     var attributionReturnScreen by remember { mutableStateOf<String?>(null) }
     var askedAudioNotifPermission by remember { mutableStateOf(false) }
+    var activeQuranTabSurahNumber by remember { mutableStateOf<Int?>(null) }
+    var activeQuranTabAyahNumber by remember { mutableStateOf(1) }
+
+    // Maps legacy logical module indices (0=Home, 1=Life, 2=Amal, 3=Progress, 4=Profile)
+    // to Sprint 3.22 Final 5-Tab Navigation (0=Home, 1=Ibadah, 2=Quran, 3=Life, 4=Learning) + Overlays
+    fun navigateToLegacyModule(legacyTab: Int, subTab: Int? = null) {
+        when (legacyTab) {
+            0 -> {
+                activeFullScreen = null
+                viewModel.selectTab(0)
+            }
+            1 -> {
+                activeFullScreen = null
+                viewModel.selectTab(3)
+                if (subTab != null) viewModel.selectLifeSubTab(subTab)
+            }
+            2 -> {
+                activeFullScreen = null
+                if (subTab == 1) {
+                    viewModel.selectTab(2)
+                } else {
+                    viewModel.selectTab(1)
+                    if (subTab != null) viewModel.selectAmalSubTab(subTab)
+                }
+            }
+            3 -> {
+                if (subTab != null) viewModel.selectProgressSubTab(subTab)
+                activeFullScreen = "progress"
+            }
+            4 -> {
+                activeFullScreen = "profile"
+            }
+            else -> {
+                activeFullScreen = null
+                viewModel.selectTab(0)
+            }
+        }
+    }
 
     val audioNotifPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -389,16 +439,13 @@ fun DinlipiAppRoot(
         val link = pendingNotificationLink ?: return@LaunchedEffect
         if (!state.isInitialized) return@LaunchedEffect
         if (link.tabIndex != null) {
-            viewModel.navigateToModuleDestination(link.tabIndex, link.subTabIndex)
+            navigateToLegacyModule(link.tabIndex, link.subTabIndex)
         }
         val targetFull = link.fullScreenRoute
-        activeFullScreen = when {
-            targetFull == "focus_session" && state.activeFocusSession == null -> {
-                viewModel.navigateToModuleDestination(1, 3)
-                null
-            }
-            !targetFull.isNullOrBlank() -> targetFull
-            else -> null
+        if (targetFull == "focus_session" && state.activeFocusSession == null) {
+            navigateToLegacyModule(1, 3)
+        } else if (!targetFull.isNullOrBlank()) {
+            activeFullScreen = targetFull
         }
         onConsumeNotificationLink()
     }
@@ -414,16 +461,21 @@ fun DinlipiAppRoot(
     }
 
     BackHandler(enabled = activeFullScreen == null && selectedTab != 0) {
-        viewModel.selectTab(0)
+        if (selectedTab == 2 && activeQuranTabSurahNumber != null) {
+            activeQuranTabSurahNumber = null
+        } else {
+            viewModel.selectTab(0)
+        }
     }
 
+    // Sprint 3.22 Final 5-Tab Bottom Navigation: হোম • ইবাদত • কুরআন • জীবন • শিক্ষা
     val navItems = remember {
         listOf(
             BottomNavItem("হোম", Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
+            BottomNavItem("ইবাদত", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder, "nav_amal"),
+            BottomNavItem("কুরআন", Icons.AutoMirrored.Filled.MenuBook, Icons.AutoMirrored.Outlined.MenuBook, "nav_quran"),
             BottomNavItem("জীবন", Icons.AutoMirrored.Filled.EventNote, Icons.AutoMirrored.Outlined.EventNote, "nav_life"),
-            BottomNavItem("আমল", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder, "nav_amal"),
-            BottomNavItem("অগ্রগতি", Icons.Filled.Assessment, Icons.Outlined.Assessment, "nav_progress"),
-            BottomNavItem("প্রোফাইল", Icons.Filled.Person, Icons.Outlined.Person, "nav_profile")
+            BottomNavItem("শিক্ষা", Icons.Filled.School, Icons.Outlined.School, "nav_learning")
         )
     }
 
@@ -608,8 +660,7 @@ fun DinlipiAppRoot(
                                     viewModel.updateSettings(context, transform)
                                 },
                                 onNavigateToModule = { tabIdx, subTabIdx ->
-                                    activeFullScreen = null
-                                    viewModel.navigateToModuleDestination(tabIdx, subTabIdx)
+                                    navigateToLegacyModule(tabIdx, subTabIdx)
                                 },
                                 onSyncLifeSnapshot = { viewModel.syncLifeGrowthSnapshot() },
                                 onShowToast = { viewModel.showToast(it) },
@@ -644,10 +695,11 @@ fun DinlipiAppRoot(
                                 onSkipNext = { DinlipiAudioController.skipToNext(context, surahsMeta) },
                                 onSkipPrevious = { DinlipiAudioController.skipToPrevious(context, surahsMeta) },
                                 onStop = { DinlipiAudioController.stopPlayback(context) },
-                                onOpenSurahInReader = { _ ->
+                                onOpenSurahInReader = { surahNum ->
                                     activeFullScreen = null
+                                    activeQuranTabSurahNumber = surahNum
+                                    activeQuranTabAyahNumber = 1
                                     viewModel.selectTab(2)
-                                    viewModel.selectAmalSubTab(1)
                                 },
                                 onOpenAttribution = {
                                     attributionReturnScreen = activeFullScreen
@@ -702,7 +754,6 @@ fun DinlipiAppRoot(
                                 onOpenQuranReader = {
                                     activeFullScreen = null
                                     viewModel.selectTab(2)
-                                    viewModel.selectAmalSubTab(1)
                                 },
                                 onSelectDistrict = { distId ->
                                     viewModel.updateSettings(context) { it.copy(districtId = distId, useGpsCoordinates = false) }
@@ -758,10 +809,118 @@ fun DinlipiAppRoot(
                                 onBack = { activeFullScreen = null },
                                 onSwitchToDigitalReader = { targetSurah ->
                                     activeFullScreen = null
+                                    activeQuranTabSurahNumber = targetSurah
+                                    activeQuranTabAyahNumber = 1
                                     viewModel.selectTab(2)
-                                    viewModel.selectAmalSubTab(1)
                                 }
                             )
+                        }
+                        activeFullScreen == "noorani_quran" -> {
+                            NooraniQuranScreen(
+                                onOpenSurahInNooraniStyle = { surahNo ->
+                                    viewModel.updateQuranArabicFontStyle(QuranArabicScriptStyle.INDOPAK.id)
+                                    activeFullScreen = null
+                                    activeQuranTabSurahNumber = surahNo
+                                    activeQuranTabAyahNumber = 1
+                                    viewModel.selectTab(2)
+                                },
+                                onBack = { activeFullScreen = null }
+                            )
+                        }
+                        activeFullScreen == "progress" -> {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                TopAppBar(
+                                    title = {
+                                        Text(
+                                            text = "দৈনিক অগ্রগতি ও বিশ্লেষণ",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    },
+                                    navigationIcon = {
+                                        IconButton(
+                                            onClick = { activeFullScreen = null },
+                                            modifier = Modifier.testTag("progress_overlay_back_btn")
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "ফিরে যান")
+                                        }
+                                    },
+                                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                                )
+                                ProgressScreen(
+                                    state = state,
+                                    selectedSubTab = selectedProgressSubTab,
+                                    onSelectSubTab = { viewModel.selectProgressSubTab(it) },
+                                    buildShareCardInput = { viewModel.buildShareCardInput(it) },
+                                    onToggleShareIncludeName = { inc ->
+                                        viewModel.updateSettings(context) { it.copy(shareIncludeName = inc) }
+                                    },
+                                    onUpdateChallenge = { title, days ->
+                                        viewModel.updateSettings(context) {
+                                            it.copy(challengeTitle = title, challengeDays = days)
+                                        }
+                                    },
+                                    onSaveReview = { id, date, g, c, time, tasks, imp, note ->
+                                        viewModel.saveReview(id, date, g, c, time, tasks, imp, note)
+                                    },
+                                    onDeleteReview = { viewModel.deleteReview(it) },
+                                    onShowToast = { viewModel.showToast(it) },
+                                    onOpenLifeGarden = {
+                                        activeFullScreen = "garden_LIFE"
+                                    },
+                                    onOpenJannahGarden = {
+                                        activeFullScreen = "garden_JANNAH"
+                                    },
+                                    onNavigateToModule = { tabIndex, subTabIndex ->
+                                        navigateToLegacyModule(tabIndex, subTabIndex)
+                                    },
+                                    wellbeingState = wellbeingState,
+                                    onSaveReviewEnhanced = { id, date, g, c, time, tasks, imp, note, mood, gratitude ->
+                                        viewModel.saveReview(id, date, g, c, time, tasks, imp, note, mood, gratitude)
+                                    },
+                                    onConvertImprovementToTask = { viewModel.convertImprovementToTask(it) },
+                                    onConvertImprovementToHabit = { viewModel.convertImprovementToHabit(it) }
+                                )
+                            }
+                        }
+                        activeFullScreen == "profile" -> {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                TopAppBar(
+                                    title = {
+                                        Text(
+                                            text = "প্রোফাইল ও সেটিংস",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    },
+                                    navigationIcon = {
+                                        IconButton(
+                                            onClick = { activeFullScreen = null },
+                                            modifier = Modifier.testTag("profile_overlay_back_btn")
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "ফিরে যান")
+                                        }
+                                    },
+                                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                                )
+                                ProfileScreen(
+                                    state = state,
+                                    backupPreview = backupPreview,
+                                    onUpdateSettings = { transform -> viewModel.updateSettings(context, transform) },
+                                    onExportBackupJson = { cb -> viewModel.exportBackupJson(cb) },
+                                    onPreviewRestoreJson = { raw -> viewModel.previewRestoreJson(raw) },
+                                    onConfirmRestore = { viewModel.confirmRestoreBackup(context) },
+                                    onCancelRestorePreview = { viewModel.cancelRestorePreview() },
+                                    onLoadDemoData = { viewModel.loadDemoData() },
+                                    onResetAllData = { viewModel.resetAllData(context) },
+                                    onTriggerOverlayTest = { viewModel.triggerInAppOverlayCheck() },
+                                    onOpenAttribution = {
+                                        attributionReturnScreen = "profile"
+                                        activeFullScreen = "audio_attribution"
+                                    },
+                                    onShowToast = { viewModel.showToast(it) }
+                                )
+                            }
                         }
                     }
                 } else {
@@ -770,27 +929,29 @@ fun DinlipiAppRoot(
                             state = state,
                             quranLastRead = quranLastRead,
                             onBellClick = { viewModel.triggerInAppOverlayCheck() },
-                            onSettingsClick = { viewModel.selectTab(4) },
+                            onSettingsClick = { activeFullScreen = "profile" },
                             onDismissBannerToday = { viewModel.dismissBannerForToday() },
-                            onNavigateToPendingItem = { tabIdx -> viewModel.selectTab(tabIdx) },
+                            onNavigateToPendingItem = { tabIdx -> navigateToLegacyModule(tabIdx, null) },
                             onSaveDeed = { id, type, title -> viewModel.saveDeed(id, type, title) },
                             onDeleteDeed = { id -> viewModel.deleteDeed(id) },
-                            onOpenShareCard = { viewModel.navigateToShare30DayCard() },
+                            onOpenShareCard = {
+                                viewModel.selectProgressSubTab(0)
+                                activeFullScreen = "progress"
+                            },
                             onSelectDistrict = { distId ->
                                 viewModel.updateSettings(context) { it.copy(districtId = distId, useGpsCoordinates = false) }
                             },
                             onToggleTaskDone = { task -> viewModel.toggleTaskDone(task) },
                             onGoToTasks = {
-                                viewModel.selectTab(1)
+                                viewModel.selectTab(3)
                                 viewModel.selectLifeSubTab(1)
                             },
                             onGoToPrayerTracker = {
-                                viewModel.selectTab(2)
+                                viewModel.selectTab(1)
                                 viewModel.selectAmalSubTab(0)
                             },
                             onGoToQuran = {
                                 viewModel.selectTab(2)
-                                viewModel.selectAmalSubTab(1)
                             },
                             onGoToMorningEveningAdhkar = { period ->
                                 activeFullScreen = "adhkar_$period"
@@ -808,7 +969,7 @@ fun DinlipiAppRoot(
                                 if (state.activeFocusSession != null) {
                                     activeFullScreen = "focus_session"
                                 } else {
-                                    viewModel.selectTab(1)
+                                    viewModel.selectTab(3)
                                     viewModel.selectLifeSubTab(3)
                                 }
                             },
@@ -826,13 +987,14 @@ fun DinlipiAppRoot(
                                 }
                             },
                             onGoToGamification = {
-                                viewModel.navigateToGamification()
+                                viewModel.selectProgressSubTab(2)
+                                activeFullScreen = "progress"
                             },
                             onGoToRamadanMode = {
                                 activeFullScreen = "ramadan_mode"
                             },
                             onGoToIslamicAcademy = {
-                                activeFullScreen = "academy"
+                                viewModel.selectTab(4)
                             },
                             onGoToProphetLifestyle = {
                                 activeFullScreen = "prophet_lifestyle"
@@ -840,242 +1002,283 @@ fun DinlipiAppRoot(
                             onAdjustHijriOffset = { delta ->
                                 viewModel.adjustRamadanHijriOffset(delta)
                             },
-                            onGoToReflection = {},
+                            onGoToReflection = {
+                                viewModel.selectProgressSubTab(1)
+                                activeFullScreen = "progress"
+                            },
                             onNavigateToPendingDestination = { tabIdx, subTabIdx ->
-                                viewModel.navigateToModuleDestination(tabIdx, subTabIdx)
+                                navigateToLegacyModule(tabIdx, subTabIdx)
                             }
                         )
 
-                    1 -> MyLifeScreen(
-                        state = state,
-                        selectedSubTab = selectedLifeSubTab,
-                        onSelectSubTab = { viewModel.selectLifeSubTab(it) },
-                        onSaveRoutine = { id, title, start, end, days, rem ->
-                            viewModel.saveRoutine(id, title, start, end, days, rem)
-                        },
-                        onToggleRoutineToday = { viewModel.toggleRoutineToday(it) },
-                        onDeleteRoutine = { viewModel.deleteRoutine(it) },
-                        onSaveTask = { id, title, deadline, priority, cat, goalId ->
-                            viewModel.saveTask(id, title, deadline, priority, cat, goalId)
-                        },
-                        onToggleTaskDone = { viewModel.toggleTaskDone(it) },
-                        onDeleteTask = { viewModel.deleteTask(it) },
-                        onSaveGoal = { id, title, cat, deadline, manual, done ->
-                            viewModel.saveGoal(id, title, cat, deadline, manual, done)
-                        },
-                        onToggleGoalDone = { viewModel.toggleGoalDone(it) },
-                        onDeleteGoal = { viewModel.deleteGoal(it) },
-                        quranLastRead = quranLastRead,
-                        onStartFocusSession = { cat, mins, topic, surahNo, ayahNo, taskId ->
-                            viewModel.startFocusSession(
-                                context = context,
-                                category = cat,
-                                plannedMinutes = mins,
-                                topicTitle = topic,
-                                relatedSurahNumber = surahNo,
-                                relatedAyahNumber = ayahNo,
-                                relatedTaskId = taskId,
-                                onStarted = { activeFullScreen = "focus_session" }
-                            )
-                        },
-                        onOpenActiveFocusSession = { activeFullScreen = "focus_session" },
-                        onDeleteFocusSession = { viewModel.deleteFocusSession(it) },
-                        onUpdateFocusGoalMinutes = { viewModel.updateFocusGoalMinutes(it) },
-                        onUpdateSettings = { transform -> viewModel.updateSettings(context, transform) },
-                        onShowToast = { viewModel.showToast(it) },
-                        wellbeingState = wellbeingState,
-                        quranDailySummary = quranDailyProgressSummary,
-                        onRefreshWellbeing = { viewModel.refreshDigitalWellbeing(context) },
-                        onSetWellbeingEnabled = { enabled -> viewModel.setWellbeingEnabled(context, enabled) },
-                        onUpdateWellbeingDailyLimit = { mins -> viewModel.updateWellbeingDailyLimit(context, mins) },
-                        onSetWellbeingLimitReminderEnabled = { enabled ->
-                            viewModel.setWellbeingLimitReminderEnabled(enabled)
-                        },
-                        onDismissWellbeingBannerToday = { viewModel.dismissWellbeingBannerToday() },
-                        onResetWellbeingPreferences = { viewModel.resetWellbeingPreferences(context) },
-                        onUpdatePomodoroSettings = { en, fMin, sMin, lMin, cycles, autoBrk, snd, vib, brkRem ->
-                            viewModel.updatePomodoroSettings(
-                                enabled = en,
-                                focusMinutes = fMin,
-                                shortBreakMinutes = sMin,
-                                longBreakMinutes = lMin,
-                                sessionsBeforeLongBreak = cycles,
-                                autoStartBreak = autoBrk,
-                                soundEnabled = snd,
-                                vibrationEnabled = vib,
-                                breakReminderEnabled = brkRem
-                            )
+                        1 -> AmalScreen(
+                            state = state,
+                            selectedSubTab = selectedAmalSubTab,
+                            onSelectSubTab = { viewModel.selectAmalSubTab(it) },
+                            onRecordPrayer = { date, prayerKey, status, isJamaat, note ->
+                                viewModel.recordPrayer(date, prayerKey, status, isJamaat, note)
+                            },
+                            onClearPrayerRecord = { date, prayerKey ->
+                                viewModel.clearPrayerRecord(date, prayerKey)
+                            },
+                            onToggleSunnah = { date, sunnahKey, completed ->
+                                viewModel.toggleSunnah(date, sunnahKey, completed)
+                            },
+                            onToggleAfterPrayerAmal = { date, prayerKey, amalId, completed ->
+                                viewModel.toggleAfterPrayerAmal(date, prayerKey, amalId, completed)
+                            },
+                            onUpdateSettings = { transform ->
+                                viewModel.updateSettings(context, transform)
+                            },
+                            onShowToast = { viewModel.showToast(it) },
+                            onSaveHabit = { id, title, target -> viewModel.saveHabit(id, title, target) },
+                            onDeleteHabit = { viewModel.deleteHabit(it) },
+                            onAdjustHabitCount = { habit, delta -> viewModel.adjustHabitCount(habit, delta) },
+                            onSelectDistrict = { distId ->
+                                viewModel.updateSettings(context) { it.copy(districtId = distId, useGpsCoordinates = false) }
+                            },
+                            onIncrementTasbih = { viewModel.incrementTasbih() },
+                            onResetTasbih = { viewModel.resetTasbih() },
+                            onUpdateTasbihConfig = { phrase, target, vib ->
+                                viewModel.updateTasbihConfig(phrase, target, vib)
+                            },
+                            onSaveSavingsGoal = { id, title, targetAmt, deadline ->
+                                viewModel.saveSavingsGoal(id, title, targetAmt, deadline)
+                            },
+                            onAddSavingsDeposit = { goalId, amt, note ->
+                                viewModel.addSavingsDeposit(goalId, amt, note)
+                            },
+                            onMarkSavingsGoalDonated = { viewModel.markSavingsGoalDonated(it) },
+                            onDeleteSavingsGoal = { viewModel.deleteSavingsGoal(it) },
+                            quranBookmarks = quranBookmarks,
+                            quranHistory = quranHistory,
+                            quranLastRead = quranLastRead,
+                            quranGoal = quranGoal,
+                            onToggleQuranBookmark = { s, a, name, note ->
+                                viewModel.toggleQuranBookmark(s, a, name, note)
+                            },
+                            onUpdateQuranBookmarkNote = { s, a, note ->
+                                viewModel.updateQuranBookmarkNote(s, a, note)
+                            },
+                            onDeleteQuranBookmark = { s, a ->
+                                viewModel.deleteQuranBookmark(s, a)
+                            },
+                            onRecordQuranRead = { s, a, nameBn, nameAr ->
+                                viewModel.recordQuranRead(s, a, nameBn, nameAr)
+                            },
+                            onUpdateQuranGoal = { d, k, start ->
+                                viewModel.updateQuranGoal(d, k, start)
+                            },
+                            onUpdateQuranDisplaySettings = { ar, bn, tr ->
+                                viewModel.updateQuranDisplaySettings(ar, bn, tr)
+                            },
+                            onGoToMorningEveningAdhkar = { period ->
+                                activeFullScreen = "adhkar_$period"
+                            },
+                            onGoToTasbih = {
+                                activeFullScreen = "tasbih"
+                            },
+                            onOpenDuaLibrary = {
+                                activeFullScreen = "dua_library"
+                            },
+                            onOpenJannahGarden = {
+                                activeFullScreen = "garden_JANNAH"
+                            },
+                            onOpenIslamicAcademy = {
+                                viewModel.selectTab(4)
+                            },
+                            onOpenRamadanMode = {
+                                activeFullScreen = "ramadan_mode"
+                            },
+                            onOpenAudioLibrary = { tabIdx ->
+                                activeFullScreen = if (tabIdx == 1) "audio_library_1" else "audio_library_0"
+                            },
+                            onPlaySurahAudio = { surahMeta ->
+                                requestAudioNotificationIfNeeded()
+                                DinlipiAudioController.playQuranSurah(
+                                    context = context,
+                                    surah = surahMeta,
+                                    allSurahs = surahsMeta,
+                                    reciterId = state.settings.lastAudioReciterId.ifBlank { "alafasy" }
+                                )
+                            },
+                            onPauseBackgroundAudio = { DinlipiAudioController.pauseIfPlaying() },
+                            isGlobalAudioPlaying = audioState.isPlaying,
+                            onSelectArabicFontStyle = { styleId ->
+                                viewModel.updateQuranArabicFontStyle(styleId)
+                            },
+                            onIncrementActiveDhikr = { d -> viewModel.incrementDhikrCount(d) },
+                            onResetActiveDhikr = { d -> viewModel.resetDhikrSession(d) },
+                            onSelectActiveDhikr = { id -> viewModel.selectDhikr(id) },
+                            onOpenHafeziPdf = { page ->
+                                activeFullScreen = if (page != null) "hafezi_pdf_$page" else "hafezi_pdf_"
+                            },
+                            onOpenNooraniQuran = {
+                                activeFullScreen = "noorani_quran"
+                            },
+                            quranDailyProgressEntries = quranDailyAyahProgress,
+                            quranDailyProgressSummary = quranDailyProgressSummary,
+                            quranWeeklyProgress = quranWeeklyProgress
+                        )
+
+                        2 -> {
+                            // Dedicated Top-Level Quran Tab (Hafezi 15-Line PDF, Noorani Quran & Qaida, Digital Reader)
+                            if (activeQuranTabSurahNumber != null) {
+                                val todaySurahReadSet = remember(quranDailyAyahProgress, activeQuranTabSurahNumber) {
+                                    QuranProgressService.todayReadAyahsForSurah(
+                                        entries = quranDailyAyahProgress,
+                                        surahNumber = activeQuranTabSurahNumber!!
+                                    )
+                                }
+                                QuranReaderScreen(
+                                    surahNumber = activeQuranTabSurahNumber!!,
+                                    initialAyahNumber = activeQuranTabAyahNumber,
+                                    bookmarks = quranBookmarks,
+                                    goal = quranGoal,
+                                    onBack = { activeQuranTabSurahNumber = null },
+                                    onNavigateSurah = { newSurah, newAyah ->
+                                        activeQuranTabSurahNumber = newSurah
+                                        activeQuranTabAyahNumber = newAyah
+                                    },
+                                    onToggleBookmark = { s, a, name, note ->
+                                        viewModel.toggleQuranBookmark(s, a, name, note)
+                                    },
+                                    onRecordRead = { s, a, nameBn, nameAr ->
+                                        viewModel.recordQuranRead(s, a, nameBn, nameAr)
+                                    },
+                                    onUpdateDisplaySettings = { ar, bn, tr ->
+                                        viewModel.updateQuranDisplaySettings(ar, bn, tr)
+                                    },
+                                    todayReadAyahNumbers = todaySurahReadSet,
+                                    arabicFontStyleId = state.settings.quranArabicFontStyle,
+                                    onSelectArabicFontStyle = { styleId ->
+                                        viewModel.updateQuranArabicFontStyle(styleId)
+                                    },
+                                    onPauseBackgroundAudio = { DinlipiAudioController.pauseIfPlaying() },
+                                    onOpenFullAudioLibrary = { activeFullScreen = "audio_library_0" },
+                                    isGlobalAudioPlaying = audioState.isPlaying,
+                                    onOpenHafeziPdf = { page ->
+                                        activeFullScreen = "hafezi_pdf_$page"
+                                    }
+                                )
+                            } else {
+                                QuranHomeScreen(
+                                    lastRead = quranLastRead,
+                                    bookmarks = quranBookmarks,
+                                    history = quranHistory,
+                                    goal = quranGoal,
+                                    onOpenSurah = { s, a ->
+                                        activeQuranTabSurahNumber = s
+                                        activeQuranTabAyahNumber = a
+                                    },
+                                    onDeleteBookmark = { s, a -> viewModel.deleteQuranBookmark(s, a) },
+                                    onUpdateBookmarkNote = { s, a, note -> viewModel.updateQuranBookmarkNote(s, a, note) },
+                                    onUpdateGoal = { d, k, start -> viewModel.updateQuranGoal(d, k, start) },
+                                    dailyProgressSummary = quranDailyProgressSummary,
+                                    weeklyProgress = quranWeeklyProgress,
+                                    onOpenAudioLibrary = { tabIdx ->
+                                        activeFullScreen = if (tabIdx == 1) "audio_library_1" else "audio_library_0"
+                                    },
+                                    onPlaySurahAudio = { surahMeta ->
+                                        requestAudioNotificationIfNeeded()
+                                        DinlipiAudioController.playQuranSurah(
+                                            context = context,
+                                            surah = surahMeta,
+                                            allSurahs = surahsMeta,
+                                            reciterId = state.settings.lastAudioReciterId.ifBlank { "alafasy" }
+                                        )
+                                    },
+                                    arabicFontStyleId = state.settings.quranArabicFontStyle,
+                                    onOpenHafeziPdf = { page ->
+                                        activeFullScreen = if (page != null) "hafezi_pdf_$page" else "hafezi_pdf_"
+                                    },
+                                    onOpenNooraniQuran = {
+                                        activeFullScreen = "noorani_quran"
+                                    }
+                                )
+                            }
                         }
-                    )
 
-                    2 -> AmalScreen(
-                        state = state,
-                        selectedSubTab = selectedAmalSubTab,
-                        onSelectSubTab = { viewModel.selectAmalSubTab(it) },
-                        onRecordPrayer = { date, prayerKey, status, isJamaat, note ->
-                            viewModel.recordPrayer(date, prayerKey, status, isJamaat, note)
-                        },
-                        onClearPrayerRecord = { date, prayerKey ->
-                            viewModel.clearPrayerRecord(date, prayerKey)
-                        },
-                        onToggleSunnah = { date, sunnahKey, completed ->
-                            viewModel.toggleSunnah(date, sunnahKey, completed)
-                        },
-                        onToggleAfterPrayerAmal = { date, prayerKey, amalId, completed ->
-                            viewModel.toggleAfterPrayerAmal(date, prayerKey, amalId, completed)
-                        },
-                        onUpdateSettings = { transform ->
-                            viewModel.updateSettings(context, transform)
-                        },
-                        onShowToast = { viewModel.showToast(it) },
-                        onSaveHabit = { id, title, target -> viewModel.saveHabit(id, title, target) },
-                        onDeleteHabit = { viewModel.deleteHabit(it) },
-                        onAdjustHabitCount = { habit, delta -> viewModel.adjustHabitCount(habit, delta) },
-                        onSelectDistrict = { distId ->
-                            viewModel.updateSettings(context) { it.copy(districtId = distId, useGpsCoordinates = false) }
-                        },
-                        onIncrementTasbih = { viewModel.incrementTasbih() },
-                        onResetTasbih = { viewModel.resetTasbih() },
-                        onUpdateTasbihConfig = { phrase, target, vib ->
-                            viewModel.updateTasbihConfig(phrase, target, vib)
-                        },
-                        onSaveSavingsGoal = { id, title, targetAmt, deadline ->
-                            viewModel.saveSavingsGoal(id, title, targetAmt, deadline)
-                        },
-                        onAddSavingsDeposit = { goalId, amt, note ->
-                            viewModel.addSavingsDeposit(goalId, amt, note)
-                        },
-                        onMarkSavingsGoalDonated = { viewModel.markSavingsGoalDonated(it) },
-                        onDeleteSavingsGoal = { viewModel.deleteSavingsGoal(it) },
-                        quranBookmarks = quranBookmarks,
-                        quranHistory = quranHistory,
-                        quranLastRead = quranLastRead,
-                        quranGoal = quranGoal,
-                        onToggleQuranBookmark = { s, a, name, note ->
-                            viewModel.toggleQuranBookmark(s, a, name, note)
-                        },
-                        onUpdateQuranBookmarkNote = { s, a, note ->
-                            viewModel.updateQuranBookmarkNote(s, a, note)
-                        },
-                        onDeleteQuranBookmark = { s, a ->
-                            viewModel.deleteQuranBookmark(s, a)
-                        },
-                        onRecordQuranRead = { s, a, nameBn, nameAr ->
-                            viewModel.recordQuranRead(s, a, nameBn, nameAr)
-                        },
-                        onUpdateQuranGoal = { d, k, start ->
-                            viewModel.updateQuranGoal(d, k, start)
-                        },
-                        onUpdateQuranDisplaySettings = { ar, bn, tr ->
-                            viewModel.updateQuranDisplaySettings(ar, bn, tr)
-                        },
-                        onGoToMorningEveningAdhkar = { period ->
-                            activeFullScreen = "adhkar_$period"
-                        },
-                        onGoToTasbih = {
-                            activeFullScreen = "tasbih"
-                        },
-                        onOpenDuaLibrary = {
-                            activeFullScreen = "dua_library"
-                        },
-                        onOpenJannahGarden = {
-                            activeFullScreen = "garden_JANNAH"
-                        },
-                        onOpenIslamicAcademy = {
-                            activeFullScreen = "academy"
-                        },
-                        onOpenRamadanMode = {
-                            activeFullScreen = "ramadan_mode"
-                        },
-                        onOpenAudioLibrary = { tabIdx ->
-                            activeFullScreen = if (tabIdx == 1) "audio_library_1" else "audio_library_0"
-                        },
-                        onPlaySurahAudio = { surahMeta ->
-                            requestAudioNotificationIfNeeded()
-                            DinlipiAudioController.playQuranSurah(
-                                context = context,
-                                surah = surahMeta,
-                                allSurahs = surahsMeta,
-                                reciterId = state.settings.lastAudioReciterId.ifBlank { "alafasy" }
-                            )
-                        },
-                        onPauseBackgroundAudio = { DinlipiAudioController.pauseIfPlaying() },
-                        isGlobalAudioPlaying = audioState.isPlaying,
-                        onSelectArabicFontStyle = { styleId ->
-                            viewModel.updateQuranArabicFontStyle(styleId)
-                        },
-                        onIncrementActiveDhikr = { d -> viewModel.incrementDhikrCount(d) },
-                        onResetActiveDhikr = { d -> viewModel.resetDhikrSession(d) },
-                        onSelectActiveDhikr = { id -> viewModel.selectDhikr(id) },
-                        onOpenHafeziPdf = { page ->
-                            activeFullScreen = if (page != null) "hafezi_pdf_$page" else "hafezi_pdf_"
-                        },
-                        quranDailyProgressEntries = quranDailyAyahProgress,
-                        quranDailyProgressSummary = quranDailyProgressSummary,
-                        quranWeeklyProgress = quranWeeklyProgress
-                    )
-
-                    3 -> ProgressScreen(
-                        state = state,
-                        selectedSubTab = selectedProgressSubTab,
-                        onSelectSubTab = { viewModel.selectProgressSubTab(it) },
-                        buildShareCardInput = { viewModel.buildShareCardInput(it) },
-                        onToggleShareIncludeName = { inc ->
-                            viewModel.updateSettings(context) { it.copy(shareIncludeName = inc) }
-                        },
-                        onUpdateChallenge = { title, days ->
-                            viewModel.updateSettings(context) {
-                                it.copy(challengeTitle = title, challengeDays = days)
+                        3 -> MyLifeScreen(
+                            state = state,
+                            selectedSubTab = selectedLifeSubTab,
+                            onSelectSubTab = { viewModel.selectLifeSubTab(it) },
+                            onSaveRoutine = { id, title, start, end, days, rem ->
+                                viewModel.saveRoutine(id, title, start, end, days, rem)
+                            },
+                            onToggleRoutineToday = { viewModel.toggleRoutineToday(it) },
+                            onDeleteRoutine = { viewModel.deleteRoutine(it) },
+                            onSaveTask = { id, title, deadline, priority, cat, goalId ->
+                                viewModel.saveTask(id, title, deadline, priority, cat, goalId)
+                            },
+                            onToggleTaskDone = { viewModel.toggleTaskDone(it) },
+                            onDeleteTask = { viewModel.deleteTask(it) },
+                            onSaveGoal = { id, title, cat, deadline, manual, done ->
+                                viewModel.saveGoal(id, title, cat, deadline, manual, done)
+                            },
+                            onToggleGoalDone = { viewModel.toggleGoalDone(it) },
+                            onDeleteGoal = { viewModel.deleteGoal(it) },
+                            quranLastRead = quranLastRead,
+                            onStartFocusSession = { cat, mins, topic, surahNo, ayahNo, taskId ->
+                                viewModel.startFocusSession(
+                                    context = context,
+                                    category = cat,
+                                    plannedMinutes = mins,
+                                    topicTitle = topic,
+                                    relatedSurahNumber = surahNo,
+                                    relatedAyahNumber = ayahNo,
+                                    relatedTaskId = taskId,
+                                    onStarted = { activeFullScreen = "focus_session" }
+                                )
+                            },
+                            onOpenActiveFocusSession = { activeFullScreen = "focus_session" },
+                            onDeleteFocusSession = { viewModel.deleteFocusSession(it) },
+                            onUpdateFocusGoalMinutes = { viewModel.updateFocusGoalMinutes(it) },
+                            onUpdateSettings = { transform -> viewModel.updateSettings(context, transform) },
+                            onShowToast = { viewModel.showToast(it) },
+                            wellbeingState = wellbeingState,
+                            quranDailySummary = quranDailyProgressSummary,
+                            onRefreshWellbeing = { viewModel.refreshDigitalWellbeing(context) },
+                            onSetWellbeingEnabled = { enabled -> viewModel.setWellbeingEnabled(context, enabled) },
+                            onUpdateWellbeingDailyLimit = { mins -> viewModel.updateWellbeingDailyLimit(context, mins) },
+                            onSetWellbeingLimitReminderEnabled = { enabled ->
+                                viewModel.setWellbeingLimitReminderEnabled(enabled)
+                            },
+                            onDismissWellbeingBannerToday = { viewModel.dismissWellbeingBannerToday() },
+                            onResetWellbeingPreferences = { viewModel.resetWellbeingPreferences(context) },
+                            onUpdatePomodoroSettings = { en, fMin, sMin, lMin, cycles, autoBrk, snd, vib, brkRem ->
+                                viewModel.updatePomodoroSettings(
+                                    enabled = en,
+                                    focusMinutes = fMin,
+                                    shortBreakMinutes = sMin,
+                                    longBreakMinutes = lMin,
+                                    sessionsBeforeLongBreak = cycles,
+                                    autoStartBreak = autoBrk,
+                                    soundEnabled = snd,
+                                    vibrationEnabled = vib,
+                                    breakReminderEnabled = brkRem
+                                )
                             }
-                        },
-                        onSaveReview = { id, date, g, c, time, tasks, imp, note ->
-                            viewModel.saveReview(id, date, g, c, time, tasks, imp, note)
-                        },
-                        onDeleteReview = { viewModel.deleteReview(it) },
-                        onShowToast = { viewModel.showToast(it) },
-                        onOpenLifeGarden = {
-                            activeFullScreen = "garden_LIFE"
-                        },
-                        onOpenJannahGarden = {
-                            activeFullScreen = "garden_JANNAH"
-                        },
-                        onNavigateToModule = { tabIndex, subTabIndex ->
-                            viewModel.selectTab(tabIndex)
-                            when (tabIndex) {
-                                1 -> viewModel.selectLifeSubTab(subTabIndex)
-                                2 -> viewModel.selectAmalSubTab(subTabIndex)
-                                3 -> viewModel.selectProgressSubTab(subTabIndex)
-                            }
-                        },
-                        wellbeingState = wellbeingState,
-                        onSaveReviewEnhanced = { id, date, g, c, time, tasks, imp, note, mood, gratitude ->
-                            viewModel.saveReview(id, date, g, c, time, tasks, imp, note, mood, gratitude)
-                        },
-                        onConvertImprovementToTask = { viewModel.convertImprovementToTask(it) },
-                        onConvertImprovementToHabit = { viewModel.convertImprovementToHabit(it) }
-                    )
+                        )
 
-                    else -> ProfileScreen(
-                        state = state,
-                        backupPreview = backupPreview,
-                        onUpdateSettings = { transform -> viewModel.updateSettings(context, transform) },
-                        onExportBackupJson = { cb -> viewModel.exportBackupJson(cb) },
-                        onPreviewRestoreJson = { raw -> viewModel.previewRestoreJson(raw) },
-                        onConfirmRestore = { viewModel.confirmRestoreBackup(context) },
-                        onCancelRestorePreview = { viewModel.cancelRestorePreview() },
-                        onLoadDemoData = { viewModel.loadDemoData() },
-                        onResetAllData = { viewModel.resetAllData(context) },
-                        onTriggerOverlayTest = { viewModel.triggerInAppOverlayCheck() },
-                        onOpenAttribution = {
-                            attributionReturnScreen = null
-                            activeFullScreen = "audio_attribution"
-                        },
-                        onShowToast = { viewModel.showToast(it) }
-                    )
+                        else -> IslamicLearningHubScreen(
+                            academyStats = academyStats,
+                            academyProgress = academyProgress,
+                            todayDateKey = state.todayDate,
+                            onOpenAcademyLesson = { lessonId ->
+                                activeFullScreen = "academy_lesson_$lessonId"
+                            },
+                            onOpenFullAcademy = {
+                                activeFullScreen = "academy"
+                            },
+                            onOpenProphetLifestyle = {
+                                activeFullScreen = "prophet_lifestyle"
+                            }
+                        )
+                    }
                 }
             }
         }
-    }
     }
 
     // First-Launch Onboarding Modal (only shown once when onboardingCompleted == false)
@@ -1094,7 +1297,7 @@ fun DinlipiAppRoot(
             pendingItem = pending,
             onDoNow = {
                 viewModel.dismissOverlayNudge()
-                viewModel.navigateToModuleDestination(pending.targetTabIndex, pending.targetSubTabIndex)
+                navigateToLegacyModule(pending.targetTabIndex, pending.targetSubTabIndex)
             },
             onSnooze = {
                 viewModel.dismissOverlayNudge()

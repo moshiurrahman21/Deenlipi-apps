@@ -56,6 +56,7 @@ object FeatureFlags {
  */
 object BengaliFormat {
     private val bnDigits = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
+    private val arDigits = charArrayOf('٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩')
 
     val dhakaTimeZone: TimeZone = TimeZone.getTimeZone("Asia/Dhaka")
 
@@ -70,6 +71,24 @@ object BengaliFormat {
         }
         return sb.toString()
     }
+
+    /**
+     * Converts Western ASCII digits (0-9) to Eastern Arabic-Indic digits (٠-٩)
+     * for authentic Hijri year & date rendering (e.g., 1448 -> ١٤٤٨ هـ).
+     */
+    fun toArabicDigits(input: String): String {
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            if (ch in '0'..'9') {
+                sb.append(arDigits[ch - '0'])
+            } else {
+                sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    fun arabicNumber(value: Int): String = toArabicDigits(value.toString())
 
     fun number(value: Int): String = toBengaliDigits(value.toString())
 

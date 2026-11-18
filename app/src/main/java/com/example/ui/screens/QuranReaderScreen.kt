@@ -32,14 +32,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -142,9 +146,11 @@ fun QuranReaderScreen(
         onBack()
     }
 
-    // Settings dialog state
+    // Settings & reader UX state (Sprint 3.22: Full-Screen, Quick Translation & Word Meaning toggles)
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showGoToDialog by remember { mutableStateOf(false) }
+    var isFullScreen by remember { mutableStateOf(false) }
+    var showWordMeaning by remember { mutableStateOf(false) }
     var tempArabicSize by remember(goal.arabicFontSize) { mutableStateOf(goal.arabicFontSize) }
     var tempBengaliSize by remember(goal.bengaliFontSize) { mutableStateOf(goal.bengaliFontSize) }
     var tempShowTranslation by remember(goal.showTranslation) { mutableStateOf(goal.showTranslation) }
@@ -371,232 +377,388 @@ fun QuranReaderScreen(
         currentPlayingAyahIndex = -1
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // --- Top Bar ---
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp,
-            modifier = Modifier.fillMaxWidth()
+        Column(
+            modifier = Modifier.fillMaxSize()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("quran_reader_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "ফিরে যান",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Column(modifier = Modifier.padding(start = 4.dp)) {
-                        Text(
-                            text = surahDetail?.let { "${BengaliFormat.number(it.number)}. ${it.nameBn}" } ?: "কুরআন পাঠ",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = surahDetail?.let { "${it.meaningBn} • ${it.revelationTypeBn} • ${BengaliFormat.number(it.totalAyahs)} আয়াত" } ?: "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Audio toggle button
-                    IconButton(
-                        onClick = {
-                            if (isAudioBarVisible) {
-                                stopAudio()
-                            } else {
-                                isAudioBarVisible = true
-                                if (currentPlayingAyahIndex < 0) {
-                                    playAyahAudio(0)
-                                } else {
-                                    playAyahAudio(currentPlayingAyahIndex)
+            // --- Top Bar (hidden during Full-Screen Distraction-Free Reading) ---
+            if (!isFullScreen) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 4.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                IconButton(
+                                    onClick = onBack,
+                                    modifier = Modifier.testTag("quran_reader_back_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "ফিরে যান",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Column(modifier = Modifier.padding(start = 4.dp)) {
+                                    Text(
+                                        text = surahDetail?.let { "${BengaliFormat.number(it.number)}. ${it.nameBn}" } ?: "কুরআন পাঠ",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = surahDetail?.let { "${it.meaningBn} • ${it.revelationTypeBn} • ${BengaliFormat.number(it.totalAyahs)} আয়াত" } ?: "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
-                        },
-                        modifier = Modifier.testTag("quran_audio_toggle_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.VolumeUp,
-                            contentDescription = "তেলাওয়াত শুনুন",
-                            tint = if (isAudioBarVisible) SoftGold else MaterialTheme.colorScheme.primary
-                        )
-                    }
 
-                    // Direct Go To Surah/Ayah navigation button
-                    IconButton(
-                        onClick = { showGoToDialog = true },
-                        modifier = Modifier.testTag("quran_go_to_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MenuBook,
-                            contentDescription = "সরাসরি সূরা ও আয়াত নির্বাচন",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                // Audio toggle button
+                                IconButton(
+                                    onClick = {
+                                        if (isAudioBarVisible) {
+                                            stopAudio()
+                                        } else {
+                                            isAudioBarVisible = true
+                                            if (currentPlayingAyahIndex < 0) {
+                                                playAyahAudio(0)
+                                            } else {
+                                                playAyahAudio(currentPlayingAyahIndex)
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("quran_audio_toggle_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.VolumeUp,
+                                        contentDescription = "তেলাওয়াত শুনুন",
+                                        tint = if (isAudioBarVisible) SoftGold else MaterialTheme.colorScheme.primary
+                                    )
+                                }
 
-                    // Mode switch to 15-Line Hafezi Mus'haf (PDF)
-                    onOpenHafeziPdf?.let { openPdf ->
-                        OutlinedButton(
-                            onClick = {
-                                val targetPage = com.example.services.HafeziPageMapping.getStartPageForSurah(surahNumber)
-                                openPdf(targetPage)
-                            },
-                            modifier = Modifier
-                                .padding(start = 2.dp)
-                                .testTag("quran_reader_switch_to_pdf_btn"),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Text(
-                                text = "মুসহাফ PDF",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
+                                // Direct Go To Surah/Ayah navigation button
+                                IconButton(
+                                    onClick = { showGoToDialog = true },
+                                    modifier = Modifier.testTag("quran_go_to_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MenuBook,
+                                        contentDescription = "সরাসরি সূরা ও আয়াত নির্বাচন",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
 
-                    // Font settings button
-                    IconButton(
-                        onClick = { showSettingsDialog = true },
-                        modifier = Modifier.testTag("quran_font_settings_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.FormatSize,
-                            contentDescription = "ফন্ট সাইজ ও সেটিংস",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-        }
+                                // Mode switch to 15-Line Hafezi Mus'haf (PDF)
+                                onOpenHafeziPdf?.let { openPdf ->
+                                    OutlinedButton(
+                                        onClick = {
+                                            val targetPage = com.example.services.HafeziPageMapping.getStartPageForSurah(surahNumber)
+                                            openPdf(targetPage)
+                                        },
+                                        modifier = Modifier
+                                            .padding(start = 2.dp)
+                                            .testTag("quran_reader_switch_to_pdf_btn"),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        shape = RoundedCornerShape(16.dp)
+                                    ) {
+                                        Text(
+                                            text = "মুসহাফ PDF",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
 
-        // --- Main Content / Ayahs LazyColumn ---
-        val detail = surahDetail
-        if (detail == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-            }
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentPadding = PaddingValues(bottom = 120.dp)
-            ) {
-                // Header: Surah Name in Arabic & Bismillah
-                item {
-                    SurahHeaderCard(
-                        surah = detail,
-                        arabicFontStyleId = arabicFontStyleId,
-                        onOpenFullAudioLibrary = onOpenFullAudioLibrary
-                    )
-                }
-
-                itemsIndexed(detail.ayahs) { index, ayah ->
-                    val isPlaying = currentPlayingAyahIndex == index
-                    val isBookmarked = bookmarks.any { it.surahNumber == detail.number && it.ayahNumber == ayah.numberInSurah }
-                    val isReadToday = ayah.numberInSurah in todayReadAyahNumbers
-
-                    AyahCard(
-                        ayah = ayah,
-                        surahNumber = detail.number,
-                        surahNameBn = detail.nameBn,
-                        arabicFontSize = goal.arabicFontSize,
-                        arabicFontStyleId = arabicFontStyleId,
-                        bengaliFontSize = goal.bengaliFontSize,
-                        showTranslation = goal.showTranslation,
-                        isPlaying = isPlaying,
-                        isBookmarked = isBookmarked,
-                        isReadToday = isReadToday,
-                        onPlayClick = { playAyahAudio(index) },
-                        onBookmarkClick = {
-                            if (isBookmarked) {
-                                onToggleBookmark(detail.number, ayah.numberInSurah, detail.nameBn, "")
-                            } else {
-                                bookmarkDialogAyah = ayah
-                                bookmarkNoteText = ""
+                                // Font settings button
+                                IconButton(
+                                    onClick = { showSettingsDialog = true },
+                                    modifier = Modifier.testTag("quran_font_settings_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.FormatSize,
+                                        contentDescription = "ফন্ট সাইজ ও সেটিংস",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
-                        },
-                        onShareClick = {
-                            shareCardQuote = InspirationQuote(
-                                id = "ayah_${detail.number}_${ayah.numberInSurah}",
-                                arabicText = QuranService.formatAyahArabicForDisplay(detail.number, ayah.numberInSurah, ayah.textAr),
-                                bengaliText = ayah.textBn,
-                                sourceBn = "সূরা ${detail.nameBn}: আয়াত ${BengaliFormat.number(ayah.numberInSurah)}",
-                                category = QuoteCategory.QURAN
-                            )
-                        },
-                        onReadAction = {
-                            onRecordRead(detail.number, ayah.numberInSurah, detail.nameBn, detail.nameAr)
                         }
-                    )
-                }
 
-                // Surah navigation buttons at bottom
-                item {
-                    SurahFooterNavigation(
-                        currentSurahNumber = detail.number,
-                        onNavigateSurah = { newSurah ->
-                            stopAudio()
-                            onNavigateSurah(newSurah, 1)
+                        // Compact Quick Reading Controls (Translation, Word Meaning, Full-Screen)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = goal.showTranslation,
+                                onClick = {
+                                    onUpdateDisplaySettings(
+                                        goal.arabicFontSize,
+                                        goal.bengaliFontSize,
+                                        !goal.showTranslation
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = if (goal.showTranslation) "অনুবাদ: চালু" else "অনুবাদ: বন্ধ",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                modifier = Modifier.testTag("quran_quick_translation_toggle")
+                            )
+                            FilterChip(
+                                selected = showWordMeaning,
+                                onClick = { showWordMeaning = !showWordMeaning },
+                                label = {
+                                    Text(
+                                        text = if (showWordMeaning) "শব্দার্থ: চালু" else "শব্দার্থ",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                modifier = Modifier.testTag("quran_quick_word_meaning_toggle")
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            FilterChip(
+                                selected = isFullScreen,
+                                onClick = { isFullScreen = true },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Fullscreen,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = "পূর্ণ স্ক্রিন",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                modifier = Modifier.testTag("quran_reader_fullscreen_btn")
+                            )
                         }
+                    }
+                }
+            }
+
+            // --- Main Content / Ayahs LazyColumn ---
+            val detail = surahDetail
+            if (detail == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(bottom = 120.dp)
+                ) {
+                    // Header: Surah Name in Arabic & Bismillah
+                    item {
+                        SurahHeaderCard(
+                            surah = detail,
+                            arabicFontStyleId = arabicFontStyleId,
+                            onOpenFullAudioLibrary = onOpenFullAudioLibrary
+                        )
+                    }
+
+                    itemsIndexed(detail.ayahs) { index, ayah ->
+                        val isPlaying = currentPlayingAyahIndex == index
+                        val isBookmarked = bookmarks.any { it.surahNumber == detail.number && it.ayahNumber == ayah.numberInSurah }
+                        val isReadToday = ayah.numberInSurah in todayReadAyahNumbers
+
+                        AyahCard(
+                            ayah = ayah,
+                            surahNumber = detail.number,
+                            surahNameBn = detail.nameBn,
+                            arabicFontSize = goal.arabicFontSize,
+                            arabicFontStyleId = arabicFontStyleId,
+                            bengaliFontSize = goal.bengaliFontSize,
+                            showTranslation = goal.showTranslation,
+                            showWordMeaning = showWordMeaning,
+                            isPlaying = isPlaying,
+                            isBookmarked = isBookmarked,
+                            isReadToday = isReadToday,
+                            onPlayClick = { playAyahAudio(index) },
+                            onBookmarkClick = {
+                                if (isBookmarked) {
+                                    onToggleBookmark(detail.number, ayah.numberInSurah, detail.nameBn, "")
+                                } else {
+                                    bookmarkDialogAyah = ayah
+                                    bookmarkNoteText = ""
+                                }
+                            },
+                            onShareClick = {
+                                shareCardQuote = InspirationQuote(
+                                    id = "ayah_${detail.number}_${ayah.numberInSurah}",
+                                    arabicText = QuranService.formatAyahArabicForDisplay(detail.number, ayah.numberInSurah, ayah.textAr),
+                                    bengaliText = ayah.textBn,
+                                    sourceBn = "সূরা ${detail.nameBn}: আয়াত ${BengaliFormat.number(ayah.numberInSurah)}",
+                                    category = QuoteCategory.QURAN
+                                )
+                            },
+                            onReadAction = {
+                                onRecordRead(detail.number, ayah.numberInSurah, detail.nameBn, detail.nameAr)
+                            }
+                        )
+                    }
+
+                    // Surah navigation buttons at bottom
+                    item {
+                        SurahFooterNavigation(
+                            currentSurahNumber = detail.number,
+                            onNavigateSurah = { newSurah ->
+                                stopAudio()
+                                onNavigateSurah(newSurah, 1)
+                            }
+                        )
+                    }
+                }
+            }
+
+            // --- Persistent Audio Recitation Bar ---
+            if (isAudioBarVisible && surahDetail != null) {
+                val detailSurah = surahDetail!!
+                val currentAyahNumber = if (currentPlayingAyahIndex in detailSurah.ayahs.indices) {
+                    detailSurah.ayahs[currentPlayingAyahIndex].numberInSurah
+                } else 1
+
+                AudioPlayerBottomBar(
+                    surahNameBn = detailSurah.nameBn,
+                    ayahNumber = currentAyahNumber,
+                    totalAyahs = detailSurah.totalAyahs,
+                    isPlaying = isAudioPlaying,
+                    isBuffering = isAudioBuffering,
+                    errorMessageBn = ayahAudioErrorBn,
+                    autoAdvance = autoAdvance,
+                    onPlayPause = { togglePlayPause() },
+                    onPrevious = {
+                        if (currentPlayingAyahIndex > 0) {
+                            playAyahAudio(currentPlayingAyahIndex - 1)
+                        }
+                    },
+                    onNext = {
+                        if (currentPlayingAyahIndex + 1 < detailSurah.ayahs.size) {
+                            playAyahAudio(currentPlayingAyahIndex + 1)
+                        }
+                    },
+                    onToggleAutoAdvance = { autoAdvance = !autoAdvance },
+                    onClose = { stopAudio() }
+                )
+            }
+        }
+
+        // Full-Screen Exit Floating Pill (only visible when Full-Screen reading is active)
+        if (isFullScreen) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(12.dp)
+                    .clickable { isFullScreen = false }
+                    .testTag("quran_reader_exit_fullscreen_btn")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.FullscreenExit,
+                        contentDescription = "পূর্ণ স্ক্রিন বন্ধ",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "সাধারণ ভিউ",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
         }
 
-        // --- Persistent Audio Recitation Bar ---
-        if (isAudioBarVisible && surahDetail != null) {
-            val detailSurah = surahDetail!!
-            val currentAyahNumber = if (currentPlayingAyahIndex in detailSurah.ayahs.indices) {
-                detailSurah.ayahs[currentPlayingAyahIndex].numberInSurah
-            } else 1
-
-            AudioPlayerBottomBar(
-                surahNameBn = detailSurah.nameBn,
-                ayahNumber = currentAyahNumber,
-                totalAyahs = detailSurah.totalAyahs,
-                isPlaying = isAudioPlaying,
-                isBuffering = isAudioBuffering,
-                errorMessageBn = ayahAudioErrorBn,
-                autoAdvance = autoAdvance,
-                onPlayPause = { togglePlayPause() },
-                onPrevious = {
-                    if (currentPlayingAyahIndex > 0) {
-                        playAyahAudio(currentPlayingAyahIndex - 1)
-                    }
-                },
-                onNext = {
-                    if (currentPlayingAyahIndex + 1 < detailSurah.ayahs.size) {
-                        playAyahAudio(currentPlayingAyahIndex + 1)
-                    }
-                },
-                onToggleAutoAdvance = { autoAdvance = !autoAdvance },
-                onClose = { stopAudio() }
-            )
+        // Reference-Image Inspired Floating Quick Arabic Font +/- Controls (Right Edge)
+        Surface(
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = 4.dp,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 8.dp)
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp)
+            ) {
+                IconButton(
+                    onClick = {
+                        val nextSize = (goal.arabicFontSize + 2f).coerceAtMost(42f)
+                        onUpdateDisplaySettings(nextSize, goal.bengaliFontSize, goal.showTranslation)
+                    },
+                    modifier = Modifier
+                        .size(36.dp)
+                        .testTag("quran_font_plus_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "আরবি ফন্ট বড় করুন",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                HorizontalDivider(
+                    modifier = Modifier.width(20.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                IconButton(
+                    onClick = {
+                        val nextSize = (goal.arabicFontSize - 2f).coerceAtLeast(20f)
+                        onUpdateDisplaySettings(nextSize, goal.bengaliFontSize, goal.showTranslation)
+                    },
+                    modifier = Modifier
+                        .size(36.dp)
+                        .testTag("quran_font_minus_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Remove,
+                        contentDescription = "আরবি ফন্ট ছোট করুন",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
     }
 
@@ -916,6 +1078,7 @@ private fun SurahHeaderCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AyahCard(
     ayah: Ayah,
@@ -925,6 +1088,7 @@ private fun AyahCard(
     arabicFontStyleId: String = QuranArabicScriptStyle.INDOPAK.id,
     bengaliFontSize: Float,
     showTranslation: Boolean,
+    showWordMeaning: Boolean = false,
     isPlaying: Boolean,
     isBookmarked: Boolean,
     isReadToday: Boolean = false,
@@ -1084,6 +1248,56 @@ private fun AyahCard(
                     .padding(vertical = 4.dp)
             )
 
+            // Optional Verified Word-by-Word Bengali Meaning (Reference-Image Inspired RTL Chips)
+            if (showWordMeaning) {
+                val wordPairs = remember(surahNumber, ayah.numberInSurah) {
+                    getVerifiedWordByWordMeanings(surahNumber, ayah.numberInSurah)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                if (wordPairs.isNotEmpty()) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        wordPairs.forEach { (wordAr, meaningBn) ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = wordAr,
+                                        style = arabicTextStyle(
+                                            fontSize = 18.sp,
+                                            styleId = arabicFontStyleId,
+                                            lineHeightMultiplier = 1.6f
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = meaningBn,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "শব্দে-শব্দে অর্থ (বর্তমানে সূরা ফাতিহা ও ইখলাসে উপলব্ধ — অন্যান্য সূরার আলেম-যাচাইকৃত শব্দার্থ ক্রমান্বয়ে যুক্ত হচ্ছে)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                    )
+                }
+            }
+
             // Bengali Translation (Muhiuddin Khan)
             if (showTranslation && ayah.textBn.isNotBlank()) {
                 Spacer(modifier = Modifier.height(10.dp))
@@ -1098,6 +1312,29 @@ private fun AyahCard(
                 )
             }
         }
+    }
+}
+
+private fun getVerifiedWordByWordMeanings(surahNumber: Int, ayahNumber: Int): List<Pair<String, String>> {
+    return when (surahNumber) {
+        1 -> when (ayahNumber) {
+            1 -> listOf("بِسْمِ" to "নামে", "اللَّهِ" to "আল্লাহর", "الرَّحْمَٰنِ" to "পরম করুণাময়", "الرَّحِيمِ" to "অতি দয়ালু")
+            2 -> listOf("الْحَمْدُ" to "সকল প্রশংসা", "لِلَّهِ" to "আল্লাহর জন্য", "رَبِّ" to "প্রতিপালক", "الْعَالَمِينَ" to "সকল জগতের")
+            3 -> listOf("الرَّحْمَٰنِ" to "পরম করুণাময়", "الرَّحِيمِ" to "অতি দয়ালু")
+            4 -> listOf("مَالِكِ" to "মালিক/অধিপতি", "يَوْمِ" to "দিনের", "الدِّينِ" to "বিচার/প্রতিদান")
+            5 -> listOf("إِيَّاكَ" to "কেবল আপনারই", "نَعْبُدُ" to "আমরা ইবাদত করি", "وَإِيَّاكَ" to "এবং কেবল আপনারই", "نَسْتَعِينُ" to "সাহায্য চাই")
+            6 -> listOf("اهْدِنَا" to "আমাদের পথ দেখান", "الصِّرَاطَ" to "পথ", "الْمُسْتَقِيمَ" to "সরল-সঠিক")
+            7 -> listOf("صِرَاطَ" to "পথ", "الَّذِينَ" to "তাদের", "أَنْعَمْتَ" to "অনুগ্রহ করেছেন", "عَلَيْهِمْ" to "তাদের উপর", "غَيْرِ" to "নয়", "الْمَغْضُوبِ" to "ক্রোধভাজন", "وَلَا" to "এবং নয়", "الضَّالِّينَ" to "পথভ্রষ্ট")
+            else -> emptyList()
+        }
+        112 -> when (ayahNumber) {
+            1 -> listOf("قُلْ" to "বলুন", "هُوَ" to "তিনি", "اللَّهُ" to "আল্লাহ", "أَحَدٌ" to "এক ও অদ্বিতীয়")
+            2 -> listOf("اللَّهُ" to "আল্লাহ", "الصَّمَدُ" to "অমুখাপেক্ষী")
+            3 -> listOf("لَمْ" to "না", "يَلِدْ" to "জন্ম দিয়েছেন", "وَلَمْ" to "এবং না", "يُولَدْ" to "জন্মগ্রহণ করেছেন")
+            4 -> listOf("وَلَمْ" to "এবং না", "يَكُنْ" to "আছেন", "لَهُ" to "তাঁর", "كُفُوًا" to "সমতুল্য", "أَحَدٌ" to "কেউ")
+            else -> emptyList()
+        }
+        else -> emptyList()
     }
 }
 

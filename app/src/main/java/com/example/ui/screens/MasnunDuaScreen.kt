@@ -55,12 +55,16 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import java.util.Calendar
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -86,9 +90,30 @@ fun MasnunDuaScreen(
     onAddDuaToAmal: (dua: MasnunDuaItem, dailyTarget: Int, updateIfExists: Boolean) -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
+    val todayKey = remember { BengaliFormat.todayDateKey() }
+    val dayOfYear = remember { Calendar.getInstance(BengaliFormat.dhakaTimeZone).get(Calendar.DAY_OF_YEAR) }
+    val dailyDua = remember(dayOfYear) { MasnunDuaService.getDailyDua(dayOfYear) }
+
+    val readPrefs = remember { context.getSharedPreferences("dinlipi_dua_read_prefs", android.content.Context.MODE_PRIVATE) }
+    val readTodayIds = remember(todayKey) {
+        val saved = readPrefs.getStringSet("read_$todayKey", emptySet()) ?: emptySet()
+        mutableStateMapOf<String, Boolean>().apply { saved.forEach { put(it, true) } }
+    }
+    val duaTapCounts = remember(todayKey) {
+        mutableStateMapOf<String, Int>().apply {
+            MasnunDuaService.verifiedDuas.forEach { d ->
+                val c = readPrefs.getInt("cnt_${todayKey}_${d.id}", 0)
+                if (c > 0) put(d.id, c)
+            }
+        }
+    }
+
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<DuaCategory?>(null) }
     var favoritesOnly by remember { mutableStateOf(false) }
+    var showBengaliMeaning by remember { mutableStateOf(true) }
+    var arabicFontSizeSp by remember { mutableFloatStateOf(21f) }
 
     var detailDua by remember { mutableStateOf<MasnunDuaItem?>(null) }
     var targetDialogDua by remember { mutableStateOf<MasnunDuaItem?>(null) }
@@ -225,6 +250,47 @@ fun MasnunDuaScreen(
                 }
             }
 
+            // Reading Controls Strip: Bengali Meaning Toggle + Arabic Font Size (+/-)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = showBengaliMeaning,
+                    onClick = { showBengaliMeaning = !showBengaliMeaning },
+                    label = {
+                        Text(
+                            text = if (showBengaliMeaning) "বাংলা অর্থ: চালু" else "বাংলা অর্থ: লুকানো",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    },
+                    modifier = Modifier.testTag("dua_toggle_meaning_btn")
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "আরবি: ${BengaliFormat.number(arabicFontSizeSp.toInt())}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = { arabicFontSizeSp = (arabicFontSizeSp - 2f).coerceAtLeast(16f) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier.height(30.dp).testTag("dua_font_minus")
+                    ) { Text("A−", style = MaterialTheme.typography.labelSmall) }
+                    OutlinedButton(
+                        onClick = { arabicFontSizeSp = (arabicFontSizeSp + 2f).coerceAtMost(32f) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier.height(30.dp).testTag("dua_font_plus")
+                    ) { Text("A+", style = MaterialTheme.typography.labelSmall) }
+                }
+            }
+
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -232,6 +298,57 @@ fun MasnunDuaScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Daily Dua Spotlight Card
+                if (searchQuery.isBlank() && selectedCategory == null && !favoritesOnly) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("dua_daily_spotlight")
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "আজকের নির্বাচিত মাসনূন দোয়া",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    TextButton(
+                                        onClick = { detailDua = dailyDua },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                    ) { Text("পড়ুন →", style = MaterialTheme.typography.labelSmall) }
+                                }
+                                Text(
+                                    text = dailyDua.titleBn,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = dailyDua.arabicText,
+                                    style = arabicTextStyle(fontSize = 19.sp, styleId = arabicFontStyleId),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    text = "সূত্র: ${dailyDua.referenceBn} (${dailyDua.hadithGradingBn})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 item {
                     Surface(
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
@@ -250,7 +367,7 @@ fun MasnunDuaScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "প্রাথমিক হাদিসগ্রন্থ ও কুরআন থেকে যাচাইকৃত মাসনূন দোয়া — অফলাইনে সম্পূর্ণ পাঠযোগ্য।",
+                                text = "প্রাথমিক হাদিসগ্রন্থ ও কুরআন থেকে সংকলিত ${BengaliFormat.number(MasnunDuaService.verifiedDuas.size)}টি মাসনূন দোয়া — অফলাইনে সম্পূর্ণ পাঠযোগ্য।",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
@@ -308,11 +425,33 @@ fun MasnunDuaScreen(
                     items(filteredDuas, key = { it.id }) { dua ->
                         val isFavorite = dua.id in favoriteDuaIds
                         val linkedHabit = linkedHabitsByDuaId[dua.id]
+                        val isReadToday = readTodayIds[dua.id] == true
+                        val currentCount = duaTapCounts[dua.id] ?: 0
                         DuaLibraryCard(
                             dua = dua,
                             isFavorite = isFavorite,
                             linkedHabit = linkedHabit,
                             arabicFontStyleId = arabicFontStyleId,
+                            arabicFontSizeSp = arabicFontSizeSp,
+                            showBengaliMeaning = showBengaliMeaning,
+                            isReadToday = isReadToday,
+                            readCount = currentCount,
+                            onToggleReadToday = {
+                                val next = !isReadToday
+                                readTodayIds[dua.id] = next
+                                val set = readTodayIds.filterValues { it }.keys.toSet()
+                                readPrefs.edit().putStringSet("read_$todayKey", set).apply()
+                            },
+                            onIncrementCount = {
+                                val nextCnt = currentCount + 1
+                                duaTapCounts[dua.id] = nextCnt
+                                readPrefs.edit().putInt("cnt_${todayKey}_${dua.id}", nextCnt).apply()
+                                if (nextCnt >= dua.recommendedDailyTarget) {
+                                    readTodayIds[dua.id] = true
+                                    val set = readTodayIds.filterValues { it }.keys.toSet()
+                                    readPrefs.edit().putStringSet("read_$todayKey", set).apply()
+                                }
+                            },
                             onToggleFavorite = { onToggleFavorite(dua.id) },
                             onViewDetails = { detailDua = dua },
                             onOpenAddToAmal = { targetDialogDua = dua },
@@ -390,6 +529,12 @@ private fun DuaLibraryCard(
     isFavorite: Boolean,
     linkedHabit: HabitEntity?,
     arabicFontStyleId: String,
+    arabicFontSizeSp: Float = 21f,
+    showBengaliMeaning: Boolean = true,
+    isReadToday: Boolean = false,
+    readCount: Int = 0,
+    onToggleReadToday: () -> Unit = {},
+    onIncrementCount: () -> Unit = {},
     onToggleFavorite: () -> Unit,
     onViewDetails: () -> Unit,
     onOpenAddToAmal: () -> Unit,
@@ -494,7 +639,7 @@ private fun DuaLibraryCard(
                 Text(
                     text = dua.arabicText,
                     style = arabicTextStyle(
-                        fontSize = 21.sp,
+                        fontSize = arabicFontSizeSp.sp,
                         styleId = arabicFontStyleId
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
@@ -520,20 +665,22 @@ private fun DuaLibraryCard(
                 color = MaterialTheme.colorScheme.onSurface
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            if (showBengaliMeaning) {
+                Spacer(modifier = Modifier.height(8.dp))
 
-            // Separate meaning
-            Text(
-                text = "অর্থ:",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.secondary
-            )
-            Text(
-                text = dua.meaningBn,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                // Separate meaning
+                Text(
+                    text = "অর্থ:",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    text = dua.meaningBn,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -549,6 +696,21 @@ private fun DuaLibraryCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                FilterChip(
+                    selected = isReadToday,
+                    onClick = onToggleReadToday,
+                    label = { Text(if (isReadToday) "✓ পড়া হয়েছে" else "পড়া চিহ্নিত করুন") },
+                    modifier = Modifier.testTag("dua_read_${dua.id}")
+                )
+                if (dua.recommendedDailyTarget > 1) {
+                    OutlinedButton(
+                        onClick = onIncrementCount,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("dua_count_${dua.id}")
+                    ) {
+                        Text("+১ (${BengaliFormat.number(readCount)}/${BengaliFormat.number(dua.recommendedDailyTarget)})")
+                    }
+                }
                 OutlinedButton(
                     onClick = onViewDetails,
                     modifier = Modifier.testTag("dua_detail_${dua.id}")

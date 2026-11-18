@@ -306,7 +306,7 @@ fun MonthlyPrayerCalendarDialog(
                                             else -> "ডিফল্ট (০ দিন)"
                                         }
                                         Text(
-                                            text = "বর্তমান সমন্বয়: $offsetSign",
+                                            text = "বর্তমান সমন্বয়: $offsetSign • ${IslamicCalendarService.HIJRI_MOON_SIGHTING_NOTE_BN}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -409,7 +409,7 @@ private fun SelectedDayPrayerScheduleCard(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = day.hijri.formattedBn,
+                    text = "${day.hijri.formattedBn} (${day.hijri.arabicYearFormatted})",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = SoftGold
