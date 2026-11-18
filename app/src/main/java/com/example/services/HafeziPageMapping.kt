@@ -114,6 +114,24 @@ object HafeziPageMapping {
         return SURAH_START_PAGES[surahNumber] ?: FIRST_QURAN_PDF_PAGE
     }
 
+    /**
+     * Converts a printed 15-Line Hafezi Mushaf Quran page number (1..611)
+     * into the exact 1-based PDF page number (3..613) accounting for Cover (1) & Adab (2).
+     */
+    fun mushafPageToPdfPage(mushafPage: Int): Int {
+        val clamped = mushafPage.coerceIn(1, TOTAL_QURAN_PAGES)
+        return (clamped + FIRST_QURAN_PDF_PAGE - 1).coerceIn(FIRST_QURAN_PDF_PAGE, LAST_QURAN_PDF_PAGE)
+    }
+
+    /**
+     * Converts a 1-based PDF page number (1..614) into the printed Mushaf Quran page number (1..611),
+     * or returns null for Cover (1), Adab/Intro (2), or Khatam Dua (614).
+     */
+    fun pdfPageToMushafPage(pdfPage: Int): Int? {
+        if (pdfPage !in FIRST_QURAN_PDF_PAGE..LAST_QURAN_PDF_PAGE) return null
+        return pdfPage - FIRST_QURAN_PDF_PAGE + 1
+    }
+
     fun getSurahsForPage(pdfPage: Int, surahsMeta: List<SurahMeta>): List<SurahMeta> {
         if (pdfPage !in FIRST_QURAN_PDF_PAGE..LAST_QURAN_PDF_PAGE) return emptyList()
         // Surahs starting on or spanning this page

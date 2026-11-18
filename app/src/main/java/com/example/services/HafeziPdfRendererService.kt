@@ -71,12 +71,15 @@ object HafeziPdfRendererService {
      * MUST be called under [mutex] lock to avoid race conditions.
      */
     private fun ensureRendererInternal(context: Context): Int {
-        if (renderer != null && pfd != null) {
+        val targetFile = File(context.filesDir, LOCAL_FILE_NAME)
+        if (renderer != null && pfd != null && targetFile.exists() && targetFile.length() > 10_000_000L) {
             return cachedTotalPages
+        }
+        if (renderer != null || pfd != null) {
+            closeRendererOnly()
         }
 
         try {
-            val targetFile = File(context.filesDir, LOCAL_FILE_NAME)
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val isAlreadyReady = prefs.getBoolean("pdf_copied_ready", false)
 

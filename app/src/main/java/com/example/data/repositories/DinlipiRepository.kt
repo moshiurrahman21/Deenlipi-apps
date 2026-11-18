@@ -120,6 +120,39 @@ class DinlipiRepository(private val dao: DinlipiDao) {
             }
         }
         ensureDefaultDhikrsSeeded(dao)
+
+        // Safe one-time migration of legacy AppSettingsEntity.tasbihCount into Unified Digital Tasbih (DhikrEntity)
+        val latestSettings = dao.getSettingsOnce()
+        if (latestSettings != null && latestSettings.tasbihCount > 0) {
+            val allDhikrs = dao.getAllDhikrsOnce()
+            val targetDhikr = allDhikrs.firstOrNull {
+                it.nameBn.equals(latestSettings.tasbihPhrase.trim(), ignoreCase = true)
+            } ?: allDhikrs.firstOrNull()
+            if (targetDhikr != null) {
+                val migratedCount = latestSettings.tasbihCount
+                dao.upsertDhikr(
+                    targetDhikr.copy(
+                        currentCount = targetDhikr.currentCount + migratedCount,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+                dao.upsertTasbihSession(
+                    TasbihSessionEntity(
+                        dhikrId = targetDhikr.id,
+                        dhikrNameBn = targetDhikr.nameBn,
+                        date = BengaliFormat.todayDateKey(),
+                        count = migratedCount,
+                        target = latestSettings.tasbihTarget.coerceAtLeast(1)
+                    )
+                )
+                dao.upsertSettings(
+                    latestSettings.copy(
+                        tasbihCount = 0,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
     }
 
     suspend fun getSettings(): AppSettingsEntity {
@@ -743,6 +776,39 @@ class DinlipiRepository(private val dao: DinlipiDao) {
         )
         dao.clearAllUserDataAndSeedDefaultHabit(defaultHabit, resetSettings)
         ensureDefaultDhikrsSeeded(dao)
+
+        // Safe one-time migration of legacy AppSettingsEntity.tasbihCount into Unified Digital Tasbih (DhikrEntity)
+        val latestSettings = dao.getSettingsOnce()
+        if (latestSettings != null && latestSettings.tasbihCount > 0) {
+            val allDhikrs = dao.getAllDhikrsOnce()
+            val targetDhikr = allDhikrs.firstOrNull {
+                it.nameBn.equals(latestSettings.tasbihPhrase.trim(), ignoreCase = true)
+            } ?: allDhikrs.firstOrNull()
+            if (targetDhikr != null) {
+                val migratedCount = latestSettings.tasbihCount
+                dao.upsertDhikr(
+                    targetDhikr.copy(
+                        currentCount = targetDhikr.currentCount + migratedCount,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+                dao.upsertTasbihSession(
+                    TasbihSessionEntity(
+                        dhikrId = targetDhikr.id,
+                        dhikrNameBn = targetDhikr.nameBn,
+                        date = BengaliFormat.todayDateKey(),
+                        count = migratedCount,
+                        target = latestSettings.tasbihTarget.coerceAtLeast(1)
+                    )
+                )
+                dao.upsertSettings(
+                    latestSettings.copy(
+                        tasbihCount = 0,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
     }
 
     // --- Prayer Records ---

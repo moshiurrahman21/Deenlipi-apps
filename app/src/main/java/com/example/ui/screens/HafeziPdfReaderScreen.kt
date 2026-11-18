@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -116,8 +118,18 @@ fun HafeziPdfReaderScreen(
 
     val surahsMeta = remember { QuranService.getSurahsMeta(context) }
 
-    var currentPage by rememberSaveable {
-        mutableIntStateOf(initialPage ?: HafeziPdfRendererService.getLastReadPage(context))
+    // Keyed on initialPage so jumping to a new Surah/page never retains stale page state
+    var currentPage by rememberSaveable(initialPage) {
+        mutableIntStateOf(
+            (initialPage ?: HafeziPdfRendererService.getLastReadPage(context))
+                .coerceIn(1, HafeziPageMapping.TOTAL_PDF_PAGES)
+        )
+    }
+
+    LaunchedEffect(initialPage) {
+        if (initialPage != null) {
+            currentPage = initialPage.coerceIn(1, HafeziPageMapping.TOTAL_PDF_PAGES)
+        }
     }
 
     var renderedBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -784,26 +796,90 @@ fun HafeziJumpDialog(
                 // Tab Content
                 when (selectedTab) {
                     0 -> {
-                        // Direct Page Number Input
+                        // Direct Page Number Input — supports both PDF Page (1..614) & Printed Mushaf Page (1..611)
+                        var useMushafPageMode by remember { mutableStateOf(false) }
+                        val maxPage = if (useMushafPageMode) HafeziPageMapping.TOTAL_QURAN_PAGES else HafeziPageMapping.TOTAL_PDF_PAGES
+                        val maxPageBn = BengaliFormat.number(maxPage)
+
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(24.dp),
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 20.dp, vertical = 14.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
                                 text = "নির্দিষ্ট পৃষ্ঠা নম্বরে যান",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
+
+                            // Toggle between PDF Page (1..614) and Printed Mushaf Page (1..611)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    onClick = {
+                                        useMushafPageMode = false
+                                        inputError = null
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (!useMushafPageMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.testTag("jump_mode_pdf_btn")
+                                ) {
+                                    Text(
+                                        text = "PDF (১–৬১৪)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (!useMushafPageMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                                Surface(
+                                    onClick = {
+                                        useMushafPageMode = true
+                                        inputError = null
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (useMushafPageMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.testTag("jump_mode_mushaf_btn")
+                                ) {
+                                    Text(
+                                        text = "মুসহাফ (১–৬১১)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (useMushafPageMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+
                             Text(
-                                text = "১ থেকে ৬১৪ পর্যন্ত যেকোনো পৃষ্ঠা নম্বর লিখুন",
+                                text = if (useMushafPageMode) {
+                                    "মুসহাফের ১–$maxPageBn পৃষ্ঠা (পৃষ্ঠা ১ = PDF ৩)"
+                                } else {
+                                    "১ থেকে $maxPageBn পর্যন্ত পৃষ্ঠা নম্বর লিখুন"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
                             )
-                            Spacer(modifier = Modifier.height(20.dp))
+
+                            fun submitJump() {
+                                val page = parseBengaliOrEnglishNumber(inputPageText)
+                                if (page != null && page in 1..maxPage) {
+                                    val resolvedPdfPage = if (useMushafPageMode) {
+                                        HafeziPageMapping.mushafPageToPdfPage(page)
+                                    } else {
+                                        page
+                                    }
+                                    onSelectPage(resolvedPdfPage)
+                                } else {
+                                    inputError = "অনুগ্রহ করে ১ থেকে $maxPageBn এর মধ্যে সঠিক নম্বর দিন।"
+                                }
+                            }
 
                             OutlinedTextField(
                                 value = inputPageText,
@@ -811,21 +887,14 @@ fun HafeziJumpDialog(
                                     inputPageText = it
                                     inputError = null
                                 },
-                                label = { Text("পৃষ্ঠা নম্বর") },
+                                label = { Text(if (useMushafPageMode) "মুসহাফ পৃষ্ঠা নম্বর" else "পৃষ্ঠা নম্বর") },
                                 placeholder = { Text("যেমন: ৪৫ বা 45") },
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Number,
                                     imeAction = ImeAction.Go
                                 ),
                                 keyboardActions = KeyboardActions(
-                                    onGo = {
-                                        val page = parseBengaliOrEnglishNumber(inputPageText)
-                                        if (page != null && page in 1..HafeziPageMapping.TOTAL_PDF_PAGES) {
-                                            onSelectPage(page)
-                                        } else {
-                                            inputError = "অনুগ্রহ করে ১ থেকে ৬১৪ এর মধ্যে সঠিক নম্বর দিন।"
-                                        }
-                                    }
+                                    onGo = { submitJump() }
                                 ),
                                 isError = inputError != null,
                                 singleLine = true,
@@ -835,7 +904,6 @@ fun HafeziJumpDialog(
                             )
 
                             if (inputError != null) {
-                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = inputError!!,
                                     style = MaterialTheme.typography.bodySmall,
@@ -843,17 +911,8 @@ fun HafeziJumpDialog(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(24.dp))
-
                             Button(
-                                onClick = {
-                                    val page = parseBengaliOrEnglishNumber(inputPageText)
-                                    if (page != null && page in 1..HafeziPageMapping.TOTAL_PDF_PAGES) {
-                                        onSelectPage(page)
-                                    } else {
-                                        inputError = "অনুগ্রহ করে ১ থেকে ৬১৪ এর মধ্যে সঠিক নম্বর দিন।"
-                                    }
-                                },
+                                onClick = { submitJump() },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("jump_page_submit_btn"),

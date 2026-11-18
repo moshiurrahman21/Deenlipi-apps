@@ -2,33 +2,55 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// ─── Dinlipi Design System — Light Theme Tokens ───────────────────────────────
-val DeepEmerald       = Color(0xFF123B30)
-val PrimaryGreen      = Color(0xFF008F68)   // Refined vibrant emerald #008F68
-val SoftGold          = Color(0xFFD7BE82)
-val SoftGoldDark      = Color(0xFFB59854)
-val OffWhite          = Color(0xFFF7F8F4)
-val LightGreen        = Color(0xFFE9F0E9)
-val LightGreenBorder  = Color(0xFFD2E0D4)
-val DarkText          = Color(0xFF24332B)
-val MutedText         = Color(0xFF566B60)
-val SupportAmber      = Color(0xFFC9774F)
-val SupportAmberLight = Color(0xFFF9ECE5)
-val CardWhite         = Color(0xFFFFFFFF)
-val DangerRed         = Color(0xFFB84A39)
+// ─── Sprint 3.21 — Dinlipi Unified Minimalist Islamic Design System ───────────
+// Light Theme Core: Background #FAF7EE, Primary Text #26382D, Accent #52765B
+val MushafParchment       = Color(0xFFFAF7EE)   // Warm calm Mushaf background
+val MushafTextPrimary     = Color(0xFF26382D)   // Deep forest green primary text
+val MushafAccentGreen     = Color(0xFF52765B)   // Calm sage-emerald primary accent
+val MushafGoldLine        = Color(0xFFB8964A)   // Subtle Islamic gold accent
+val MushafCardBg          = Color(0xFFFFFDF8)   // Crisp warm white card surface
+val MushafSurfaceVariant  = Color(0xFFF1EDE1)   // Gentle tinted parchment surface
+val MushafBorderSoft      = Color(0xFFE2DCCB)   // Soft parchment hairline border
 
-// ─── Dark Theme Tokens ────────────────────────────────────────────────────────
-val DarkSurface          = Color(0xFF0D1F18)   // Very dark emerald base
-val DarkSurfaceVariant   = Color(0xFF162B22)   // Slightly lighter surface
-val DarkCard             = Color(0xFF162B22)   // Card background in dark mode
-val DarkCardBorder       = Color(0xFF264536)
-val DarkPrimaryGreen     = Color(0xFF00C98F)   // Brighter green accent for dark background
-val DarkSoftGold         = Color(0xFFE8CE92)   // Warm soft gold
-val DarkTextPrimary      = Color(0xFFE8F0EA)   // Near-white primary text
-val DarkTextSecondary    = Color(0xFF8FA898)   // Muted secondary text
-val DarkLightGreen       = Color(0xFF1D362B)   // Container equivalent in dark
-val DarkLightGreenBorder = Color(0xFF264536)
-val DarkSupportAmber     = Color(0xFFD98558)
-val DarkSupportAmberLight = Color(0xFF2E1F16)
-val DarkDangerRed        = Color(0xFFCF6B5C)
-val DarkDeepEmerald      = Color(0xFF00C98F)   // Accent in dark mode
+// Dark Theme Core: Background #131518, Primary Text #F3F0E8, Accent Soft Green
+val MushafDarkBg          = Color(0xFF131518)   // Calm near-black background
+val MushafDarkSurface     = Color(0xFF1B1E23)   // Elevated dark card surface
+val MushafDarkCard        = Color(0xFF1E2227)   // Card container in dark mode
+val MushafDarkTextPrimary = Color(0xFFF3F0E8)   // Warm off-white primary text
+val MushafDarkTextMuted   = Color(0xFFA3ACA6)   // Calm muted secondary text
+val MushafDarkAccent      = Color(0xFF73A37D)   // Soft sage-green accent in dark
+val MushafDarkBorder      = Color(0xFF2B3138)   // Subtle hairline dark border
+val MushafDarkGold        = Color(0xFFD5B773)   // Warm muted gold in dark mode
+
+// ─── Backward-Compatible Semantic Aliases (Harmonized across all screens) ─────
+val DeepEmerald           = Color(0xFF1F3529)   // Rich calm forest green (aligned with #26382D)
+val PrimaryGreen          = MushafAccentGreen   // #52765B
+val SoftGold              = Color(0xFFCBB06E)   // Refined understated gold
+val SoftGoldDark          = Color(0xFFA68A47)
+val OffWhite              = MushafParchment     // #FAF7EE
+val LightGreen            = Color(0xFFEBEFE9)   // Calm sage tint container
+val LightGreenBorder      = MushafBorderSoft    // #E2DCCB
+val DarkText              = MushafTextPrimary   // #26382D
+val MutedText             = Color(0xFF596C60)   // Accessible muted forest gray
+val SupportAmber          = Color(0xFFB86B43)   // Calm terracotta warning accent
+val SupportAmberLight     = Color(0xFFF8EDE6)
+val CardWhite             = MushafCardBg        // #FFFDF8
+val DangerRed             = Color(0xFFB54738)   // Forbidden-time / alert red
+val ForbiddenBgLight      = Color(0xFFFDF0ED)
+val ForbiddenBgDark       = Color(0xFF2B1A19)
+
+// ─── Dark Theme Semantic Aliases ──────────────────────────────────────────────
+val DarkSurface           = MushafDarkBg        // #131518
+val DarkSurfaceVariant    = Color(0xFF23282E)
+val DarkCard              = MushafDarkCard      // #1E2227
+val DarkCardBorder        = MushafDarkBorder    // #2B3138
+val DarkPrimaryGreen      = MushafDarkAccent    // #73A37D
+val DarkSoftGold          = MushafDarkGold      // #D5B773
+val DarkTextPrimary       = MushafDarkTextPrimary // #F3F0E8
+val DarkTextSecondary     = MushafDarkTextMuted // #A3ACA6
+val DarkLightGreen        = Color(0xFF213026)   // Calm dark sage container
+val DarkLightGreenBorder  = MushafDarkBorder    // #2B3138
+val DarkSupportAmber      = Color(0xFFD6885E)
+val DarkSupportAmberLight = Color(0xFF2B201A)
+val DarkDangerRed         = Color(0xFFDC7467)
+val DarkDeepEmerald       = MushafDarkAccent    // #73A37D

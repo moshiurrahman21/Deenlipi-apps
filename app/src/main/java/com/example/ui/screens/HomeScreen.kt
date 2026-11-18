@@ -37,10 +37,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.PlayArrow
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -100,12 +102,17 @@ import com.example.data.TaskEntity
 import com.example.services.AmalAvailabilityService
 import com.example.services.AsrJuristicOption
 import com.example.services.BalanceScaleStatus
+import com.example.services.CompleteDayPrayerTimeline
 import com.example.services.DailyPrayerSchedule
 import com.example.services.FocusCategory
 import com.example.services.FocusTimerEngine
+import com.example.services.IslamicCalendarDayInfo
+import com.example.services.IslamicCalendarService
 import com.example.services.IslamicInspirationShareService
+import com.example.services.PrayerTimelineSlot
 import com.example.services.PrayerTimesService
 import com.example.state.DinlipiUiState
+import com.example.ui.dialogs.MonthlyPrayerCalendarDialog
 import com.example.ui.dialogs.ShareCardDialog
 import com.example.ui.theme.CardWhite
 import com.example.ui.theme.DangerRed
@@ -160,15 +167,26 @@ fun HomeScreen(
     onGoToReflection: () -> Unit = {},
     onGoToIslamicAcademy: () -> Unit = {},
     onGoToProphetLifestyle: () -> Unit = {},
+    onAdjustHijriOffset: (Int) -> Unit = {},
     onNavigateToPendingDestination: ((Int, Int) -> Unit)? = null
 ) {
     var showDistrictPicker by remember { mutableStateOf(false) }
     var showInspirationShareDialog by remember { mutableStateOf(false) }
     var showDetailedPrayerDialog by remember { mutableStateOf(false) }
+    var showMonthlyCalendarDialog by remember { mutableStateOf(false) }
 
     val cal = remember { Calendar.getInstance(BengaliFormat.dhakaTimeZone) }
     val dayOfYear = cal.get(Calendar.DAY_OF_YEAR)
     val dailyQuote = remember(dayOfYear) { IslamicInspirationShareService.getDailyQuote(dayOfYear) }
+
+    val nowMillis = remember(state.currentTime24, state.todayDate) { System.currentTimeMillis() }
+    val todayTimeline = remember(state.todayDate, state.currentTime24, state.settings) {
+        IslamicCalendarService.computeCompleteDayTimeline(
+            targetDayMillis = nowMillis,
+            settings = state.settings,
+            nowMillis = nowMillis
+        )
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -177,16 +195,25 @@ fun HomeScreen(
             .testTag("home_lazy_list"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // --- 1. Greeting and Date Header ---
+        // --- 1. Minimalist Greeting Header ---
         item {
             Spacer(modifier = Modifier.height(4.dp))
             HomeHeaderBar(
                 userName = state.settings.userName,
                 todayReadableBn = state.todayReadableBn,
-                districtNameBn = state.prayerSchedule.district.nameBn,
+                hijriDateBn = todayTimeline.calendarDay.hijri.formattedBn,
+                districtNameBn = state.prayerSchedule.locationLabelBn,
                 onDistrictClick = { showDistrictPicker = true },
                 onBellClick = onBellClick,
                 onSettingsClick = onSettingsClick
+            )
+        }
+
+        // --- 1B. Compact Islamic Date Card (Hijri + Bangla + English + Weekday -> Opens Monthly Calendar) ---
+        item {
+            HomeIslamicDateCard(
+                dayInfo = todayTimeline.calendarDay,
+                onOpenCalendar = { showMonthlyCalendarDialog = true }
             )
         }
 
@@ -274,9 +301,20 @@ fun HomeScreen(
             NextPrayerHomeCard(
                 schedule = state.prayerSchedule,
                 currentTime24 = state.currentTime24,
+                currentWaqtNameBn = todayTimeline.currentWaqtNameBn,
+                isCurrentlyForbidden = todayTimeline.isCurrentlyForbidden,
                 onDistrictClick = { showDistrictPicker = true },
-                onCardClick = { showDetailedPrayerDialog = true },
+                onCardClick = { onGoToPrayerTracker() },
+                onOpenMonthlyCalendar = { showMonthlyCalendarDialog = true },
                 onGoToPrayerTracker = onGoToPrayerTracker
+            )
+        }
+
+        // --- 2A. Complete 3-Category Prayer Timeline (Fard / Nafl / Forbidden -> Monthly Calendar) ---
+        item {
+            HomeCompletePrayerTimelineCard(
+                timeline = todayTimeline,
+                onOpenMonthlyCalendar = { showMonthlyCalendarDialog = true }
             )
         }
 
@@ -404,6 +442,14 @@ fun HomeScreen(
             onDismiss = { showDetailedPrayerDialog = false }
         )
     }
+
+    if (showMonthlyCalendarDialog) {
+        MonthlyPrayerCalendarDialog(
+            settings = state.settings,
+            onAdjustHijriOffset = onAdjustHijriOffset,
+            onDismiss = { showMonthlyCalendarDialog = false }
+        )
+    }
 }
 
 // ----------------------------------------------------------------------------
@@ -413,6 +459,7 @@ fun HomeScreen(
 private fun HomeHeaderBar(
     userName: String,
     todayReadableBn: String,
+    hijriDateBn: String,
     districtNameBn: String,
     onDistrictClick: () -> Unit,
     onBellClick: () -> Unit,
@@ -453,36 +500,51 @@ private fun HomeHeaderBar(
                 color = MaterialTheme.colorScheme.onBackground,
                 fontWeight = FontWeight.Bold
             )
+            // Date row: Gregorian + Hijri
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = todayReadableBn,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier.clickable { onDistrictClick() }
+                if (hijriDateBn.isNotBlank()) {
+                    Text(
+                        text = " • ",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    )
+                    Text(
+                        text = hijriDateBn,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SoftGold,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            // District selector chip
+            Spacer(modifier = Modifier.height(2.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(6.dp),
+                modifier = Modifier.clickable { onDistrictClick() }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.LocationOn,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(2.dp))
-                        Text(
-                            text = districtNameBn,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.LocationOn,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Text(
+                        text = districtNameBn,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }
@@ -516,6 +578,98 @@ private fun HomeHeaderBar(
 }
 
 // ----------------------------------------------------------------------------
+// 1B. Compact Islamic Date Card (Hijri + Bangla + English + Day -> Calendar)
+// ----------------------------------------------------------------------------
+@Composable
+private fun HomeIslamicDateCard(
+    dayInfo: IslamicCalendarDayInfo,
+    onOpenCalendar: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_islamic_date_card")
+            .clickable { onOpenCalendar() },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                // 1 & 2. Large Arabic/Hijri month + Hijri date & year
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = dayInfo.hijri.monthNameBn,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "${BengaliFormat.number(dayInfo.hijri.hijriDay)} • ${BengaliFormat.number(dayInfo.hijri.hijriYear)} হিজরি",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                // 3 & 4. Smaller Bengali month & date
+                Text(
+                    text = dayInfo.bengali.formattedBn,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                // 5 & 6. Gregorian date & Day of week
+                Text(
+                    text = "${dayInfo.dayOfWeekBn} • ${dayInfo.gregorianFormattedBn}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.CalendarMonth,
+                            contentDescription = "পূর্ণ ইসলামিক ক্যালেন্ডার",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = "ক্যালেন্ডার",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
 // 2. Next Prayer Information Card
 // ----------------------------------------------------------------------------
 @OptIn(ExperimentalLayoutApi::class)
@@ -523,8 +677,11 @@ private fun HomeHeaderBar(
 private fun NextPrayerHomeCard(
     schedule: DailyPrayerSchedule,
     currentTime24: String,
+    currentWaqtNameBn: String = "",
+    isCurrentlyForbidden: Boolean = false,
     onDistrictClick: () -> Unit,
     onCardClick: () -> Unit = {},
+    onOpenMonthlyCalendar: () -> Unit = {},
     onGoToPrayerTracker: () -> Unit
 ) {
     Card(
@@ -534,20 +691,18 @@ private fun NextPrayerHomeCard(
             .pointerInput(Unit) {
                 detectTapGestures {
                     onCardClick()
-                    onGoToPrayerTracker()
                 }
             }
             .semantics {
                 onClick(label = "নামাজ ট্র্যাকার ও বিস্তারিত সময়সূচী দেখুন") {
                     onCardClick()
-                    onGoToPrayerTracker()
                     true
                 }
             },
         colors = CardDefaults.cardColors(containerColor = DeepEmerald),
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.5f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.45f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
             modifier = Modifier
@@ -561,17 +716,17 @@ private fun NextPrayerHomeCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.Schedule,
+                        imageVector = if (isCurrentlyForbidden) Icons.Default.Warning else Icons.Default.Schedule,
                         contentDescription = null,
-                        tint = SoftGold,
-                        modifier = Modifier.size(18.dp)
+                        tint = if (isCurrentlyForbidden) Color(0xFFFFB4A9) else SoftGold,
+                        modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "পরবর্তী নামাজ",
+                        text = currentWaqtNameBn.ifBlank { "পরবর্তী নামাজ" },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = SoftGold
+                        color = if (isCurrentlyForbidden) Color(0xFFFFB4A9) else SoftGold
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Surface(
@@ -616,10 +771,11 @@ private fun NextPrayerHomeCard(
 
             val hours = schedule.countdownSeconds / 3600
             val minutes = (schedule.countdownSeconds % 3600) / 60
+            val secs = schedule.countdownSeconds % 60
             val countdownText = when {
-                hours > 0 -> "${BengaliFormat.number(hours.toInt())} ঘণ্টা ${BengaliFormat.number(minutes.toInt())} মিনিট"
-                minutes > 0 -> "${BengaliFormat.number(minutes.toInt())} মিনিট"
-                else -> "১ মিনিটের কম"
+                hours > 0 -> "${BengaliFormat.number(hours.toInt())} ঘণ্টা ${BengaliFormat.number(minutes.toInt())} মি. ${BengaliFormat.number(secs.toInt())} সে."
+                minutes > 0 -> "${BengaliFormat.number(minutes.toInt())} মিনিট ${BengaliFormat.number(secs.toInt())} সেকেন্ড"
+                else -> "${BengaliFormat.number(secs.toInt())} সেকেন্ড"
             }
             val progressPct = BengaliFormat.number((schedule.intervalProgressFraction * 100f).toInt().coerceIn(0, 100))
 
@@ -630,8 +786,8 @@ private fun NextPrayerHomeCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = schedule.nextPrayerNameBn,
-                        style = MaterialTheme.typography.headlineMedium,
+                        text = "পরবর্তী ওয়াক্ত: ${schedule.nextPrayerNameBn}",
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
@@ -716,25 +872,210 @@ private fun NextPrayerHomeCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onGoToPrayerTracker() },
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "নামাজ ট্র্যাকার ও বিস্তারিত সময়সূচী",
+                    text = "নামাজ ট্র্যাকার →",
                     style = MaterialTheme.typography.labelMedium,
-                    color = SoftGold
+                    color = SoftGold,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { onGoToPrayerTracker() }
                 )
                 Text(
-                    text = "বিস্তারিত →",
+                    text = "মাসিক ক্যালেন্ডার →",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = Color.White,
+                    modifier = Modifier.clickable { onOpenMonthlyCalendar() }
                 )
             }
         }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 2A. Complete 3-Category Prayer Timeline Card (Fard / Nafl / Forbidden)
+// ----------------------------------------------------------------------------
+@Composable
+private fun HomeCompletePrayerTimelineCard(
+    timeline: CompleteDayPrayerTimeline,
+    onOpenMonthlyCalendar: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_prayer_timeline_card")
+            .clickable { onOpenMonthlyCalendar() },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "আজকের পূর্ণ নামাজের সময়সূচি",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "মাসিক তালিকা →",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            // Category A: ফরজ নামাজের ওয়াক্ত
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "ক. ফরজ নামাজের ওয়াক্ত",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                timeline.fardPrayers.forEach { slot ->
+                    TimelineRowItem(slot = slot, isForbidden = false)
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+
+            // Category B: নফল ইবাদতের উপযুক্ত সময়
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "খ. নফল ইবাদতের উপযুক্ত সময়",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                timeline.naflTimes.forEach { slot ->
+                    TimelineRowItem(slot = slot, isForbidden = false, showRange = true)
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+
+            // Category C: নিষিদ্ধ নামাজের সময় (Warning Style, distinct from Fard & Nafl)
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_forbidden_times_section")
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = "সতর্কতা",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "গ. নিষিদ্ধ নামাজের সময়",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    timeline.forbiddenTimes.forEach { slot ->
+                        TimelineRowItem(slot = slot, isForbidden = true, showRange = true)
+                    }
+                    Text(
+                        text = IslamicCalendarService.FORBIDDEN_TIMES_REFERENCE_BN,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimelineRowItem(
+    slot: PrayerTimelineSlot,
+    isForbidden: Boolean,
+    showRange: Boolean = false
+) {
+    val bgColor = when {
+        slot.isActiveNow && isForbidden -> MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
+        slot.isActiveNow -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+        slot.isNext -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+        else -> Color.Transparent
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(bgColor)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(
+                        when {
+                            isForbidden -> MaterialTheme.colorScheme.error
+                            slot.isActiveNow -> MaterialTheme.colorScheme.primary
+                            slot.isNext -> SoftGold
+                            else -> MaterialTheme.colorScheme.outline
+                        }
+                    )
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = slot.nameBn,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = if (slot.isActiveNow || slot.isNext) FontWeight.Bold else FontWeight.Medium,
+                color = if (isForbidden) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+            )
+            if (slot.isActiveNow) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "• এখন",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isForbidden) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+            } else if (slot.isNext) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "• পরবর্তী",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        Text(
+            text = if (showRange) slot.rangeLabelBn else slot.timeLabelBn,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (isForbidden) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
@@ -854,7 +1195,7 @@ private fun QuranContinueReadingCard(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Default.MenuBook,
+                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
                         contentDescription = null,
                         tint = SoftGold,
                         modifier = Modifier.size(24.dp)

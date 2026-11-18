@@ -850,6 +850,29 @@ private fun SurahHeaderCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "আরবি: উসমানী হাফস (তানযীল) • বাংলা অনুবাদ: মাওলানা মুহিউদ্দীন খান",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                textAlign = TextAlign.Center
+            )
+
+            if (surah.number == 1) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = "কুফী/হাফস মুসহাফ রীতি অনুযায়ী 'বিসমিল্লাহির রাহমানির রাহীম' সূরা ফাতিহার ১নং আয়াত হিসেবে অন্তর্ভুক্ত।",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(

@@ -837,6 +837,9 @@ fun DinlipiAppRoot(
                             onGoToProphetLifestyle = {
                                 activeFullScreen = "prophet_lifestyle"
                             },
+                            onAdjustHijriOffset = { delta ->
+                                viewModel.adjustRamadanHijriOffset(delta)
+                            },
                             onGoToReflection = {},
                             onNavigateToPendingDestination = { tabIdx, subTabIdx ->
                                 viewModel.navigateToModuleDestination(tabIdx, subTabIdx)
