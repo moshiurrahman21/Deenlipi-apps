@@ -296,13 +296,15 @@ fun HomeScreen(
             }
         }
 
-        // --- 2. Next Prayer Info Card ---
+        // --- 2. Hero Next Prayer Card (Emerald, Countdown Ring & 5-Prayer Indicator Dots) ---
         item {
             NextPrayerHomeCard(
                 schedule = state.prayerSchedule,
                 currentTime24 = state.currentTime24,
                 currentWaqtNameBn = todayTimeline.currentWaqtNameBn,
                 isCurrentlyForbidden = todayTimeline.isCurrentlyForbidden,
+                prayerRecords = state.prayerRecords,
+                todayDate = state.todayDate,
                 onDistrictClick = { showDistrictPicker = true },
                 onCardClick = { onGoToPrayerTracker() },
                 onOpenMonthlyCalendar = { showMonthlyCalendarDialog = true },
@@ -310,7 +312,7 @@ fun HomeScreen(
             )
         }
 
-        // --- 2A. Complete 3-Category Prayer Timeline (Fard / Nafl / Forbidden -> Monthly Calendar) ---
+        // --- 2A. Complete 3-Category Prayer Timeline Shortcut Banner (Fard / Nafl / Forbidden -> Monthly Calendar) ---
         item {
             HomeCompletePrayerTimelineCard(
                 timeline = todayTimeline,
@@ -328,23 +330,7 @@ fun HomeScreen(
             }
         }
 
-        // --- 3. Compact Daily Progress ---
-        item {
-            DailyProgressSummaryCard(
-                state = state,
-                onGoToTasks = onGoToTasks
-            )
-        }
-
-        // --- 3B. Noor Gamification & Daily Missions Shortcut ---
-        item {
-            HomeGamificationShortcutCard(
-                state = state,
-                onClick = onGoToGamification
-            )
-        }
-
-        // --- 4. Quran Continue Reading Card ---
+        // --- 3. Quran Continue Reading Card (Dual Action Buttons: [ডিজিটাল] & [হাফেজী]) ---
         item {
             QuranContinueReadingCard(
                 lastRead = quranLastRead,
@@ -352,17 +338,23 @@ fun HomeScreen(
             )
         }
 
-        // --- 5. 1-2 Daily Amal Shortcuts ---
+        // --- 4. 4-Tile Daily Essentials Grid (2x2: Tasbih, Masnun Dua, Quiz & Academy, Deep Focus) ---
         item {
-            DailyAmalShortcutsCard(
-                currentTime24 = state.currentTime24,
-                onGoToMorningEveningAdhkar = onGoToMorningEveningAdhkar,
+            val tasbihCount = state.tasbihSessions.firstOrNull { it.date == state.todayDate }?.count ?: 0
+            val tasbihTarget = state.settings.tasbihTarget
+            HomeDailyEssentialsGrid(
+                tasbihCount = tasbihCount,
+                tasbihTarget = tasbihTarget,
                 onGoToTasbih = onGoToTasbih,
-                onGoToDuaLibrary = onGoToDuaLibrary
+                onGoToDuaLibrary = onGoToDuaLibrary,
+                onGoToIslamicAcademy = onGoToIslamicAcademy,
+                onGoToFocus = onGoToFocus,
+                onQuickStartFocus = onQuickStartFocus,
+                state = state
             )
         }
 
-        // --- 5B. Compact Garden Entry Card ("আমার বাগান") ---
+        // --- 5. Jannah Garden Live Preview Card ("আমার বাগান") ---
         item {
             GardenHomeShortcutCard(
                 state = state,
@@ -370,30 +362,31 @@ fun HomeScreen(
             )
         }
 
-        // --- 5C. Compact Focus & Deep Work Card ---
+        // --- 6. Smart Wake-up Alarm Chip Preview Card ---
         item {
-            FocusHomeShortcutCard(
+            HomeSmartAlarmCard(
+                onCardClick = onSettingsClick
+            )
+        }
+
+        // --- 7. Today's 5-Prayer Quick Tracker & Habit Progress Card ---
+        item {
+            DailyProgressSummaryCard(
                 state = state,
-                onOpenFocus = onGoToFocus,
-                onQuickStart = onQuickStartFocus
+                onGoToTasks = onGoToTasks,
+                onGoToPrayerTracker = onGoToPrayerTracker
             )
         }
 
-        // --- 5D. Islamic Knowledge Academy Card (Sprint 3.10) ---
+        // --- 8. Noor Gamification & Daily Missions Card ---
         item {
-            HomeIslamicAcademyCard(
-                onOpenAcademy = onGoToIslamicAcademy
+            HomeGamificationShortcutCard(
+                state = state,
+                onClick = onGoToGamification
             )
         }
 
-        // --- 5E. Prophet Muhammad ﷺ 24-Hour Lifestyle & Sunnah ---
-        item {
-            HomeProphetLifestyleCard(
-                onOpen = onGoToProphetLifestyle
-            )
-        }
-
-        // --- 7. Daily Islamic Inspiration Card ---
+        // --- 9. Daily Islamic Inspiration Card (Authentic Hadith + Share Studio) ---
         item {
             DailyInspirationCard(
                 quote = dailyQuote,
@@ -686,6 +679,8 @@ private fun NextPrayerHomeCard(
     currentTime24: String,
     currentWaqtNameBn: String = "",
     isCurrentlyForbidden: Boolean = false,
+    prayerRecords: List<com.example.data.PrayerRecordEntity> = emptyList(),
+    todayDate: String = "",
     onDistrictClick: () -> Unit,
     onCardClick: () -> Unit = {},
     onOpenMonthlyCalendar: () -> Unit = {},
@@ -868,6 +863,57 @@ private fun NextPrayerHomeCard(
             HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
             Spacer(modifier = Modifier.height(8.dp))
 
+            // Prayer indicator dots matching Master Prototype
+            val todayDoneSet = remember(prayerRecords, todayDate) {
+                prayerRecords.filter { it.date == todayDate && it.status == "COMPLETED" }.map { it.prayerKey }.toSet()
+            }
+            val fajrDone = todayDoneSet.contains("fajr")
+            val dhuhrDone = todayDoneSet.contains("dhuhr")
+            val asrDone = todayDoneSet.contains("asr")
+            val maghribDone = todayDoneSet.contains("maghrib")
+            val ishaDone = todayDoneSet.contains("isha")
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (fajrDone) "● ফজর ✓" else if (schedule.nextPrayerNameBn.contains("ফজর")) "○ ফজর (বর্তমান)" else "○ ফজর",
+                    fontSize = 10.sp,
+                    fontWeight = if (fajrDone || schedule.nextPrayerNameBn.contains("ফজর")) FontWeight.Bold else FontWeight.Normal,
+                    color = if (fajrDone) SoftGold else if (schedule.nextPrayerNameBn.contains("ফজর")) Color.White else Color.White.copy(alpha = 0.65f)
+                )
+                Text(
+                    text = if (dhuhrDone) "● যোহর ✓" else if (schedule.nextPrayerNameBn.contains("যোহর") || schedule.nextPrayerNameBn.contains("জুমা")) "○ যোহর (বর্তমান)" else "○ যোহর",
+                    fontSize = 10.sp,
+                    fontWeight = if (dhuhrDone || schedule.nextPrayerNameBn.contains("যোহর") || schedule.nextPrayerNameBn.contains("জুমা")) FontWeight.Bold else FontWeight.Normal,
+                    color = if (dhuhrDone) SoftGold else if (schedule.nextPrayerNameBn.contains("যোহর") || schedule.nextPrayerNameBn.contains("জুমা")) Color.White else Color.White.copy(alpha = 0.65f)
+                )
+                Text(
+                    text = if (asrDone) "● আসর ✓" else if (schedule.nextPrayerNameBn.contains("আসর")) "○ আসর (বর্তমান)" else "○ আসর",
+                    fontSize = 10.sp,
+                    fontWeight = if (asrDone || schedule.nextPrayerNameBn.contains("আসর")) FontWeight.Bold else FontWeight.Normal,
+                    color = if (asrDone) SoftGold else if (schedule.nextPrayerNameBn.contains("আসর")) Color.White else Color.White.copy(alpha = 0.65f)
+                )
+                Text(
+                    text = if (maghribDone) "● মাগরিব ✓" else if (schedule.nextPrayerNameBn.contains("মাগরিব")) "○ মাগরিব (বর্তমান)" else "○ মাগরিব",
+                    fontSize = 10.sp,
+                    fontWeight = if (maghribDone || schedule.nextPrayerNameBn.contains("মাগরিব")) FontWeight.Bold else FontWeight.Normal,
+                    color = if (maghribDone) SoftGold else if (schedule.nextPrayerNameBn.contains("মাগরিব")) Color.White else Color.White.copy(alpha = 0.65f)
+                )
+                Text(
+                    text = if (ishaDone) "● ইশা ✓" else if (schedule.nextPrayerNameBn.contains("ইশা")) "○ ইশা (বর্তমান)" else "○ ইশা",
+                    fontSize = 10.sp,
+                    fontWeight = if (ishaDone || schedule.nextPrayerNameBn.contains("ইশা")) FontWeight.Bold else FontWeight.Normal,
+                    color = if (ishaDone) SoftGold else if (schedule.nextPrayerNameBn.contains("ইশা")) Color.White else Color.White.copy(alpha = 0.65f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+            Spacer(modifier = Modifier.height(6.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -923,13 +969,35 @@ private fun HomeCompletePrayerTimelineCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "আজকের নামাজের সময়সূচি",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("🕌", fontSize = 16.sp)
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "নামাজের পূর্ণাঙ্গ সময়সূচী (৩ বিভাগ)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "ফরজ, নফল ও ৩টি নিষিদ্ধ ওয়াক্তের সঠিক সময়",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = if (expanded) "সংকুচিত ▲" else "বিস্তারিত ▼",
                         style = MaterialTheme.typography.labelSmall,
@@ -940,9 +1008,9 @@ private fun HomeCompletePrayerTimelineCard(
                             .testTag("home_timeline_expand_btn")
                     )
                     Text(
-                        text = "ক্যালেন্ডার →",
+                        text = "দেখুন →",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -1100,13 +1168,17 @@ private fun TimelineRowItem(
 }
 
 // ----------------------------------------------------------------------------
-// 3. Compact Daily Progress
+// 3. Compact Daily Progress & 5-Prayer Quick Tracker Snapshot
 // ----------------------------------------------------------------------------
 @Composable
 private fun DailyProgressSummaryCard(
     state: DinlipiUiState,
-    onGoToTasks: () -> Unit
+    onGoToTasks: () -> Unit,
+    onGoToPrayerTracker: () -> Unit = {}
 ) {
+    val todayDoneSet = remember(state.prayerRecords, state.todayDate) {
+        state.prayerRecords.filter { it.date == state.todayDate && it.status == "COMPLETED" }.map { it.prayerKey }.toSet()
+    }
     val todayLogsByHabitId = state.habitLogs
         .filter { it.date == state.todayDate }
         .associateBy { it.habitId }
@@ -1114,7 +1186,7 @@ private fun DailyProgressSummaryCard(
         (todayLogsByHabitId[habit.id]?.count ?: 0) >= habit.dailyTarget
     }
     val totalHabits = state.habits.size.coerceAtLeast(1)
-    val progress = (completedHabits.toFloat() / totalHabits).coerceIn(0f, 1f)
+    val habitProgress = (completedHabits.toFloat() / totalHabits).coerceIn(0f, 1f)
 
     Card(
         modifier = Modifier
@@ -1123,55 +1195,83 @@ private fun DailyProgressSummaryCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // 5-Waqt Prayer Quick Tracker Snapshot Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "দৈনিক অগ্রগতি",
+                    text = "আজকের ৫ ওয়াক্ত নামাজ ট্র্যাকার",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "${BengaliFormat.number(completedHabits)} / ${BengaliFormat.number(totalHabits)} সম্পন্ন",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "${BengaliFormat.number(todayDoneSet.size)}/৫ ওয়াক্ত সম্পন্ন",
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            // 5 Prayer Quick Buttons Row (Fajr, Dhuhr, Asr, Maghrib, Isha)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    "fajr" to "ফজর",
+                    "dhuhr" to "যোহর",
+                    "asr" to "আসর",
+                    "maghrib" to "মাগরিব",
+                    "isha" to "ইশা"
+                ).forEach { (key, label) ->
+                    val isDone = todayDoneSet.contains(key)
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onGoToPrayerTracker() },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isDone) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isDone) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                        )
+                    ) {
+                        Text(
+                            text = if (isDone) "$label ✓" else label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isDone) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
+                }
+            }
 
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                strokeCap = StrokeCap.Round
-            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
 
-            Spacer(modifier = Modifier.height(8.dp))
-
+            // Habit progress bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "ছোট ভালো অভ্যাসে অটল থাকুন।",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "দৈনিক ভালো অভ্যাস (${BengaliFormat.number(completedHabits)}/${BengaliFormat.number(totalHabits)})",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = "রুটিন দেখুন →",
@@ -1181,12 +1281,22 @@ private fun DailyProgressSummaryCard(
                     modifier = Modifier.clickable { onGoToTasks() }
                 )
             }
+
+            LinearProgressIndicator(
+                progress = { habitProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                strokeCap = StrokeCap.Round
+            )
         }
     }
 }
 
 // ----------------------------------------------------------------------------
-// 4. Quran Continue Reading Card
+// 4. Quran Continue Reading Card (Matching Master Prototype with Dual Buttons)
 // ----------------------------------------------------------------------------
 @Composable
 private fun QuranContinueReadingCard(
@@ -1199,73 +1309,398 @@ private fun QuranContinueReadingCard(
             .testTag("home_quran_continue_card"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, SoftGold.copy(alpha = 0.4f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("📖", fontSize = 16.sp)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "কুরআন তিলাওয়াত চালিয়ে যান",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        text = if (lastRead != null) "সূরা ${BengaliFormat.number(lastRead.surahNumber)} • আয়াত ${BengaliFormat.number(lastRead.ayahNumber)}" else "১১৪টি সূরা • ৩০ জুয",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (lastRead != null) "সূরা ${lastRead.surahNameBn} (${lastRead.surahNameAr})" else "সূরা আল-ফাতিহা (মাক্কী)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (lastRead != null) "সর্বশেষ পড়া: পৃষ্ঠা ${BengaliFormat.number(lastRead.ayahNumber)} • আয়াত ${BengaliFormat.number(lastRead.ayahNumber)}" else "সর্বশেষ পড়া: পৃষ্ঠা ১ • আয়াত ৭",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(
+                            onClick = onGoToQuran,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp)
+                        ) {
+                            Text(
+                                text = "ডিজিটাল",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onGoToQuran,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp)
+                        ) {
+                            Text(
+                                text = "হাফেজী",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 4B. 4-Tile Daily Essentials Grid (2x2 Grid Matching Master Prototype)
+// ----------------------------------------------------------------------------
+@Composable
+private fun HomeDailyEssentialsGrid(
+    tasbihCount: Int,
+    tasbihTarget: Int,
+    onGoToTasbih: () -> Unit,
+    onGoToDuaLibrary: () -> Unit,
+    onGoToIslamicAcademy: () -> Unit,
+    onGoToFocus: () -> Unit,
+    onQuickStartFocus: () -> Unit,
+    state: DinlipiUiState
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "দৈনিক প্রয়োজনীয় আমল",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "ট্যাপ করে প্রবেশ করুন",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Tile 1: ডিজিটাল তাসবীহ
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { onGoToTasbih() },
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Row(
+                    modifier = Modifier.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("📿", fontSize = 16.sp)
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = "ডিজিটাল তাসবীহ",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${BengaliFormat.number(tasbihCount)}/${BengaliFormat.number(tasbihTarget)} বার",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            // Tile 2: মাসনূন দু'আ
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { onGoToDuaLibrary() }
+                    .testTag("home_dua_shortcut"),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Row(
+                    modifier = Modifier.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = SoftGold.copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("🤲", fontSize = 16.sp)
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = "মাসনূন দু'আ",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "৫৫টি সহীহ দুআ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Tile 3: কুইজ ও একাডেমি
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { onGoToIslamicAcademy() }
+                    .testTag("home_islamic_academy_card"),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Row(
+                    modifier = Modifier.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("🧠", fontSize = 16.sp)
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "কুইজ ও একাডেমি",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "৬০ প্রশ্ন ও ১২ ইউনিট",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .testTag("home_academy_start_btn")
+                            .clickable { onGoToIslamicAcademy() },
+                        color = Color.Transparent
+                    ) {
+                        Text("→", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+                }
+            }
+
+            // Tile 4: ডিপ ফোকাস
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { onGoToFocus() }
+                    .testTag("home_focus_shortcut_card"),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Row(
+                    modifier = Modifier.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = SoftGold.copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("⏱️", fontSize = 16.sp)
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "ডিপ ফোকাস",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "পমোডোরো টাইমার",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .testTag("home_focus_quick_start_button")
+                            .clickable { onQuickStartFocus() },
+                        color = Color.Transparent
+                    ) {
+                        Text("▶", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 4C. Smart Wake-up Alarm Chip Preview Card (Matching Master Prototype)
+// ----------------------------------------------------------------------------
+@Composable
+private fun HomeSmartAlarmCard(
+    onCardClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCardClick() }
+            .testTag("home_smart_alarm_card"),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Surface(
-                color = DeepEmerald,
-                shape = CircleShape,
-                modifier = Modifier.size(46.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                        contentDescription = null,
-                        tint = SoftGold,
-                        modifier = Modifier.size(24.dp)
-                    )
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("⏰", fontSize = 16.sp)
+                    }
                 }
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "পবিত্র কুরআনুল কারীম",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (lastRead != null) {
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
                     Text(
-                        text = "সূরা ${lastRead.surahNameBn} (${lastRead.surahNameAr})",
+                        text = "স্মার্ট ওয়েক-আপ অ্যালার্ম",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "আয়াত ${BengaliFormat.number(lastRead.ayahNumber)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SoftGold
-                    )
-                } else {
-                    Text(
-                        text = "কুরআন তিলাওয়াত শুরু করুন",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "আজকের নির্ধারিত তিলাওয়াত",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "ফজরের স্নুজ-প্রুফ ফেস-ওয়াইপ ও গণিত চ্যালেঞ্জ",
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-
-            Button(
-                onClick = onGoToQuran,
-                shape = RoundedCornerShape(10.dp)
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(50)
             ) {
                 Text(
-                    text = if (lastRead != null) "পড়া চালান" else "শুরু করুন",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
+                    text = "সক্রিয়",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
         }
