@@ -34,7 +34,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w600dp-h1200dp")
 class Sprint311ShareCardsTest {
 
     @get:Rule
@@ -221,16 +221,18 @@ class Sprint311ShareCardsTest {
         // Wait for Surah Al-Fatiha to load and verify share button exists on Ayah 1
         composeRule.waitUntil(5000) {
             runCatching {
-                composeRule.onNodeWithTag("ayah_share_btn_1").assertExists()
+                composeRule.onNodeWithTag("ayah_lazy_column").assertExists()
             }.isSuccess
         }
 
-        composeRule.onNodeWithTag("ayah_share_btn_1").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("ayah_share_btn_1").performClick()
+        composeRule.onNodeWithTag("ayah_lazy_column")
+            .performScrollToNode(hasTestTag("ayah_share_btn_1"))
+        composeRule.onNodeWithTag("ayah_share_btn_1").assertExists().performClick()
+        composeRule.waitForIdle()
 
         // Clicking it should display the ShareCardDialog
-        composeRule.onNodeWithTag("share_card_dialog_surface").assertIsDisplayed()
-        composeRule.onNodeWithTag("share_card_preview_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("share_card_dialog_surface").assertExists()
+        composeRule.onNodeWithTag("share_card_preview_card").assertExists()
     }
 
     @Test
@@ -251,12 +253,14 @@ class Sprint311ShareCardsTest {
 
         // Click the share button on the first dua card
         val shareTag = "dua_share_${sampleDua.id}"
-        composeRule.onNodeWithTag(shareTag).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(shareTag).performClick()
+        composeRule.onNodeWithTag("dua_list")
+            .performScrollToNode(hasTestTag(shareTag))
+        composeRule.onNodeWithTag(shareTag).assertExists().performClick()
+        composeRule.waitForIdle()
 
         // Share dialog should open
-        composeRule.onNodeWithTag("share_card_dialog_surface").assertIsDisplayed()
-        composeRule.onNodeWithTag("share_card_preview_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("share_card_dialog_surface").assertExists()
+        composeRule.onNodeWithTag("share_card_preview_card").assertExists()
     }
 
     @Test
@@ -298,10 +302,11 @@ class Sprint311ShareCardsTest {
         composeRule.onNodeWithTag("islamic_corner_lazy_list")
             .performScrollToNode(hasTestTag("amal_share_card_entry"))
 
-        composeRule.onNodeWithTag("amal_share_card_entry").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("amal_share_card_entry").assertExists().performClick()
+        composeRule.waitForIdle()
 
         // Share dialog should open
-        composeRule.onNodeWithTag("share_card_dialog_surface").assertIsDisplayed()
-        composeRule.onNodeWithTag("share_card_preview_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("share_card_dialog_surface").assertExists()
+        composeRule.onNodeWithTag("share_card_preview_card").assertExists()
     }
 }

@@ -576,7 +576,8 @@ fun QuranReaderScreen(
                     state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .weight(1f)
+                        .testTag("ayah_lazy_column"),
                     contentPadding = PaddingValues(bottom = 120.dp)
                 ) {
                     // Header: Surah Name in Arabic & Bismillah

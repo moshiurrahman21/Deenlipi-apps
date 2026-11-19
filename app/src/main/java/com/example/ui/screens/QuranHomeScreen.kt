@@ -163,7 +163,9 @@ fun QuranHomeScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("quran_home_lazy_column"),
             contentPadding = PaddingValues(bottom = 120.dp)
         ) {
             // 1. Continue Reading or Start Card

@@ -600,6 +600,9 @@ class Sprint27RobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("quran_home_lazy_column")
+            .performScrollToNode(hasText("বাকি:", substring = true))
+
         assertTrue(composeRule.onAllNodesWithText("বাকি:", substring = true).fetchSemanticsNodes().isNotEmpty())
         assertTrue(composeRule.onAllNodesWithText("সাপ্তাহিক তিলাওয়াত অগ্রগতি", substring = true).fetchSemanticsNodes().isNotEmpty())
     }
