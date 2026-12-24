@@ -6,4 +6,13 @@
     <cache-path
         name="backups"
         path="backups/" />
+    <cache-path
+        name="share_backups"
+        path="share_backups/" />
+    <cache-path
+        name="camera_captures"
+        path="camera_captures/" />
+    <cache-path
+        name="shared_wallpapers"
+        path="shared_wallpapers/" />
 </paths>

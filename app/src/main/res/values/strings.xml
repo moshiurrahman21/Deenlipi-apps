@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">Dinlipi</string>
-    <string name="app_name_bn">দিনলিপি</string>
+    <string name="app_name">Deenlipi</string>
+    <string name="app_name_bn">দ্বীনলিপি</string>
     <string name="app_tagline">ছোট পদক্ষেপ। ধারাবাহিকতা। আত্মউন্নয়ন। সুন্দর জীবন।</string>
     <string name="greeting_assalamu_alaikum">আসসালামু আলাইকুম</string>
     <string name="scale_disclaimer">এই হিসাব শুধু নিজের অভ্যাস ও কাজের মূল্যায়নের জন্য। আল্লাহর কাছে আমলের প্রকৃত মূল্য একমাত্র আল্লাহই জানেন।</string>
@@ -10,4 +10,5 @@
     <string name="sadaqah_disclaimer">এই অ্যাপ শুধু আপনার সঞ্চয়ের হিসাব রাখে; এটি কোনো অর্থ সংগ্রহ, সংরক্ষণ বা বিতরণ করে না।</string>
     <string name="charts_disclaimer">চার্টগুলো কেবল ব্যক্তিগত অভ্যাস ট্র্যাকিংয়ের জন্য, কোনো ধর্মীয় বিচার বা মানদণ্ড নয়।</string>
     <string name="verified_content_placeholder">যাচাইকৃত কনটেন্ট যুক্ত করার জন্য নির্ধারিত স্থান</string>
+    <string name="widget_deenlipi_description">দ্বীনলিপি — হিজরি, বাংলা ও ইংরেজি তারিখ, ওয়াক্তের সময় ও দ্রুত অ্যাক্সেস উইজেট</string>
 </resources>
