@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:tint="#FFFFFF"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Monochrome Option 1 Deenlipi emblem: Pointed Mihrab Arch, inner Fajr Crescent & Open Quran -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,66 L24,44 C24,29 36,18 54,10 C72,18 84,29 84,44 L84,66 L76,63 L76,44 C76,33 67,25 54,19 C41,25 32,33 32,44 L32,63 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M56.5,29.5 C48.2,30.2 42.2,37.2 42.8,45.4 C43.4,53.6 50.6,59.4 58.8,58.6 C63.2,58.2 67.0,55.9 69.4,52.5 C65.8,54.2 61.5,54.1 57.9,51.8 C52.4,48.3 50.8,41.0 54.4,35.5 C55.6,33.6 57.3,32.1 59.3,31.0 C58.4,30.0 57.5,29.4 56.5,29.5 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M16,78 L30,63 C40,63 47,67 51.5,73 L51.5,95 C44,85 31,80 16,78 Z M92,78 L78,63 C68,63 61,67 56.5,73 L56.5,95 C64,85 77,80 92,78 Z" />
+</vector>

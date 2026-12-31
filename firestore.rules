@@ -1,0 +1,1559 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Deenlipi (com.iqra.deenlipi)
+// ===============================================================
+//
+// Authentication:
+//   - All mosque/community data requires Firebase Authentication (Anonymous Auth
+//     initially, with optional future account linking). No unauthenticated
+//     reads or writes are permitted on any mosque or user data.
+//   - Public catalog exception: `islamic_wallpapers` contains only non-sensitive
+//     Islamic wallpaper metadata (zero PII) and is publicly readable with all
+//     client writes strictly denied (Firebase Console / Admin SDK managed only).
+//
+// Collection: islamic_wallpapers/{wallpaperId}
+// Document ID: Wallpaper ID (Admin/Console managed)
+// Purpose: Dynamic cinematic Islamic wallpapers catalog fetched by the Android app
+//   via `collection("islamic_wallpapers").whereEqualTo("active", true).get()`.
+// Fields (zero PII; admin/server-managed):
+//   - titleBn: string - Bengali title
+//   - subtitleBn: string - Bengali subtitle
+//   - referenceBn: string - Bengali Quran/Hadith reference
+//   - arabicText: string - Arabic ayah/dua/quote text
+//   - categoryId: string - Wallpaper category identifier
+//   - imageUrl: string - HTTPS URL of the wallpaper image
+//   - active: bool - Whether the wallpaper is active/published
+//   - order: int - Display sort order
+// Access:
+//   - Read: Public (`allow read: if true`) — works before/without login or with Anonymous Auth.
+//   - Write: Strictly denied (`allow write: if false`) — Admin SDK / Firebase Console only.
+//
+// Collection: mosques/{mosqueId}
+// Document ID: Uppercase alphanumeric join code, 4..12 chars (e.g. "BKM402", "RF-40")
+// Required fields:
+//   - joinCode: string (required, 4..12 chars, must equal mosqueId, immutable)
+//   - name: string (required, 2..100 chars) - Mosque display name
+//   - district: string (required, 1..60 chars) - District for regional leaderboard
+//   - fajrJamaatTime: string (required, 1..20 chars) - Fajr Jamaat time label
+//   - adminUid: string (required, 1..128 chars, creator UID; immutable on normal updates,
+//       updatable only when the founding Imam reclaims via memberLoginId + loginPin)
+//   - deputyUids: list<string> (required, max 10 valid UIDs)
+//   - memberCount: int (required, 0..5000) - Live total member count
+//   - todayDateKey: string (required, 0..16 chars) - Active attendance date key
+//   - presentTodayCount: int (required, 0..5000) - Live present count for todayDateKey
+//   - consistencyPct: int (required, 0..100) - Live mosque consistency score
+//   - createdAt: int (required, epoch ms 0..4102444800000, immutable)
+//   - updatedAt: int (required, epoch ms 0..4102444800000)
+// Optional fields (backward compatible with existing documents):
+//   - coAdminUids: list<string> (optional, max 15 valid UIDs) - Additional Imam/Co-admin UIDs
+//   - adminMemberId: string (optional, 1..128 chars, immutable once set) - Founding Imam member doc ID
+//   - campaignDaysElapsed: int (optional, 0..3650) - Campaign days already elapsed at creation
+//   - campaignTargetDays: int (optional, 1..3650) - Campaign target length in days
+//   - fajrJamaat24: string (optional, 0..10 chars) - 24h Fajr Jamaat time for Auto-Silent
+//   - dhuhrJamaat24: string (optional, 0..10 chars) - 24h Dhuhr Jamaat time for Auto-Silent
+//   - asrJamaat24: string (optional, 0..10 chars) - 24h Asr Jamaat time for Auto-Silent
+//   - maghribJamaat24: string (optional, 0..10 chars) - 24h Maghrib Jamaat time for Auto-Silent
+//   - ishaJamaat24: string (optional, 0..10 chars) - 24h Isha Jamaat time for Auto-Silent
+//   - jummahJamaat24: string (optional, 0..10 chars) - 24h Jummah Jamaat time for Auto-Silent
+// Access:
+//   - Read: Any authenticated user (join by code & District/National leaderboards; zero PII).
+//   - Create: Authenticated user setting adminUid == request.auth.uid.
+//   - Update:
+//       * IMAM (adminUid, coAdminUids, or verified IMAM authLink) & DEPUTY (deputyUids or
+//         verified DEPUTY authLink): metadata, coAdminUids, deputyUids, fajrJamaatTime,
+//         24h Jamaat schedule fields, and live counters (adminUid/joinCode/createdAt immutable
+//         on normal updates).
+//       * Reclaiming founding Imam (verified authLink -> founding IMAM member doc): may
+//         update adminUid to request.auth.uid (plus coAdminUids / updatedAt).
+//       * Joining mosque member (new member batch only): memberCount + 1 & updatedAt ONLY.
+//   - Delete: adminUid only.
+//
+// Subcollection: mosques/{mosqueId}/pinVault/{verifierToken}
+// Document ID: 64-char lowercase SHA-256 hex verifier token (^[a-f0-9]{64}$)
+// Purpose: Spark-compatible server-side PIN verifier for Unique ID + PIN reclaim
+//   without exposing plaintext loginPin in client-readable documents.
+// Privacy: allow read: if false (100% unreadable and unlistable by any client).
+// Fields (all required; no extraneous fields permitted):
+//   - memberId: string (required, 1..128 chars, immutable) - Target member doc ID
+//   - role: string (required, enum: 'IMAM' | 'DEPUTY' | 'MUSALLI')
+//   - updatedAt: int (required, epoch ms 0..4102444800000)
+//
+// Subcollection: mosques/{mosqueId}/phoneVault/{phonePinToken}
+// Document ID: 64-char lowercase SHA-256 hex hash of ("deenlipi:phonepin:" + mosqueId + ":" + normalizedPhone + ":" + pin)
+// Purpose: Privacy-safe phone + PIN member lookup index without storing plaintext
+//   phone numbers or PINs.
+// Privacy: get allowed for authenticated callers with a valid 64-char hex token
+//   (requires knowing both phone and secret PIN); list strictly denied.
+// Fields (all required; no extraneous fields permitted):
+//   - memberId: string (required, 1..128 chars, immutable) - Target member doc ID
+//   - role: string (required, enum: 'IMAM' | 'DEPUTY' | 'MUSALLI')
+//   - updatedAt: int (required, epoch ms 0..4102444800000)
+//
+// Subcollection: mosques/{mosqueId}/authLinks/{authUid}
+// Document ID: Firebase Auth UID (1..128 chars)
+// Purpose: Maps each device request.auth.uid cleanly to its memberId in members/{memberId}.
+// Privacy: get allowed only for authUid owner or mosque staff; list strictly denied.
+// Required fields:
+//   - authUid: string (required, 1..128 chars, must equal authUid & request.auth.uid)
+//   - memberId: string (required, 1..128 chars) - Target document ID in members/
+//   - role: string (required, enum: 'IMAM' | 'DEPUTY' | 'MUSALLI', must match member's role)
+//   - updatedAt: int (required, epoch ms 0..4102444800000)
+// Optional fields:
+//   - pinProof: string (optional, 64-char lowercase SHA-256 hex verifier token for reclaim)
+//
+// Subcollection: mosques/{mosqueId}/members/{memberDocId}
+// Document ID: Unique memberLoginId (e.g. "DL1042") or legacy Firebase Auth UID (1..128 chars)
+// Privacy: NO phone numbers or PII stored here (list queries restricted to mosque members
+//   & staff; single-doc get allowed for authenticated Unique-ID lookup/reclaim).
+//   New accounts disallow plaintext loginPin on create and store a one-way SHA-256 verifier
+//   in pinVault/{verifierToken} with hasLoginPin == true. Legacy loginPin reclaim remains
+//   supported ONLY for unmigrated docs (!('hasLoginPin' in resource.data) && 'loginPin' in
+//   resource.data) and strips plaintext loginPin upon migration.
+// Required fields:
+//   - uid: string (required, 1..128 chars, must equal memberDocId, immutable)
+//   - displayName: string (required, 1..80 chars)
+//   - titleBn: string (required, 0..50 chars) - Personal title/পদবি
+//   - halka: string (required, 0..40 chars) - Neighborhood/group label
+//   - ageGroup: string (required, enum: 'YOUTH' | 'ADULT')
+//   - role: string (required, enum: 'IMAM' | 'DEPUTY' | 'MUSALLI')
+//   - serialNumber: int (required, 1..100000, immutable)
+//   - streakDays: int (required, 0..3650)
+//   - totalPresentDays: int (required, 0..3650)
+//   - lastPresentDateKey: string (required, 0..16 chars)
+//   - todayDateKey: string (required, 0..16 chars)
+//   - todayStatus: string (required, enum: 'PENDING' | 'PRESENT' | 'PRESENT_LATE' | 'HOME' | 'EXCUSED' | 'ABSENT')
+//   - hasPhoneContact: bool (required) - Indicator only; actual phone is in privateContacts
+//   - joinedAt: int (required, epoch ms 0..4102444800000, immutable)
+//   - updatedAt: int (required, epoch ms 0..4102444800000)
+// Optional fields (backward compatible with existing documents):
+//   - memberLoginId: string (optional, 4..20 chars, immutable once set) - e.g. "DL1042"
+//   - authUid: string (optional, 0..128 chars) - "" for offline/net-less members added by staff
+//   - hasLoginPin: bool (optional) - True when member has a pinVault verifier configured
+//   - loginPin: string (optional, legacy only, 4..12 chars) - Disallowed on create; removable on update
+//   - isOfflineManaged: bool (optional) - True when managed offline without device auth
+//
+// Subcollection: mosques/{mosqueId}/privateContacts/{memberId}
+// Document ID: Member ID (memberLoginId or legacy UID, 1..128 chars)
+// Privacy: STRICT PII separation with opt-in mosque calling (Play Store User Data compliant).
+//   Bound owner and mosque staff (IMAM / DEPUTY) can always read. Verified members of the
+//   same mosque can read ONLY when shareWithMembers == true (via filtered query). Non-members
+//   and unauthenticated users are 100% denied.
+// Fields (all required; no extraneous fields permitted):
+//   - uid: string (required, 1..128 chars, must equal memberId, immutable)
+//   - phone: string (required, 0..24 chars)
+//   - guardianNote: string (required, 0..80 chars)
+//   - shareWithMembers: bool (required) - Opt-in consent for same-mosque member calling
+//   - updatedAt: int (required, epoch ms 0..4102444800000)
+//
+// Subcollection: mosques/{mosqueId}/notices/{noticeId}
+// Document ID: Notice ID
+// Fields (all required; immutable after creation; no extraneous fields permitted):
+//   - authorUid: string (required, 1..128 chars, must equal request.auth.uid on create)
+//   - authorName: string (required, 1..80 chars)
+//   - authorTitle: string (required, 0..50 chars) - Author personal title/পদবি
+//   - message: string (required, 1..500 chars)
+//   - dateLabel: string (required, 1..32 chars)
+//   - isImportant: bool (required) - Whether the notice is marked as important/urgent
+//   - createdAt: int (required, epoch ms 0..4102444800000)
+//
+// Subcollection: mosques/{mosqueId}/checkins/{checkinId}
+// Document ID: Check-in record ID (e.g. "{dateKey}_{memberId}")
+// Required fields:
+//   - uid: string (required, 1..128 chars, memberId, immutable)
+//   - dateKey: string (required, 8..16 chars, immutable)
+//   - status: string (required, enum: 'PENDING' | 'PRESENT' | 'PRESENT_LATE' | 'HOME' | 'EXCUSED' | 'ABSENT')
+//   - markedByUid: string (required, 1..128 chars, must equal request.auth.uid on create & update)
+//   - updatedAt: int (required, epoch ms 0..4102444800000)
+// Optional fields:
+//   - submittedByUid: string (optional, 0..128 chars)
+//   - confirmedByUid: string (optional, 0..128 chars) - Empty unless confirmed by IMAM/DEPUTY
+//   - confirmationStatus: string (optional, enum: 'PENDING' | 'CONFIRMED')
+//   - confirmedAt: int (optional, epoch ms 0..4102444800000)
+//
+// Subcollection: mosques/{mosqueId}/messages/{messageId}
+// Document ID: Chat message ID (Real-time Mosque Community Chat)
+// Fields (all required; immutable after creation; no extraneous fields permitted):
+//   - senderUid: string (required, 1..128 chars, must equal request.auth.uid on create)
+//   - senderName: string (required, 1..80 chars)
+//   - senderTitle: string (required, 0..50 chars) - Sender personal title/পদবি
+//   - senderRole: string (required, enum: 'IMAM' | 'DEPUTY' | 'MUSALLI', verified against mosque role)
+//   - text: string (required, 1..500 chars)
+//   - createdAt: int (required, epoch ms 0..4102444800000)
+//
+// Subcollection: mosques/{mosqueId}/dawahLogs/{logId}
+// Document ID: Dawah log ID (Per-member Daily Dawah Target, Invited, Brought & Next-Day Target History)
+// Fields (all required; no extraneous fields permitted):
+//   - uid: string (required, 1..128 chars, memberId, immutable)
+//   - memberName: string (required, 1..80 chars)
+//   - dateKey: string (required, 8..16 chars, immutable)
+//   - todayTarget: int (required, 0..500)
+//   - invitedToday: int (required, 0..500)
+//   - broughtToday: int (required, 0..500)
+//   - nextDayTarget: int (required, 0..500)
+//   - recordedByUid: string (required, 1..128 chars, must equal request.auth.uid on create & update)
+//   - updatedAt: int (required, epoch ms 0..4102444800000)
+//
+// Subcollection: mosques/{mosqueId}/campaigns/{campaignId}
+// Document ID: Campaign ID (1..128 chars, must equal id, immutable)
+// Purpose: Mosque Campaigns / Prayer Challenges managed by Imam & Deputy, readable by members.
+// Required fields:
+//   - id: string (required, 1..128 chars, must equal campaignId, immutable)
+//   - title: string (required, 1..100 chars)
+//   - startDateKey: string (required, 8..16 chars)
+//   - endDateKey: string (required, 8..16 chars)
+//   - selectedPrayers: list<string> (required, 1..5 non-empty strings max 32 chars)
+//   - targetDays: int (required, 1..365)
+//   - rewardSummary: string (required, 0..160 chars)
+//   - createdByUid: string (required, 1..128 chars, must equal request.auth.uid on create, immutable)
+//   - isActive: bool (required)
+//   - createdAt: int (required, epoch ms 0..4102444800000, immutable)
+//   - updatedAt: int (required, epoch ms 0..4102444800000)
+// Optional fields:
+//   - participantIds: list<string> (optional, max 500 member IDs)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Core Auth & Schema Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasExactFields(data, fields) {
+      return data.keys().hasOnly(fields) && data.keys().hasAll(fields);
+    }
+
+    function hasSchemaFields(data, requiredFields, allowedFields) {
+      return data.keys().hasAll(requiredFields) && data.keys().hasOnly(allowedFields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isStringInRange(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isIntInRange(val, minVal, maxVal) {
+      return val is int && val >= minVal && val <= maxVal;
+    }
+
+    // Epoch milliseconds bounded to [0, 2100-01-01T00:00:00Z]
+    function isValidEpochMs(val) {
+      return val is int && val >= 0 && val <= 4102444800000;
+    }
+
+    function isValidUid(val) {
+      return val is string && val.size() >= 1 && val.size() <= 128;
+    }
+
+    // Uppercase alphanumeric mosque join code, 4..12 chars (allows interior hyphen e.g. BKM402 or RF-40)
+    function isValidMosqueId(id) {
+      return id is string &&
+        id.size() >= 4 &&
+        id.size() <= 12 &&
+        id.matches('^[A-Z0-9][A-Z0-9-]{2,10}[A-Z0-9]$');
+    }
+
+    // Deep array inspection for deputyUids (list of at most 10 valid UID strings)
+    function isValidDeputyUids(uids) {
+      return uids is list &&
+        uids.size() <= 10 &&
+        (uids.size() < 1 || isValidUid(uids[0])) &&
+        (uids.size() < 2 || isValidUid(uids[1])) &&
+        (uids.size() < 3 || isValidUid(uids[2])) &&
+        (uids.size() < 4 || isValidUid(uids[3])) &&
+        (uids.size() < 5 || isValidUid(uids[4])) &&
+        (uids.size() < 6 || isValidUid(uids[5])) &&
+        (uids.size() < 7 || isValidUid(uids[6])) &&
+        (uids.size() < 8 || isValidUid(uids[7])) &&
+        (uids.size() < 9 || isValidUid(uids[8])) &&
+        (uids.size() < 10 || isValidUid(uids[9]));
+    }
+
+    // Deep array inspection for coAdminUids (list of at most 15 valid UID strings)
+    function isValidCoAdminUids(uids) {
+      return uids is list &&
+        uids.size() <= 15 &&
+        (uids.size() < 1 || isValidUid(uids[0])) &&
+        (uids.size() < 2 || isValidUid(uids[1])) &&
+        (uids.size() < 3 || isValidUid(uids[2])) &&
+        (uids.size() < 4 || isValidUid(uids[3])) &&
+        (uids.size() < 5 || isValidUid(uids[4])) &&
+        (uids.size() < 6 || isValidUid(uids[5])) &&
+        (uids.size() < 7 || isValidUid(uids[6])) &&
+        (uids.size() < 8 || isValidUid(uids[7])) &&
+        (uids.size() < 9 || isValidUid(uids[8])) &&
+        (uids.size() < 10 || isValidUid(uids[9])) &&
+        (uids.size() < 11 || isValidUid(uids[10])) &&
+        (uids.size() < 12 || isValidUid(uids[11])) &&
+        (uids.size() < 13 || isValidUid(uids[12])) &&
+        (uids.size() < 14 || isValidUid(uids[13])) &&
+        (uids.size() < 15 || isValidUid(uids[14]));
+    }
+
+    function isValidSha256Hex(val) {
+      return val is string &&
+        val.size() == 64 &&
+        val.matches('^[a-f0-9]{64}$');
+    }
+
+    // Deep array inspection for campaign selectedPrayers (1..5 non-empty prayer keys)
+    function isValidSelectedPrayers(prayers) {
+      return prayers is list &&
+        prayers.size() >= 1 &&
+        prayers.size() <= 5 &&
+        isStringInRange(prayers[0], 1, 32) &&
+        (prayers.size() < 2 || isStringInRange(prayers[1], 1, 32)) &&
+        (prayers.size() < 3 || isStringInRange(prayers[2], 1, 32)) &&
+        (prayers.size() < 4 || isStringInRange(prayers[3], 1, 32)) &&
+        (prayers.size() < 5 || isStringInRange(prayers[4], 1, 32));
+    }
+
+    // Bounded list validation for campaign participantIds (max 500 member IDs)
+    function isValidParticipantIds(uids) {
+      return uids is list &&
+        uids.size() <= 500 &&
+        (uids.size() == 0 ||
+         (isValidUid(uids[0]) && isValidUid(uids[uids.size() - 1])));
+    }
+
+    function isValidAttendanceStatus(status) {
+      return status is string &&
+        status in ['PENDING', 'PRESENT', 'PRESENT_LATE', 'HOME', 'EXCUSED', 'ABSENT'];
+    }
+
+    function isValidRole(role) {
+      return role is string &&
+        role in ['IMAM', 'DEPUTY', 'MUSALLI'];
+    }
+
+    // ===============================================================
+    // Mosque Path, AuthLink & Role Lookup Helpers
+    // ===============================================================
+
+    function mosquePath(mosqueId) {
+      return /databases/$(database)/documents/mosques/$(mosqueId);
+    }
+
+    function memberPath(mosqueId, memberId) {
+      return /databases/$(database)/documents/mosques/$(mosqueId)/members/$(memberId);
+    }
+
+    function authLinkPath(mosqueId, authUid) {
+      return /databases/$(database)/documents/mosques/$(mosqueId)/authLinks/$(authUid);
+    }
+
+    function pinVaultPath(mosqueId, verifierToken) {
+      return /databases/$(database)/documents/mosques/$(mosqueId)/pinVault/$(verifierToken);
+    }
+
+    function mosqueExists(mosqueId) {
+      return exists(mosquePath(mosqueId));
+    }
+
+    function isValidMemberForSpecificAuth(memberData, memberId, targetAuthUid) {
+      return ('authUid' in memberData && memberData.authUid == targetAuthUid) ||
+        (!('authUid' in memberData) && memberId == targetAuthUid);
+    }
+
+    function isValidMemberForAuth(memberData, memberId) {
+      return isValidMemberForSpecificAuth(memberData, memberId, request.auth.uid);
+    }
+
+    function isOwnMemberDoc(memberDocId, memberData) {
+      return isAuthenticated() &&
+        isValidMemberForAuth(memberData, memberDocId);
+    }
+
+    function isOwnMemberRecord(mosqueId, targetMemberId) {
+      return isAuthenticated() &&
+        isValidUid(targetMemberId) &&
+        (
+          (exists(memberPath(mosqueId, targetMemberId)) &&
+           isValidMemberForAuth(get(memberPath(mosqueId, targetMemberId)).data, targetMemberId)) ||
+          (!exists(memberPath(mosqueId, targetMemberId)) && targetMemberId == request.auth.uid)
+        );
+    }
+
+    function isOwnMemberRecordAfter(mosqueId, targetMemberId) {
+      return isAuthenticated() &&
+        isValidUid(targetMemberId) &&
+        existsAfter(memberPath(mosqueId, targetMemberId)) &&
+        isValidMemberForAuth(getAfter(memberPath(mosqueId, targetMemberId)).data, targetMemberId);
+    }
+
+    function authLinkData(mosqueId) {
+      return get(authLinkPath(mosqueId, request.auth.uid)).data;
+    }
+
+    function authLinkDataAfter(mosqueId) {
+      return getAfter(authLinkPath(mosqueId, request.auth.uid)).data;
+    }
+
+    function hasPinVaultProofForMember(mosqueId, memberDocId) {
+      let link = authLinkDataAfter(mosqueId);
+      return link.authUid == request.auth.uid &&
+        link.memberId == memberDocId &&
+        'pinProof' in link &&
+        isValidSha256Hex(link.pinProof) &&
+        exists(pinVaultPath(mosqueId, link.pinProof)) &&
+        get(pinVaultPath(mosqueId, link.pinProof)).data.memberId == memberDocId;
+    }
+
+    function isVerifiedPinVaultReclaim(mosqueId, memberDocId) {
+      return existsAfter(authLinkPath(mosqueId, request.auth.uid)) &&
+        hasPinVaultProofForMember(mosqueId, memberDocId);
+    }
+
+    function hasValidAuthLink(mosqueId) {
+      return exists(authLinkPath(mosqueId, request.auth.uid)) &&
+        authLinkData(mosqueId).authUid == request.auth.uid &&
+        authLinkData(mosqueId).memberId is string &&
+        exists(memberPath(mosqueId, authLinkData(mosqueId).memberId)) &&
+        isValidMemberForAuth(
+          get(memberPath(mosqueId, authLinkData(mosqueId).memberId)).data,
+          authLinkData(mosqueId).memberId
+        );
+    }
+
+    function hasValidAuthLinkAfter(mosqueId) {
+      return existsAfter(authLinkPath(mosqueId, request.auth.uid)) &&
+        authLinkDataAfter(mosqueId).authUid == request.auth.uid &&
+        authLinkDataAfter(mosqueId).memberId is string &&
+        existsAfter(memberPath(mosqueId, authLinkDataAfter(mosqueId).memberId)) &&
+        isValidMemberForAuth(
+          getAfter(memberPath(mosqueId, authLinkDataAfter(mosqueId).memberId)).data,
+          authLinkDataAfter(mosqueId).memberId
+        );
+    }
+
+    function hasVerifiedAuthLinkRole(mosqueId, allowedRoles) {
+      return hasValidAuthLink(mosqueId) &&
+        get(memberPath(mosqueId, authLinkData(mosqueId).memberId)).data.role in allowedRoles;
+    }
+
+    function hasVerifiedAuthLinkRoleAfter(mosqueId, allowedRoles) {
+      return hasValidAuthLinkAfter(mosqueId) &&
+        getAfter(memberPath(mosqueId, authLinkDataAfter(mosqueId).memberId)).data.role in allowedRoles;
+    }
+
+    function isAdminInMosqueData(mosqueData) {
+      return mosqueData.adminUid == request.auth.uid ||
+        ('coAdminUids' in mosqueData &&
+         mosqueData.coAdminUids is list &&
+         request.auth.uid in mosqueData.coAdminUids);
+    }
+
+    function isDeputyInMosqueData(mosqueData) {
+      return 'deputyUids' in mosqueData &&
+        mosqueData.deputyUids is list &&
+        request.auth.uid in mosqueData.deputyUids;
+    }
+
+    function isStaffInMosqueData(mosqueData) {
+      return isAdminInMosqueData(mosqueData) ||
+        isDeputyInMosqueData(mosqueData);
+    }
+
+    function isMosqueAdmin(mosqueId) {
+      return isAuthenticated() &&
+        mosqueExists(mosqueId) &&
+        (
+          isAdminInMosqueData(get(mosquePath(mosqueId)).data) ||
+          hasVerifiedAuthLinkRole(mosqueId, ['IMAM'])
+        );
+    }
+
+    function isMosqueDeputy(mosqueId) {
+      return isAuthenticated() &&
+        mosqueExists(mosqueId) &&
+        (
+          isDeputyInMosqueData(get(mosquePath(mosqueId)).data) ||
+          hasVerifiedAuthLinkRole(mosqueId, ['DEPUTY'])
+        );
+    }
+
+    function isMosqueAdminOrDeputy(mosqueId) {
+      return isAuthenticated() &&
+        mosqueExists(mosqueId) &&
+        (
+          isStaffInMosqueData(get(mosquePath(mosqueId)).data) ||
+          hasVerifiedAuthLinkRole(mosqueId, ['IMAM', 'DEPUTY'])
+        );
+    }
+
+    function isMosqueStaff(mosqueId) {
+      return isMosqueAdminOrDeputy(mosqueId);
+    }
+
+    // Write-only helpers supporting atomic WriteBatch creation (e.g. create mosque + IMAM member)
+    function isMosqueCreatorAfter(mosqueId) {
+      return isAuthenticated() &&
+        existsAfter(mosquePath(mosqueId)) &&
+        getAfter(mosquePath(mosqueId)).data.adminUid == request.auth.uid;
+    }
+
+    function isMosqueAdminAfter(mosqueId) {
+      return isAuthenticated() &&
+        existsAfter(mosquePath(mosqueId)) &&
+        (
+          isAdminInMosqueData(getAfter(mosquePath(mosqueId)).data) ||
+          hasVerifiedAuthLinkRoleAfter(mosqueId, ['IMAM'])
+        );
+    }
+
+    function isMosqueDeputyAfter(mosqueId) {
+      return isAuthenticated() &&
+        existsAfter(mosquePath(mosqueId)) &&
+        (
+          isDeputyInMosqueData(getAfter(mosquePath(mosqueId)).data) ||
+          hasVerifiedAuthLinkRoleAfter(mosqueId, ['DEPUTY'])
+        );
+    }
+
+    function isMosqueAdminOrDeputyAfter(mosqueId) {
+      return isAuthenticated() &&
+        existsAfter(mosquePath(mosqueId)) &&
+        (
+          isStaffInMosqueData(getAfter(mosquePath(mosqueId)).data) ||
+          hasVerifiedAuthLinkRoleAfter(mosqueId, ['IMAM', 'DEPUTY'])
+        );
+    }
+
+    function isMosqueStaffAfter(mosqueId) {
+      return isMosqueAdminOrDeputyAfter(mosqueId);
+    }
+
+    function isMosqueMember(mosqueId) {
+      return isAuthenticated() &&
+        mosqueExists(mosqueId) &&
+        (
+          (exists(memberPath(mosqueId, request.auth.uid)) &&
+           isValidMemberForAuth(get(memberPath(mosqueId, request.auth.uid)).data, request.auth.uid)) ||
+          hasValidAuthLink(mosqueId)
+        );
+    }
+
+    function isMosqueMemberAfter(mosqueId) {
+      return isAuthenticated() &&
+        existsAfter(mosquePath(mosqueId)) &&
+        (
+          (existsAfter(memberPath(mosqueId, request.auth.uid)) &&
+           isValidMemberForAuth(getAfter(memberPath(mosqueId, request.auth.uid)).data, request.auth.uid)) ||
+          hasValidAuthLinkAfter(mosqueId)
+        );
+    }
+
+    function isMosqueListedStaffUid(mosqueData, uid) {
+      return mosqueData.adminUid == uid ||
+        ('coAdminUids' in mosqueData &&
+         mosqueData.coAdminUids is list &&
+         uid in mosqueData.coAdminUids) ||
+        ('deputyUids' in mosqueData &&
+         mosqueData.deputyUids is list &&
+         uid in mosqueData.deputyUids);
+    }
+
+    function isFoundingAdminMember(mosqueData, memberDocId, memberData) {
+      return memberData.uid == mosqueData.adminUid ||
+        ('authUid' in memberData && memberData.authUid == mosqueData.adminUid) ||
+        ('adminMemberId' in mosqueData && memberDocId == mosqueData.adminMemberId) ||
+        (memberData.role == 'IMAM' && memberData.serialNumber == 1);
+    }
+
+    function isReclaimingFoundingAdmin(mosqueId) {
+      return isAuthenticated() &&
+        (
+          ('adminMemberId' in resource.data &&
+           existsAfter(memberPath(mosqueId, resource.data.adminMemberId)) &&
+           getAfter(memberPath(mosqueId, resource.data.adminMemberId)).data.role == 'IMAM' &&
+           'authUid' in getAfter(memberPath(mosqueId, resource.data.adminMemberId)).data &&
+           getAfter(memberPath(mosqueId, resource.data.adminMemberId)).data.authUid == request.auth.uid) ||
+          (!('adminMemberId' in resource.data) &&
+           existsAfter(memberPath(mosqueId, resource.data.adminUid)) &&
+           getAfter(memberPath(mosqueId, resource.data.adminUid)).data.role == 'IMAM' &&
+           'authUid' in getAfter(memberPath(mosqueId, resource.data.adminUid)).data &&
+           getAfter(memberPath(mosqueId, resource.data.adminUid)).data.authUid == request.auth.uid) ||
+          (!('adminMemberId' in resource.data) &&
+           hasValidAuthLinkAfter(mosqueId) &&
+           getAfter(memberPath(mosqueId, authLinkDataAfter(mosqueId).memberId)).data.role == 'IMAM' &&
+           'authUid' in getAfter(memberPath(mosqueId, authLinkDataAfter(mosqueId).memberId)).data &&
+           getAfter(memberPath(mosqueId, authLinkDataAfter(mosqueId).memberId)).data.authUid == request.auth.uid &&
+           getAfter(memberPath(mosqueId, authLinkDataAfter(mosqueId).memberId)).data.serialNumber == 1)
+        );
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidMosque(data, mosqueId) {
+      let requiredFields = [
+        'joinCode',
+        'name',
+        'district',
+        'fajrJamaatTime',
+        'adminUid',
+        'deputyUids',
+        'memberCount',
+        'todayDateKey',
+        'presentTodayCount',
+        'consistencyPct',
+        'createdAt',
+        'updatedAt'
+      ];
+      let allowedFields = [
+        'joinCode',
+        'name',
+        'district',
+        'fajrJamaatTime',
+        'adminUid',
+        'coAdminUids',
+        'adminMemberId',
+        'deputyUids',
+        'memberCount',
+        'todayDateKey',
+        'presentTodayCount',
+        'consistencyPct',
+        'campaignDaysElapsed',
+        'campaignTargetDays',
+        'fajrJamaat24',
+        'dhuhrJamaat24',
+        'asrJamaat24',
+        'maghribJamaat24',
+        'ishaJamaat24',
+        'jummahJamaat24',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasSchemaFields(data, requiredFields, allowedFields) &&
+        isValidMosqueId(mosqueId) &&
+        data.joinCode is string &&
+        data.joinCode == mosqueId &&
+        isStringInRange(data.name, 2, 100) &&
+        isStringInRange(data.district, 1, 60) &&
+        isStringInRange(data.fajrJamaatTime, 1, 20) &&
+        isValidUid(data.adminUid) &&
+        (!('coAdminUids' in data) || isValidCoAdminUids(data.coAdminUids)) &&
+        (!('adminMemberId' in data) || isValidUid(data.adminMemberId)) &&
+        isValidDeputyUids(data.deputyUids) &&
+        isIntInRange(data.memberCount, 0, 5000) &&
+        isStringInRange(data.todayDateKey, 0, 16) &&
+        isIntInRange(data.presentTodayCount, 0, 5000) &&
+        isIntInRange(data.consistencyPct, 0, 100) &&
+        (!('campaignDaysElapsed' in data) || isIntInRange(data.campaignDaysElapsed, 0, 3650)) &&
+        (!('campaignTargetDays' in data) || isIntInRange(data.campaignTargetDays, 1, 3650)) &&
+        (!('fajrJamaat24' in data) || isStringInRange(data.fajrJamaat24, 0, 10)) &&
+        (!('dhuhrJamaat24' in data) || isStringInRange(data.dhuhrJamaat24, 0, 10)) &&
+        (!('asrJamaat24' in data) || isStringInRange(data.asrJamaat24, 0, 10)) &&
+        (!('maghribJamaat24' in data) || isStringInRange(data.maghribJamaat24, 0, 10)) &&
+        (!('ishaJamaat24' in data) || isStringInRange(data.ishaJamaat24, 0, 10)) &&
+        (!('jummahJamaat24' in data) || isStringInRange(data.jummahJamaat24, 0, 10)) &&
+        isValidEpochMs(data.createdAt) &&
+        isValidEpochMs(data.updatedAt);
+    }
+
+    function isValidPinVaultEntry(data, verifierToken) {
+      return hasExactFields(data, [
+          'memberId',
+          'role',
+          'updatedAt'
+        ]) &&
+        isValidSha256Hex(verifierToken) &&
+        isValidUid(data.memberId) &&
+        isValidRole(data.role) &&
+        isValidEpochMs(data.updatedAt);
+    }
+
+    function isValidPhoneVaultEntry(data, token) {
+      return hasExactFields(data, [
+          'memberId',
+          'role',
+          'updatedAt'
+        ]) &&
+        isValidSha256Hex(token) &&
+        isValidUid(data.memberId) &&
+        isValidRole(data.role) &&
+        isValidEpochMs(data.updatedAt);
+    }
+
+    function isValidAuthLink(data, authUid) {
+      return hasSchemaFields(
+          data,
+          ['authUid', 'memberId', 'role', 'updatedAt'],
+          ['authUid', 'memberId', 'role', 'updatedAt', 'pinProof']
+        ) &&
+        isValidUid(authUid) &&
+        data.authUid is string &&
+        data.authUid == authUid &&
+        isValidUid(data.memberId) &&
+        isValidRole(data.role) &&
+        isValidEpochMs(data.updatedAt) &&
+        (!('pinProof' in data) || isValidSha256Hex(data.pinProof));
+    }
+
+    function isValidMember(data, memberDocId) {
+      let requiredFields = [
+        'uid',
+        'displayName',
+        'titleBn',
+        'halka',
+        'ageGroup',
+        'role',
+        'serialNumber',
+        'streakDays',
+        'totalPresentDays',
+        'lastPresentDateKey',
+        'todayDateKey',
+        'todayStatus',
+        'hasPhoneContact',
+        'joinedAt',
+        'updatedAt'
+      ];
+      let allowedFields = [
+        'uid',
+        'displayName',
+        'titleBn',
+        'halka',
+        'ageGroup',
+        'role',
+        'serialNumber',
+        'streakDays',
+        'totalPresentDays',
+        'lastPresentDateKey',
+        'todayDateKey',
+        'todayStatus',
+        'hasPhoneContact',
+        'joinedAt',
+        'updatedAt',
+        'memberLoginId',
+        'authUid',
+        'hasLoginPin',
+        'loginPin',
+        'isOfflineManaged'
+      ];
+      return hasSchemaFields(data, requiredFields, allowedFields) &&
+        isValidUid(memberDocId) &&
+        data.uid is string &&
+        data.uid == memberDocId &&
+        isStringInRange(data.displayName, 1, 80) &&
+        isStringInRange(data.titleBn, 0, 50) &&
+        isStringInRange(data.halka, 0, 40) &&
+        data.ageGroup is string &&
+        data.ageGroup in ['YOUTH', 'ADULT'] &&
+        isValidRole(data.role) &&
+        isIntInRange(data.serialNumber, 1, 100000) &&
+        isIntInRange(data.streakDays, 0, 3650) &&
+        isIntInRange(data.totalPresentDays, 0, 3650) &&
+        isStringInRange(data.lastPresentDateKey, 0, 16) &&
+        isStringInRange(data.todayDateKey, 0, 16) &&
+        isValidAttendanceStatus(data.todayStatus) &&
+        data.hasPhoneContact is bool &&
+        isValidEpochMs(data.joinedAt) &&
+        isValidEpochMs(data.updatedAt) &&
+        (!('memberLoginId' in data) || isStringInRange(data.memberLoginId, 4, 20)) &&
+        (!('authUid' in data) || isStringInRange(data.authUid, 0, 128)) &&
+        (!('hasLoginPin' in data) || data.hasLoginPin is bool) &&
+        (!('loginPin' in data) || isStringInRange(data.loginPin, 4, 12)) &&
+        (!('isOfflineManaged' in data) || data.isOfflineManaged is bool);
+    }
+
+    function isValidPrivateContact(data, memberId) {
+      return hasExactFields(data, [
+          'uid',
+          'phone',
+          'guardianNote',
+          'shareWithMembers',
+          'updatedAt'
+        ]) &&
+        isValidUid(memberId) &&
+        data.uid is string &&
+        data.uid == memberId &&
+        isStringInRange(data.phone, 0, 24) &&
+        isStringInRange(data.guardianNote, 0, 80) &&
+        data.shareWithMembers is bool &&
+        isValidEpochMs(data.updatedAt);
+    }
+
+    function isValidNotice(data) {
+      return hasExactFields(data, [
+          'authorUid',
+          'authorName',
+          'authorTitle',
+          'message',
+          'dateLabel',
+          'isImportant',
+          'createdAt'
+        ]) &&
+        isValidUid(data.authorUid) &&
+        isStringInRange(data.authorName, 1, 80) &&
+        isStringInRange(data.authorTitle, 0, 50) &&
+        isStringInRange(data.message, 1, 500) &&
+        isStringInRange(data.dateLabel, 1, 32) &&
+        data.isImportant is bool &&
+        isValidEpochMs(data.createdAt);
+    }
+
+    function isValidCheckin(data) {
+      let requiredFields = [
+        'uid',
+        'dateKey',
+        'status',
+        'markedByUid',
+        'updatedAt'
+      ];
+      let allowedFields = [
+        'uid',
+        'dateKey',
+        'status',
+        'markedByUid',
+        'updatedAt',
+        'submittedByUid',
+        'confirmedByUid',
+        'confirmationStatus',
+        'confirmedAt'
+      ];
+      return hasSchemaFields(data, requiredFields, allowedFields) &&
+        isValidUid(data.uid) &&
+        isStringInRange(data.dateKey, 8, 16) &&
+        isValidAttendanceStatus(data.status) &&
+        isValidUid(data.markedByUid) &&
+        isValidEpochMs(data.updatedAt) &&
+        (!('submittedByUid' in data) || isStringInRange(data.submittedByUid, 0, 128)) &&
+        (!('confirmedByUid' in data) || isStringInRange(data.confirmedByUid, 0, 128)) &&
+        (!('confirmationStatus' in data) ||
+         (data.confirmationStatus is string &&
+          data.confirmationStatus in ['PENDING', 'CONFIRMED'])) &&
+        (!('confirmedAt' in data) || isValidEpochMs(data.confirmedAt));
+    }
+
+    function isValidMessage(data) {
+      return hasExactFields(data, [
+          'senderUid',
+          'senderName',
+          'senderTitle',
+          'senderRole',
+          'text',
+          'createdAt'
+        ]) &&
+        isValidUid(data.senderUid) &&
+        isStringInRange(data.senderName, 1, 80) &&
+        isStringInRange(data.senderTitle, 0, 50) &&
+        isValidRole(data.senderRole) &&
+        isStringInRange(data.text, 1, 500) &&
+        isValidEpochMs(data.createdAt);
+    }
+
+    function isValidDawahLog(data) {
+      return hasExactFields(data, [
+          'uid',
+          'memberName',
+          'dateKey',
+          'todayTarget',
+          'invitedToday',
+          'broughtToday',
+          'nextDayTarget',
+          'recordedByUid',
+          'updatedAt'
+        ]) &&
+        isValidUid(data.uid) &&
+        isStringInRange(data.memberName, 1, 80) &&
+        isStringInRange(data.dateKey, 8, 16) &&
+        isIntInRange(data.todayTarget, 0, 500) &&
+        isIntInRange(data.invitedToday, 0, 500) &&
+        isIntInRange(data.broughtToday, 0, 500) &&
+        isIntInRange(data.nextDayTarget, 0, 500) &&
+        isValidUid(data.recordedByUid) &&
+        isValidEpochMs(data.updatedAt);
+    }
+
+    function isValidMosqueCampaign(data, campaignId) {
+      let requiredFields = [
+        'id',
+        'title',
+        'startDateKey',
+        'endDateKey',
+        'selectedPrayers',
+        'targetDays',
+        'rewardSummary',
+        'createdByUid',
+        'isActive',
+        'createdAt',
+        'updatedAt'
+      ];
+      let allowedFields = [
+        'id',
+        'title',
+        'startDateKey',
+        'endDateKey',
+        'selectedPrayers',
+        'targetDays',
+        'rewardSummary',
+        'createdByUid',
+        'isActive',
+        'createdAt',
+        'updatedAt',
+        'participantIds'
+      ];
+      return hasSchemaFields(data, requiredFields, allowedFields) &&
+        isValidUid(campaignId) &&
+        data.id is string &&
+        data.id == campaignId &&
+        isStringInRange(data.title, 1, 100) &&
+        isStringInRange(data.startDateKey, 8, 16) &&
+        isStringInRange(data.endDateKey, 8, 16) &&
+        isValidSelectedPrayers(data.selectedPrayers) &&
+        isIntInRange(data.targetDays, 1, 365) &&
+        isStringInRange(data.rewardSummary, 0, 160) &&
+        isValidUid(data.createdByUid) &&
+        data.isActive is bool &&
+        isValidEpochMs(data.createdAt) &&
+        isValidEpochMs(data.updatedAt) &&
+        (!('participantIds' in data) || isValidParticipantIds(data.participantIds));
+    }
+
+    // ===============================================================
+    // Collection: mosques/{mosqueId}
+    // ===============================================================
+
+    match /mosques/{mosqueId} {
+      // Authenticated users can discover mosques by join code and view
+      // District / National Mosque Leaderboards (zero PII stored here).
+      allow read: if isAuthenticated();
+
+      // Any authenticated user can register a new mosque as its Imam/Admin.
+      allow create: if isAuthenticated() &&
+        isValidMosque(request.resource.data, mosqueId) &&
+        request.resource.data.adminUid == request.auth.uid;
+
+      // Update permissions separated by role, with immutable identity fields:
+      //   1. IMAM or DEPUTY (adminUid, coAdminUids, deputyUids, or verified IMAM/DEPUTY authLink):
+      //      metadata, coAdminUids, deputyUids, fajrJamaatTime, 24h Jamaat schedule fields, and
+      //      live counters. adminUid, joinCode, createdAt, and existing adminMemberId remain immutable.
+      //   2. Founding Imam reclaiming account on a new device via memberLoginId + PIN:
+      //      may update adminUid to request.auth.uid (plus coAdminUids / updatedAt).
+      //   3. Joining member (new member atomic batch only):
+      //      may increment memberCount by +1 and update updatedAt ONLY.
+      //      presentTodayCount and consistencyPct remain restricted to IMAM/DEPUTY.
+      allow update: if isAuthenticated() &&
+        isValidMosque(request.resource.data, mosqueId) &&
+        areImmutableFieldsUnchanged(['joinCode', 'createdAt']) &&
+        (!('adminMemberId' in resource.data) ||
+         request.resource.data.adminMemberId == resource.data.adminMemberId) &&
+        (
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+             'memberCount',
+             'updatedAt'
+           ]) &&
+           areImmutableFieldsUnchanged(['adminUid']) &&
+           request.resource.data.memberCount == resource.data.memberCount + 1 &&
+           !exists(authLinkPath(mosqueId, request.auth.uid)) &&
+           !exists(memberPath(mosqueId, request.auth.uid)) &&
+           hasValidAuthLinkAfter(mosqueId)) ||
+          (request.resource.data.adminUid != resource.data.adminUid &&
+           request.resource.data.adminUid == request.auth.uid &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+             'adminUid',
+             'coAdminUids',
+             'updatedAt'
+           ]) &&
+           isReclaimingFoundingAdmin(mosqueId)) ||
+          (areImmutableFieldsUnchanged(['adminUid']) &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+             'name',
+             'district',
+             'fajrJamaatTime',
+             'coAdminUids',
+             'deputyUids',
+             'memberCount',
+             'todayDateKey',
+             'presentTodayCount',
+             'consistencyPct',
+             'campaignDaysElapsed',
+             'campaignTargetDays',
+             'fajrJamaat24',
+             'dhuhrJamaat24',
+             'asrJamaat24',
+             'maghribJamaat24',
+             'ishaJamaat24',
+             'jummahJamaat24',
+             'updatedAt'
+           ]) &&
+           (isStaffInMosqueData(resource.data) ||
+            hasVerifiedAuthLinkRole(mosqueId, ['IMAM', 'DEPUTY'])))
+        );
+
+      // Only the mosque founding Imam/Admin may delete the mosque.
+      allow delete: if isAuthenticated() &&
+        resource.data.adminUid == request.auth.uid;
+
+      // =============================================================
+      // Subcollection: mosques/{mosqueId}/pinVault/{verifierToken}
+      // =============================================================
+
+      match /pinVault/{verifierToken} {
+        // Strictly unreadable and unlistable by any client; used solely
+        // server-side by security rules during PIN-verified account reclaim.
+        allow read: if false;
+
+        allow create: if isAuthenticated() &&
+          existsAfter(mosquePath(mosqueId)) &&
+          isValidPinVaultEntry(request.resource.data, verifierToken) &&
+          (isOwnMemberRecordAfter(mosqueId, request.resource.data.memberId) ||
+           isMosqueCreatorAfter(mosqueId) ||
+           isMosqueStaffAfter(mosqueId));
+
+        allow update: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          isValidPinVaultEntry(request.resource.data, verifierToken) &&
+          areImmutableFieldsUnchanged(['memberId']) &&
+          (isMosqueAdmin(mosqueId) ||
+           isOwnMemberRecord(mosqueId, resource.data.memberId));
+
+        allow delete: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          (isMosqueAdmin(mosqueId) ||
+           isOwnMemberRecord(mosqueId, resource.data.memberId));
+      }
+
+      // =============================================================
+      // Subcollection: mosques/{mosqueId}/phoneVault/{phonePinToken}
+      // =============================================================
+
+      match /phoneVault/{phonePinToken} {
+        // Non-enumerable phone + PIN lookup index; document ID is a 64-char
+        // SHA-256 hash of mosqueId + normalizedPhone + PIN. Zero plaintext phone
+        // or PIN is stored, so single-doc get requires knowing both values.
+        allow get: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          isValidSha256Hex(phonePinToken);
+        allow list: if false;
+
+        allow create: if isAuthenticated() &&
+          existsAfter(mosquePath(mosqueId)) &&
+          isValidPhoneVaultEntry(request.resource.data, phonePinToken) &&
+          (isOwnMemberRecordAfter(mosqueId, request.resource.data.memberId) ||
+           isMosqueCreatorAfter(mosqueId) ||
+           isMosqueStaffAfter(mosqueId));
+
+        allow update: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          isValidPhoneVaultEntry(request.resource.data, phonePinToken) &&
+          areImmutableFieldsUnchanged(['memberId']) &&
+          (isOwnMemberRecord(mosqueId, resource.data.memberId) ||
+           isMosqueStaff(mosqueId));
+
+        allow delete: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          (isOwnMemberRecord(mosqueId, resource.data.memberId) ||
+           isMosqueStaff(mosqueId));
+      }
+
+      // =============================================================
+      // Subcollection: mosques/{mosqueId}/authLinks/{authUid}
+      // =============================================================
+
+      match /authLinks/{authUid} {
+        // Readable only by the authUid owner or mosque staff; listing denied.
+        allow get: if isOwner(authUid) || isMosqueStaff(mosqueId);
+        allow list: if false;
+
+        // Caller may bind their own authUid ONLY to a memberId in members/ whose
+        // post-batch authUid (or legacy doc ID) belongs to request.auth.uid, and
+        // role matches the authoritative members/{memberId}.role.
+        // Whenever pinProof is provided, enforce strict pre-state pinVault verification
+        // so wrong PINs always fail even on the same device or newly created mosques.
+        allow create: if isAuthenticated() &&
+          isOwner(authUid) &&
+          existsAfter(mosquePath(mosqueId)) &&
+          isValidAuthLink(request.resource.data, authUid) &&
+          (!('pinProof' in request.resource.data) ||
+           (isValidSha256Hex(request.resource.data.pinProof) &&
+            exists(pinVaultPath(mosqueId, request.resource.data.pinProof)) &&
+            get(pinVaultPath(mosqueId, request.resource.data.pinProof)).data.memberId ==
+              request.resource.data.memberId)) &&
+          existsAfter(memberPath(mosqueId, request.resource.data.memberId)) &&
+          isValidMemberForAuth(
+            getAfter(memberPath(mosqueId, request.resource.data.memberId)).data,
+            request.resource.data.memberId
+          ) &&
+          request.resource.data.role ==
+            getAfter(memberPath(mosqueId, request.resource.data.memberId)).data.role;
+
+        // Owner may update their own link (validated against post-batch members/),
+        // or staff may keep a member's authLink role synced during promotion/demotion.
+        // Whenever pinProof is provided, enforce strict pre-state pinVault verification
+        // so wrong PINs always fail even on the same device or newly created mosques.
+        allow update: if isAuthenticated() &&
+          existsAfter(mosquePath(mosqueId)) &&
+          isValidAuthLink(request.resource.data, authUid) &&
+          (!('pinProof' in request.resource.data) ||
+           (isValidSha256Hex(request.resource.data.pinProof) &&
+            exists(pinVaultPath(mosqueId, request.resource.data.pinProof)) &&
+            get(pinVaultPath(mosqueId, request.resource.data.pinProof)).data.memberId ==
+              request.resource.data.memberId)) &&
+          existsAfter(memberPath(mosqueId, request.resource.data.memberId)) &&
+          request.resource.data.role ==
+            getAfter(memberPath(mosqueId, request.resource.data.memberId)).data.role &&
+          (
+            (isOwner(authUid) &&
+             isValidMemberForAuth(
+               getAfter(memberPath(mosqueId, request.resource.data.memberId)).data,
+               request.resource.data.memberId
+             )) ||
+            (isMosqueAdminOrDeputy(mosqueId) &&
+             isValidMemberForSpecificAuth(
+               getAfter(memberPath(mosqueId, request.resource.data.memberId)).data,
+               request.resource.data.memberId,
+               authUid
+             ))
+          );
+
+        // Owner or mosque Admin may remove an authLink.
+        allow delete: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          (isOwner(authUid) || isMosqueAdmin(mosqueId));
+      }
+
+      // =============================================================
+      // Subcollection: mosques/{mosqueId}/members/{memberDocId}
+      // =============================================================
+
+      match /members/{memberDocId} {
+        // Single-doc get allows authenticated Unique-ID lookup/reclaim (when caller knows
+        // exact mosqueId and memberDocId like DL4829) and existence checks prior to join.
+        // Collection list queries remain strictly restricted to mosque staff and members.
+        allow get: if isAuthenticated() &&
+          mosqueExists(mosqueId);
+
+        allow list: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          (isMosqueStaff(mosqueId) || isMosqueMember(mosqueId));
+
+        // Strict RBAC on create:
+        //   - Plaintext loginPin is strictly disallowed on create (!('loginPin' in ...)).
+        //   - Own member profile (authUid == request.auth.uid or legacy memberDocId == request.auth.uid):
+        //       * Mosque creator (batched or immediate): IMAM / DEPUTY / MUSALLI
+        //       * Existing staff (IMAM or DEPUTY): IMAM / DEPUTY / MUSALLI
+        //       * Standard joining member: MUSALLI only
+        //   - Staff (IMAM or DEPUTY) adding an offline/staff-managed member:
+        //       * role == 'MUSALLI' and authUid == '' (or omitted)
+        allow create: if isAuthenticated() &&
+          existsAfter(mosquePath(mosqueId)) &&
+          isValidMember(request.resource.data, memberDocId) &&
+          !('loginPin' in request.resource.data) &&
+          (
+            ((('authUid' in request.resource.data && request.resource.data.authUid == request.auth.uid) ||
+              (!('authUid' in request.resource.data) && memberDocId == request.auth.uid)) &&
+             (memberDocId == request.auth.uid ||
+              !isMosqueListedStaffUid(getAfter(mosquePath(mosqueId)).data, memberDocId)) &&
+             (
+               (request.resource.data.role == 'MUSALLI' &&
+                mosqueExists(mosqueId)) ||
+               (isMosqueCreatorAfter(mosqueId) &&
+                request.resource.data.role in ['IMAM', 'DEPUTY', 'MUSALLI']) ||
+               (mosqueExists(mosqueId) &&
+                isMosqueAdminOrDeputy(mosqueId) &&
+                request.resource.data.role in ['IMAM', 'DEPUTY', 'MUSALLI'])
+             )) ||
+            (isMosqueAdminOrDeputyAfter(mosqueId) &&
+             request.resource.data.role == 'MUSALLI' &&
+             (!('authUid' in request.resource.data) || request.resource.data.authUid == ''))
+          );
+
+        // Strict RBAC & immutability on update:
+        //   - uid, serialNumber, joinedAt, and existing memberLoginId are immutable.
+        //   - a) Bound owner self-update: profile, PENDING self-checkin only (no direct
+        //        PRESENT/PRESENT_LATE or streakDays/totalPresentDays edits), hasLoginPin,
+        //        and legacy loginPin removal (writing new plaintext loginPin disallowed).
+        //   - b) Reclaim / Re-login with Unique ID & PIN (checked before staff lookup so
+        //        legitimate pinVault reclaims short-circuit safely at <= 5 reads):
+        //        * Preferred: verified pinVault proof via batched authLinks/{uid}.pinProof,
+        //          setting authUid = request.auth.uid, isOfflineManaged = false, hasLoginPin = true,
+        //          and optionally stripping legacy loginPin.
+        //          Cheap field checks run first so non-reclaim staff updates skip extra reads.
+        //   - c) Staff (IMAM or DEPUTY): attendance confirmation, stats, roster details,
+        //        hasLoginPin, and role appointment (founding Imam protected).
+        //   - d) Legacy fallback: ONLY when !('hasLoginPin' in resource.data) &&
+        //        resource.data.loginPin matches request.resource.data.loginPin.
+        allow update: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          isValidMember(request.resource.data, memberDocId) &&
+          areImmutableFieldsUnchanged(['uid', 'serialNumber', 'joinedAt']) &&
+          (!('memberLoginId' in resource.data) ||
+           request.resource.data.memberLoginId == resource.data.memberLoginId) &&
+          (
+            (isOwnMemberDoc(memberDocId, resource.data) &&
+             (!('authUid' in request.resource.data) ||
+              request.resource.data.authUid == request.auth.uid) &&
+             (!('isOfflineManaged' in request.resource.data.diff(resource.data).affectedKeys()) ||
+              request.resource.data.isOfflineManaged == false) &&
+             (!('loginPin' in request.resource.data) ||
+              ('loginPin' in resource.data &&
+               request.resource.data.loginPin == resource.data.loginPin)) &&
+             (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['todayStatus', 'todayDateKey']) ||
+              request.resource.data.todayStatus == 'PENDING') &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'displayName',
+               'titleBn',
+               'halka',
+               'ageGroup',
+               'todayDateKey',
+               'todayStatus',
+               'hasPhoneContact',
+               'memberLoginId',
+               'authUid',
+               'hasLoginPin',
+               'loginPin',
+               'isOfflineManaged',
+               'updatedAt'
+             ])) ||
+            ('authUid' in request.resource.data &&
+             request.resource.data.authUid == request.auth.uid &&
+             'isOfflineManaged' in request.resource.data &&
+             request.resource.data.isOfflineManaged == false &&
+             'hasLoginPin' in request.resource.data &&
+             request.resource.data.hasLoginPin == true &&
+             (!('loginPin' in request.resource.data) ||
+              ('loginPin' in resource.data &&
+               request.resource.data.loginPin == resource.data.loginPin)) &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'authUid',
+               'isOfflineManaged',
+               'hasLoginPin',
+               'loginPin',
+               'updatedAt'
+             ]) &&
+             isVerifiedPinVaultReclaim(mosqueId, memberDocId)) ||
+            (isMosqueAdminOrDeputy(mosqueId) &&
+             (!('loginPin' in request.resource.data) ||
+              ('loginPin' in resource.data &&
+               request.resource.data.loginPin == resource.data.loginPin)) &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'displayName',
+               'titleBn',
+               'halka',
+               'ageGroup',
+               'role',
+               'streakDays',
+               'totalPresentDays',
+               'lastPresentDateKey',
+               'todayDateKey',
+               'todayStatus',
+               'hasPhoneContact',
+               'memberLoginId',
+               'hasLoginPin',
+               'loginPin',
+               'isOfflineManaged',
+               'updatedAt'
+             ]) &&
+             (
+               (request.resource.data.role == resource.data.role &&
+                (isOwnMemberDoc(memberDocId, resource.data) ||
+                 !request.resource.data.diff(resource.data).affectedKeys().hasAny(['loginPin', 'hasLoginPin']))) ||
+               !isFoundingAdminMember(get(mosquePath(mosqueId)).data, memberDocId, resource.data)
+             )) ||
+            (!('hasLoginPin' in resource.data) &&
+             'loginPin' in resource.data &&
+             resource.data.loginPin is string &&
+             resource.data.loginPin.size() >= 4 &&
+             request.resource.data.loginPin == resource.data.loginPin &&
+             'authUid' in request.resource.data &&
+             request.resource.data.authUid == request.auth.uid &&
+             (!('isOfflineManaged' in request.resource.data.diff(resource.data).affectedKeys()) ||
+              request.resource.data.isOfflineManaged == false) &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'authUid',
+               'isOfflineManaged',
+               'updatedAt'
+             ]))
+          );
+
+        // Bound owner may leave (delete own doc) or mosque Admin may remove non-founding members.
+        allow delete: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          (isOwnMemberDoc(memberDocId, resource.data) ||
+           (isMosqueAdmin(mosqueId) &&
+            !isFoundingAdminMember(get(mosquePath(mosqueId)).data, memberDocId, resource.data)));
+      }
+
+      // =============================================================
+      // Subcollection: mosques/{mosqueId}/privateContacts/{memberId}
+      // =============================================================
+
+      match /privateContacts/{memberId} {
+        // STRICT PHONE PRIVACY with opt-in same-mosque member calling:
+        //   - Bound owner and mosque IMAM/DEPUTY can always read all contacts in their mosque.
+        //   - Verified members of the same mosque can read ONLY opted-in contacts
+        //     where shareWithMembers == true (queried with whereEqualTo("shareWithMembers", true)).
+        //   - Non-members and unauthenticated users are 100% denied.
+        allow read: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          (isOwnMemberRecord(mosqueId, memberId) ||
+           isMosqueStaff(mosqueId) ||
+           (isMosqueMember(mosqueId) &&
+            resource.data.shareWithMembers == true));
+
+        // Bound owner (must exist or be created in members/ in the same batch)
+        // or mosque IMAM/DEPUTY may create a private contact record.
+        allow create: if isAuthenticated() &&
+          existsAfter(mosquePath(mosqueId)) &&
+          isValidPrivateContact(request.resource.data, memberId) &&
+          (isOwnMemberRecordAfter(mosqueId, memberId) ||
+           isMosqueStaffAfter(mosqueId));
+
+        // Bound owner or mosque IMAM/DEPUTY may update; uid remains strictly immutable.
+        allow update: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          isValidPrivateContact(request.resource.data, memberId) &&
+          areImmutableFieldsUnchanged(['uid']) &&
+          (isMosqueStaff(mosqueId) ||
+           isOwnMemberRecord(mosqueId, memberId));
+
+        // Bound owner or mosque Admin may delete private contact data.
+        allow delete: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          (isOwnMemberRecord(mosqueId, memberId) || isMosqueAdmin(mosqueId));
+      }
+
+      // =============================================================
+      // Subcollection: mosques/{mosqueId}/notices/{noticeId}
+      // =============================================================
+
+      match /notices/{noticeId} {
+        // Readable only by authenticated mosque members and staff.
+        allow read: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          (isMosqueStaff(mosqueId) || isMosqueMember(mosqueId));
+
+        // Only mosque IMAM or DEPUTY may publish notices, and authorUid must
+        // match the caller's authenticated UID.
+        allow create: if isAuthenticated() &&
+          existsAfter(mosquePath(mosqueId)) &&
+          isMosqueStaffAfter(mosqueId) &&
+          isValidNotice(request.resource.data) &&
+          request.resource.data.authorUid == request.auth.uid;
+
+        // Notices are strictly immutable once published.
+        allow update: if false;
+
+        // Only the mosque Admin or the original notice author may delete.
+        allow delete: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          (isMosqueAdmin(mosqueId) || resource.data.authorUid == request.auth.uid);
+      }
+
+      // =============================================================
+      // Subcollection: mosques/{mosqueId}/checkins/{checkinId}
+      // =============================================================
+
+      match /checkins/{checkinId} {
+        // Readable only by authenticated mosque members and staff.
+        allow read: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          (isMosqueStaff(mosqueId) || isMosqueMember(mosqueId));
+
+        // Ordinary MUSALLI can only submit a PENDING self-checkin (never self-confirm
+        // PRESENT/PRESENT_LATE or set confirmedByUid/confirmedAt).
+        // IMAM and DEPUTY can mark or confirm check-ins for any member in the mosque.
+        allow create: if isAuthenticated() &&
+          existsAfter(mosquePath(mosqueId)) &&
+          isValidCheckin(request.resource.data) &&
+          request.resource.data.markedByUid == request.auth.uid &&
+          (
+            isMosqueStaffAfter(mosqueId) ||
+            (isOwnMemberRecordAfter(mosqueId, request.resource.data.uid) &&
+             request.resource.data.status == 'PENDING' &&
+             (!('confirmationStatus' in request.resource.data) ||
+              request.resource.data.confirmationStatus == 'PENDING') &&
+             (!('confirmedByUid' in request.resource.data) ||
+              request.resource.data.confirmedByUid == '') &&
+             (!('confirmedAt' in request.resource.data) ||
+              request.resource.data.confirmedAt == 0))
+          );
+
+        // Ordinary MUSALLI can only update their own check-in to PENDING;
+        // IMAM and DEPUTY can confirm/update check-ins for any member.
+        // uid and dateKey are strictly immutable to prevent cross-member hijacking.
+        allow update: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          isValidCheckin(request.resource.data) &&
+          areImmutableFieldsUnchanged(['uid', 'dateKey']) &&
+          request.resource.data.markedByUid == request.auth.uid &&
+          (
+            isMosqueStaff(mosqueId) ||
+            (isOwnMemberRecord(mosqueId, resource.data.uid) &&
+             request.resource.data.status == 'PENDING' &&
+             (!('confirmationStatus' in request.resource.data) ||
+              request.resource.data.confirmationStatus == 'PENDING') &&
+             (!('confirmedByUid' in request.resource.data) ||
+              request.resource.data.confirmedByUid == '') &&
+             (!('confirmedAt' in request.resource.data) ||
+              request.resource.data.confirmedAt == 0))
+          );
+
+        // IMAM/DEPUTY or the bound member owner may delete check-in records.
+        allow delete: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          (isMosqueStaff(mosqueId) ||
+           isOwnMemberRecord(mosqueId, resource.data.uid));
+      }
+
+      // =============================================================
+      // Subcollection: mosques/{mosqueId}/messages/{messageId}
+      // =============================================================
+
+      match /messages/{messageId} {
+        // Real-time Mosque Community Chat: readable only by mosque members and staff.
+        allow read: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          (isMosqueStaff(mosqueId) || isMosqueMember(mosqueId));
+
+        // Only authenticated mosque members/staff may send chat messages.
+        // senderUid must match caller UID, and senderRole cannot exceed caller's
+        // verified mosque role (IMAM for mosque admins, DEPUTY for deputies/admins,
+        // MUSALLI for any verified mosque member/staff).
+        allow create: if isAuthenticated() &&
+          existsAfter(mosquePath(mosqueId)) &&
+          isValidMessage(request.resource.data) &&
+          request.resource.data.senderUid == request.auth.uid &&
+          (
+            (request.resource.data.senderRole == 'IMAM' && isMosqueAdminAfter(mosqueId)) ||
+            (request.resource.data.senderRole == 'DEPUTY' && isMosqueAdminOrDeputyAfter(mosqueId)) ||
+            (request.resource.data.senderRole == 'MUSALLI' &&
+             (isMosqueStaffAfter(mosqueId) || isMosqueMemberAfter(mosqueId)))
+          );
+
+        // Chat messages are strictly immutable once sent.
+        allow update: if false;
+
+        // Only mosque admins/staff (IMAM or DEPUTY) may delete messages.
+        allow delete: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          isMosqueStaff(mosqueId);
+      }
+
+      // =============================================================
+      // Subcollection: mosques/{mosqueId}/dawahLogs/{logId}
+      // =============================================================
+
+      match /dawahLogs/{logId} {
+        // Per-member Daily Dawah Target & Progress History: readable only by
+        // authenticated mosque members and staff.
+        allow read: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          (isMosqueStaff(mosqueId) || isMosqueMember(mosqueId));
+
+        // MUSALLI can log only their own daily Dawah target/progress;
+        // IMAM and DEPUTY can log for any member in the mosque.
+        allow create: if isAuthenticated() &&
+          existsAfter(mosquePath(mosqueId)) &&
+          isValidDawahLog(request.resource.data) &&
+          request.resource.data.recordedByUid == request.auth.uid &&
+          (isMosqueStaffAfter(mosqueId) ||
+           isOwnMemberRecordAfter(mosqueId, request.resource.data.uid));
+
+        // MUSALLI can update only their own Dawah logs;
+        // IMAM and DEPUTY can update any member's Dawah log.
+        // uid and dateKey are strictly immutable to prevent cross-member hijacking.
+        allow update: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          isValidDawahLog(request.resource.data) &&
+          areImmutableFieldsUnchanged(['uid', 'dateKey']) &&
+          request.resource.data.recordedByUid == request.auth.uid &&
+          (isMosqueStaff(mosqueId) ||
+           isOwnMemberRecord(mosqueId, resource.data.uid));
+
+        // IMAM/DEPUTY or the bound member owner may delete Dawah logs.
+        allow delete: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          (isMosqueStaff(mosqueId) ||
+           isOwnMemberRecord(mosqueId, resource.data.uid));
+      }
+
+      // =============================================================
+      // Subcollection: mosques/{mosqueId}/campaigns/{campaignId}
+      // =============================================================
+
+      match /campaigns/{campaignId} {
+        // Mosque Campaigns / Prayer Challenges: readable only by mosque members and staff.
+        allow read: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          (isMosqueStaff(mosqueId) || isMosqueMember(mosqueId));
+
+        // Only mosque IMAM or DEPUTY may create or update campaigns.
+        allow create: if isAuthenticated() &&
+          existsAfter(mosquePath(mosqueId)) &&
+          isMosqueStaffAfter(mosqueId) &&
+          isValidMosqueCampaign(request.resource.data, campaignId) &&
+          request.resource.data.createdByUid == request.auth.uid;
+
+        allow update: if isAuthenticated() &&
+          existsAfter(mosquePath(mosqueId)) &&
+          isMosqueStaffAfter(mosqueId) &&
+          isValidMosqueCampaign(request.resource.data, campaignId) &&
+          areImmutableFieldsUnchanged(['id', 'createdByUid', 'createdAt']);
+
+        // Only mosque IMAM or DEPUTY may delete campaigns.
+        allow delete: if isAuthenticated() &&
+          mosqueExists(mosqueId) &&
+          isMosqueStaff(mosqueId);
+      }
+    }
+
+    // ===============================================================
+    // Collection: islamic_wallpapers/{wallpaperId}
+    // ===============================================================
+
+    match /islamic_wallpapers/{wallpaperId} {
+      // Public non-sensitive catalog of dynamic cinematic Islamic wallpapers
+      // (zero PII). Works before/without user login or with Anonymous Auth.
+      allow read: if true;
+
+      // Strictly managed via Firebase Console / Admin SDK; no client writes.
+      allow write: if false;
+    }
+
+    // ===============================================================
+    // Default Deny-All Fallback
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

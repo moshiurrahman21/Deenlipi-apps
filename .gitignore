@@ -18,8 +18,19 @@ local.properties
 *.keystore
 *.jks
 *.apk
+*.aab
 /build
 app/build
+app/release/
+app/google-services.json
+backups/
+scratch/
+Deenlipi Github/
+firebase_wallpapers_pack/*.zip
+play_store_assets/marketing_videos/
+analyze_braces.py
+chunk_analysis*.py
+last_lines.py
 .idea/
 gradle/gradle-daemon-jvm.properties
 
